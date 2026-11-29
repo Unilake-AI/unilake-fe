@@ -4,7 +4,7 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, History, Plus, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { History, Plus, ShieldAlert, ShieldCheck } from 'lucide-react'
 
 import { listDomainOwnerAuditEvents } from '@/api/admin/client'
 import { getApiErrorMessage } from '@/api/http'
@@ -374,7 +374,9 @@ export function DomainOwners({ canManage = false }: { canManage?: boolean }) {
               <h3 className="text-sm font-semibold text-slate-900">
                 Nhật ký cấp & thu hồi quyền Domain Owner
               </h3>
-              <span className="text-xs text-slate-500">API: /pipeline/profiles/owners/grants/audit</span>
+              <span className="text-xs text-slate-500">
+                API: /pipeline/profiles/owners/grants/audit
+              </span>
             </div>
 
             {auditLogs.isPending && (
@@ -383,7 +385,10 @@ export function DomainOwners({ canManage = false }: { canManage?: boolean }) {
 
             {auditLogs.isError && (
               <p className="text-xs text-rose-700">
-                {getApiErrorMessage(auditLogs.error, 'Không thể tải lịch sử kiểm toán Domain Owner.')}
+                {getApiErrorMessage(
+                  auditLogs.error,
+                  'Không thể tải lịch sử kiểm toán Domain Owner.'
+                )}
               </p>
             )}
 

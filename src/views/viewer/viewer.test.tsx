@@ -1,13 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { http } from '@/api/http'
-import type { InternalAxiosRequestConfig } from 'axios'
 import { DomainProvider } from '@/hooks/use-domain'
 
 import { ViewerDomainsView } from './viewer-domains-view'
 import { ViewerOverviewView } from './viewer-overview-view'
+
+import type { InternalAxiosRequestConfig } from 'axios'
 
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams('domain=academic'),

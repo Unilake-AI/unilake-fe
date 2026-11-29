@@ -13,7 +13,13 @@ import {
   API_RevokeApproval,
 } from '@/api/manager/reviews'
 import type { ReviewProfile } from '@/api/manager/reviews'
-import { PageHeader, EmptyState, ErrorState, LoadingState, formatDateTime } from '@/components/page/page-parts'
+import {
+  PageHeader,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  formatDateTime,
+} from '@/components/page/page-parts'
 import { cn } from '@/lib/utils'
 
 import { ManagerGate, label } from './report-parts'

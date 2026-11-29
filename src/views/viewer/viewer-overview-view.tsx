@@ -76,7 +76,9 @@ function ViewerOverviewWorkspace() {
   })
 
   const [issueDomain, setIssueDomain] = useState<string>('')
-  const [issueStatus, setIssueStatus] = useState<string>('')
+  const [issueStatus, setIssueStatus] = useState<
+    'ASSIGNED' | 'PENDING_VERIFICATION' | 'VERIFIED' | ''
+  >('')
   const [issuePage, setIssuePage] = useState<number>(0)
   const pageSize = 10
 
@@ -123,7 +125,7 @@ function ViewerOverviewWorkspace() {
       />
 
       {/* Domain Switcher Pills Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/90 bg-white p-3 shadow-xs">
+      <div className="shadow-xs flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/90 bg-white p-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
             Phân hệ:
@@ -139,7 +141,7 @@ function ViewerOverviewWorkspace() {
                   className={cn(
                     'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all',
                     active
-                      ? 'bg-rose-50 text-[#b91830] ring-1 ring-[#b91830]/30 shadow-xs'
+                      ? 'shadow-xs bg-rose-50 text-[#b91830] ring-1 ring-[#b91830]/30'
                       : 'bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                   )}
                 >
@@ -180,7 +182,7 @@ function ViewerOverviewWorkspace() {
 
             <Link
               href={`/viewer/dashboards?domain=${currentDomain}`}
-              className="inline-flex items-center gap-2 rounded-lg bg-white/10 px-4 py-2 text-xs font-semibold text-white backdrop-blur-xs transition-colors hover:bg-white/20"
+              className="backdrop-blur-xs inline-flex items-center gap-2 rounded-lg bg-white/10 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/20"
             >
               <span>Xem biểu đồ & metadata bảng biểu</span>
               <ArrowRight className="size-4" />
@@ -189,7 +191,7 @@ function ViewerOverviewWorkspace() {
 
           {/* Highlight Metric nếu có */}
           {domainOverview.highlight_metric && (
-            <div className="mt-4 rounded-lg border border-white/10 bg-white/5 p-4 backdrop-blur-xs">
+            <div className="backdrop-blur-xs mt-4 rounded-lg border border-white/10 bg-white/5 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-semibold text-amber-300">
                   <Sparkles className="size-4" />
@@ -201,7 +203,7 @@ function ViewerOverviewWorkspace() {
                 </span>
               </div>
               <div className="mt-2 flex items-baseline gap-2">
-                <span className="text-3xl font-extrabold tracking-tight text-white tabular-nums">
+                <span className="text-3xl font-extrabold tabular-nums tracking-tight text-white">
                   {numberFormat(domainOverview.highlight_metric.value)}
                 </span>
                 <span className="text-xs text-slate-300">
@@ -232,39 +234,35 @@ function ViewerOverviewWorkspace() {
         <>
           {/* 4 Thẻ KPI: Toàn trường HOẶC Theo phân hệ đang chọn */}
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <div className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-xs transition-shadow hover:shadow-sm">
+            <div className="shadow-xs rounded-xl border border-slate-200/90 bg-white p-5 transition-shadow hover:shadow-sm">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Bộ dữ liệu hoạt động
                 </p>
                 <Database className="size-4 text-slate-400" />
               </div>
-              <p className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl tabular-nums">
+              <p className="mt-2 text-2xl font-bold tabular-nums tracking-tight text-slate-900 sm:text-3xl">
                 {numberFormat(
                   currentDomain
-                    ? overview.domains[currentDomain]?.datasets ?? 0
+                    ? (overview.domains[currentDomain]?.datasets ?? 0)
                     : overview.datasets
                 )}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                {currentDomain
-                  ? `Phân hệ ${labelDomain(currentDomain)}`
-                  : 'Toàn bộ 3 phân hệ'}
+                {currentDomain ? `Phân hệ ${labelDomain(currentDomain)}` : 'Toàn bộ 3 phân hệ'}
               </p>
             </div>
 
-            <div className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-xs transition-shadow hover:shadow-sm">
+            <div className="shadow-xs rounded-xl border border-slate-200/90 bg-white p-5 transition-shadow hover:shadow-sm">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Nguồn dữ liệu
                 </p>
                 <Layers className="size-4 text-blue-500" />
               </div>
-              <p className="mt-2 text-2xl font-bold tracking-tight text-blue-600 sm:text-3xl tabular-nums">
+              <p className="mt-2 text-2xl font-bold tabular-nums tracking-tight text-blue-600 sm:text-3xl">
                 {numberFormat(
-                  currentDomain
-                    ? overview.domains[currentDomain]?.sources ?? 0
-                    : overview.sources
+                  currentDomain ? (overview.domains[currentDomain]?.sources ?? 0) : overview.sources
                 )}
               </p>
               <p className="mt-1 text-xs text-slate-500">
@@ -272,7 +270,7 @@ function ViewerOverviewWorkspace() {
               </p>
             </div>
 
-            <div className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-xs transition-shadow hover:shadow-sm">
+            <div className="shadow-xs rounded-xl border border-slate-200/90 bg-white p-5 transition-shadow hover:shadow-sm">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                   {currentDomain ? 'Trạng thái sẵn sàng' : 'Phân hệ sẵn sàng'}
@@ -286,29 +284,25 @@ function ViewerOverviewWorkspace() {
                   />
                 </div>
               ) : (
-                <p className="mt-2 text-2xl font-bold tracking-tight text-emerald-600 sm:text-3xl tabular-nums">
+                <p className="mt-2 text-2xl font-bold tabular-nums tracking-tight text-emerald-600 sm:text-3xl">
                   {overview.ready_domains} / 3
                 </p>
               )}
               <p className="mt-1 text-xs text-slate-500">
-                {currentDomain
-                  ? `Phân hệ ${labelDomain(currentDomain)}`
-                  : 'Đạt trạng thái READY'}
+                {currentDomain ? `Phân hệ ${labelDomain(currentDomain)}` : 'Đạt trạng thái READY'}
               </p>
             </div>
 
-            <div className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-xs transition-shadow hover:shadow-sm">
+            <div className="shadow-xs rounded-xl border border-slate-200/90 bg-white p-5 transition-shadow hover:shadow-sm">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Yêu cầu chất lượng
                 </p>
                 <ShieldAlert className="size-4 text-amber-500" />
               </div>
-              <p className="mt-2 text-2xl font-bold tracking-tight text-amber-600 sm:text-3xl tabular-nums">
+              <p className="mt-2 text-2xl font-bold tabular-nums tracking-tight text-amber-600 sm:text-3xl">
                 {numberFormat(
-                  currentDomain
-                    ? issuesQuery.data?.total ?? 0
-                    : quality?.quality?.total ?? 0
+                  currentDomain ? (issuesQuery.data?.total ?? 0) : (quality?.quality?.total ?? 0)
                 )}
               </p>
               <p className="mt-1 text-xs text-slate-500">
@@ -353,9 +347,9 @@ function ViewerOverviewWorkspace() {
                   <div
                     key={dom}
                     className={cn(
-                      'flex flex-col justify-between rounded-xl border p-5 shadow-xs transition-all',
+                      'shadow-xs flex flex-col justify-between rounded-xl border p-5 transition-all',
                       isSelected
-                        ? 'border-[#b91830] bg-rose-50/20 ring-2 ring-[#b91830]/20 shadow-sm'
+                        ? 'border-[#b91830] bg-rose-50/20 shadow-sm ring-2 ring-[#b91830]/20'
                         : 'border-slate-200/90 bg-white hover:border-slate-300 hover:shadow-sm'
                     )}
                   >
@@ -377,13 +371,13 @@ function ViewerOverviewWorkspace() {
                       <div className="mt-4 grid grid-cols-2 gap-3 border-t border-slate-100 pt-3 text-xs">
                         <div>
                           <p className="text-slate-500">Bộ dữ liệu</p>
-                          <p className="mt-0.5 text-base font-semibold text-slate-800 tabular-nums">
+                          <p className="mt-0.5 text-base font-semibold tabular-nums text-slate-800">
                             {numberFormat(info.datasets ?? 0)}
                           </p>
                         </div>
                         <div>
                           <p className="text-slate-500">Nguồn kết nối</p>
-                          <p className="mt-0.5 text-base font-semibold text-slate-800 tabular-nums">
+                          <p className="mt-0.5 text-base font-semibold tabular-nums text-slate-800">
                             {numberFormat(info.sources ?? 0)}
                           </p>
                         </div>
@@ -409,9 +403,7 @@ function ViewerOverviewWorkspace() {
                           Chọn phân hệ này
                         </button>
                       ) : (
-                        <span className="text-xs font-medium text-slate-400">
-                          Phân hệ đang xem
-                        </span>
+                        <span className="text-xs font-medium text-slate-400">Phân hệ đang xem</span>
                       )}
 
                       <Link
@@ -450,7 +442,7 @@ function ViewerOverviewWorkspace() {
                     <div>
                       <div className="flex justify-between text-xs font-medium text-slate-600">
                         <span>Cần xử lý (Assigned)</span>
-                        <span className="tabular-nums font-semibold text-amber-700">
+                        <span className="font-semibold tabular-nums text-amber-700">
                           {quality.quality.assigned}
                         </span>
                       </div>
@@ -467,7 +459,7 @@ function ViewerOverviewWorkspace() {
                     <div>
                       <div className="flex justify-between text-xs font-medium text-slate-600">
                         <span>Chờ xác minh (Pending Verification)</span>
-                        <span className="tabular-nums font-semibold text-sky-700">
+                        <span className="font-semibold tabular-nums text-sky-700">
                           {quality.quality.pending_verification}
                         </span>
                       </div>
@@ -484,7 +476,7 @@ function ViewerOverviewWorkspace() {
                     <div>
                       <div className="flex justify-between text-xs font-medium text-slate-600">
                         <span>Đã xác minh (Verified)</span>
-                        <span className="tabular-nums font-semibold text-emerald-700">
+                        <span className="font-semibold tabular-nums text-emerald-700">
                           {quality.quality.verified}
                         </span>
                       </div>
@@ -509,28 +501,28 @@ function ViewerOverviewWorkspace() {
                   <div className="grid grid-cols-2 gap-3 text-xs">
                     <div className="rounded-lg border border-slate-200/80 bg-white p-3">
                       <p className="text-slate-500">Nguồn đạt Gold hiện hành</p>
-                      <p className="mt-1 text-lg font-bold text-emerald-600 tabular-nums">
+                      <p className="mt-1 text-lg font-bold tabular-nums text-emerald-600">
                         {quality.publication.gold_ready} / {quality.publication.total_sources}
                       </p>
                     </div>
 
                     <div className="rounded-lg border border-slate-200/80 bg-white p-3">
                       <p className="text-slate-500">Dataset chưa có phạm vi</p>
-                      <p className="mt-1 text-lg font-bold text-slate-800 tabular-nums">
+                      <p className="mt-1 text-lg font-bold tabular-nums text-slate-800">
                         {quality.publication.datasets_without_scope}
                       </p>
                     </div>
 
                     <div className="rounded-lg border border-slate-200/80 bg-white p-3">
                       <p className="text-slate-500">Lượt tạo Gold thất bại</p>
-                      <p className="mt-1 text-lg font-bold text-rose-600 tabular-nums">
+                      <p className="mt-1 text-lg font-bold tabular-nums text-rose-600">
                         {quality.publication.gold_job_failed}
                       </p>
                     </div>
 
                     <div className="rounded-lg border border-slate-200/80 bg-white p-3">
                       <p className="text-slate-500">Sự cố đồng bộ bảng nghiệp vụ</p>
-                      <p className="mt-1 text-lg font-bold text-amber-600 tabular-nums">
+                      <p className="mt-1 text-lg font-bold tabular-nums text-amber-600">
                         {quality.publication.sync_failed}
                       </p>
                     </div>
@@ -552,7 +544,7 @@ function ViewerOverviewWorkspace() {
                   <Filter className="size-3.5 text-slate-400" />
                   <span>Phân hệ:</span>
                   <select
-                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-700 shadow-xs focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                    className="shadow-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-700 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
                     value={issueDomain}
                     onChange={(e) => {
                       const val = e.target.value
@@ -571,10 +563,12 @@ function ViewerOverviewWorkspace() {
                 <div className="flex items-center gap-1.5 text-xs text-slate-600">
                   <span>Trạng thái:</span>
                   <select
-                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-700 shadow-xs focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                    className="shadow-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-700 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
                     value={issueStatus}
                     onChange={(e) => {
-                      setIssueStatus(e.target.value)
+                      setIssueStatus(
+                        e.target.value as 'ASSIGNED' | 'PENDING_VERIFICATION' | 'VERIFIED' | ''
+                      )
                       setIssuePage(0)
                     }}
                   >
@@ -609,7 +603,7 @@ function ViewerOverviewWorkspace() {
                     >
                       <div className="space-y-1">
                         <div className="flex items-center gap-2">
-                          <span className="font-semibold text-slate-900 text-sm">{item.title}</span>
+                          <span className="text-sm font-semibold text-slate-900">{item.title}</span>
                           <span className="text-xs text-slate-400">({item.issue_id})</span>
                         </div>
                         <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
