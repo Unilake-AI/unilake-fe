@@ -3,6 +3,7 @@
 import { useState } from 'react'
 
 import { useQuery } from '@tanstack/react-query'
+import { Search } from 'lucide-react'
 
 import { API_GetCatalog } from '@/api/admindata/governance'
 import { getApiErrorMessage } from '@/api/http'
@@ -44,13 +45,17 @@ export function ExploreView() {
   return (
     <div className="space-y-5">
       <PageHeader
+        icon={<Search />}
         breadcrumb={['Phân tích', 'Khám phá dữ liệu']}
         title="Khám phá dữ liệu"
         description="Xem danh sách bộ dữ liệu và thông tin trong từng cột."
       />
 
-      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-        Tầng dữ liệu:
+      <div
+        role="group"
+        aria-label="Tầng dữ liệu"
+        className="flex flex-wrap items-center gap-2 text-xs"
+      >
         {LAYERS.map((item) => (
           <button
             key={item}
@@ -64,7 +69,7 @@ export function ExploreView() {
                 : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
             )}
           >
-            {item === 'all' ? 'Tất cả' : item}
+            {item === 'all' ? 'Tất cả tầng' : item}
           </button>
         ))}
       </div>

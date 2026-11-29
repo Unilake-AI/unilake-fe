@@ -1,31 +1,12 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+
 import { useSearchParams } from 'next/navigation'
+
 import { useQuery } from '@tanstack/react-query'
-import {
-  AlertCircle,
-  BarChart3,
-  Calendar,
-  Clock,
-  Database,
-  ExternalLink,
-  Eye,
-  Filter,
-  Info,
-  Layers,
-  Sparkles,
-  Table as TableIcon,
-} from 'lucide-react'
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
+import { BarChart3, Clock, Filter, Info, Sparkles, Table as TableIcon } from 'lucide-react'
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 
 import { getApiErrorMessage } from '@/api/http'
 import {
@@ -33,15 +14,11 @@ import {
   API_ViewerDatasets,
   API_ViewerDomainAnalytics,
   API_ViewerDomainOverview,
-  API_ViewerQualityIssues,
 } from '@/api/viewer'
-import type {
-  ViewerContext,
-  ViewerDatasetDetail,
-  ViewerMetricItem,
-} from '@/api/viewer'
+import type { ViewerContext } from '@/api/viewer'
 import { DetailDrawer } from '@/components/page/detail-drawer'
 import {
+  PageHeader,
   Button,
   Card,
   EmptyState,
@@ -54,9 +31,7 @@ import { useDomain } from '@/hooks/use-domain'
 import { cn } from '@/lib/utils'
 
 import {
-  DOMAIN_NAMES,
   DomainStatusBadge,
-  IssueStatusBadge,
   ViewerGate,
   ViewerPaging,
   labelDomain,
@@ -117,14 +92,10 @@ const DOMAIN_CONFIG: Record<
 }
 
 export function ViewerDomainsView() {
-  return (
-    <ViewerGate>
-      {(context) => <ViewerDomainsWorkspace context={context} />}
-    </ViewerGate>
-  )
+  return <ViewerGate>{(context) => <ViewerDomainsWorkspace context={context} />}</ViewerGate>
 }
 
-function ViewerDomainsWorkspace({ context }: { context: ViewerContext }) {
+function ViewerDomainsWorkspace({ context: _context }: { context: ViewerContext }) {
   const { domain, setDomain } = useDomain()
   const searchParams = useSearchParams()
   const initialDomain = (searchParams.get('domain') as DomainCode) || 'academic'
@@ -132,7 +103,7 @@ function ViewerDomainsWorkspace({ context }: { context: ViewerContext }) {
     ['academic', 'hr', 'admissions'].includes(initialDomain)
       ? initialDomain
       : domain.code !== 'all' && ['academic', 'hr', 'admissions'].includes(domain.code)
-        ? (domain.code as DomainCode)
+        ? domain.code
         : 'academic'
   )
 
@@ -151,18 +122,21 @@ function ViewerDomainsWorkspace({ context }: { context: ViewerContext }) {
   const datasetPageSize = 10
 
   // When domain changes, reset entity/metric
-  function handleDomainChange(newDomain: DomainCode, updateGlobal = true) {
-    setSelectedDomain(newDomain)
-    if (updateGlobal) {
-      setDomain(newDomain)
-    }
-    const nextCfg = DOMAIN_CONFIG[newDomain]
-    setSelectedEntity(nextCfg.entities[0]?.entity ?? '')
-    setSelectedMetric('record_count')
-    setDimensionValue('')
-    setAnalyticsPage(0)
-    setDatasetPage(0)
-  }
+  const handleDomainChange = useCallback(
+    (newDomain: DomainCode, updateGlobal = true) => {
+      setSelectedDomain(newDomain)
+      if (updateGlobal) {
+        setDomain(newDomain)
+      }
+      const nextCfg = DOMAIN_CONFIG[newDomain]
+      setSelectedEntity(nextCfg.entities[0]?.entity ?? '')
+      setSelectedMetric('record_count')
+      setDimensionValue('')
+      setAnalyticsPage(0)
+      setDatasetPage(0)
+    },
+    [setDomain]
+  )
 
   // Đồng bộ khi người dùng đổi phân hệ từ DomainSelector (header / sidebar)
   useEffect(() => {
@@ -171,10 +145,10 @@ function ViewerDomainsWorkspace({ context }: { context: ViewerContext }) {
       (domain.code === 'academic' || domain.code === 'hr' || domain.code === 'admissions')
     ) {
       if (domain.code !== selectedDomain) {
-        handleDomainChange(domain.code as DomainCode, false)
+        handleDomainChange(domain.code, false)
       }
     }
-  }, [domain.code, selectedDomain])
+  }, [domain.code, selectedDomain, handleDomainChange])
 
   // 1. Overview per domain
   const domainOverviewQuery = useQuery({
@@ -229,22 +203,12 @@ function ViewerDomainsWorkspace({ context }: { context: ViewerContext }) {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-          <span>Điều hành</span>
-          <span>/</span>
-          <span>Dashboard theo phân hệ</span>
-          <span>/</span>
-          <span className="font-semibold text-slate-700">{labelDomain(selectedDomain)}</span>
-        </div>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-          Phân tích dữ liệu {labelDomain(selectedDomain)}
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Khai thác và giám sát các chỉ số Gold, metadata bộ dữ liệu và tiến độ xử lý dữ liệu.
-        </p>
-      </div>
+      <PageHeader
+        icon={<BarChart3 />}
+        breadcrumb={['Điều hành', 'Dashboard theo phân hệ', labelDomain(selectedDomain)]}
+        title={`Phân tích dữ liệu ${labelDomain(selectedDomain)}`}
+        description="Khai thác và giám sát các chỉ số Gold, metadata bộ dữ liệu và tiến độ xử lý dữ liệu."
+      />
 
       {/* Domain Navigation Tabs */}
       <div className="flex border-b border-slate-200">
@@ -273,12 +237,15 @@ function ViewerDomainsWorkspace({ context }: { context: ViewerContext }) {
         <LoadingState label="Đang tải thông tin phân hệ…" />
       ) : domainOverviewQuery.isError ? (
         <ErrorState
-          message={getApiErrorMessage(domainOverviewQuery.error, 'Không thể tải tổng quan phân hệ.')}
+          message={getApiErrorMessage(
+            domainOverviewQuery.error,
+            'Không thể tải tổng quan phân hệ.'
+          )}
           onRetry={() => void domainOverviewQuery.refetch()}
         />
       ) : domainOverview ? (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200/90 bg-white p-5 shadow-xs">
+          <div className="shadow-xs flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200/90 bg-white p-5">
             <div className="space-y-1">
               <div className="flex items-center gap-2.5">
                 <span className="text-lg font-bold text-slate-900">{cfg.title}</span>
@@ -316,7 +283,7 @@ function ViewerDomainsWorkspace({ context }: { context: ViewerContext }) {
           {/* Thông báo trạng thái nếu không READY */}
           {domainOverview.message && domainOverview.status !== 'READY' && (
             <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-xs text-amber-800">
-              <Info className="size-4 shrink-0 text-amber-600 mt-0.5" />
+              <Info className="mt-0.5 size-4 shrink-0 text-amber-600" />
               <div>
                 <span className="font-semibold">Thông tin tiến độ: </span>
                 <span>{domainOverview.message}</span>
@@ -339,7 +306,7 @@ function ViewerDomainsWorkspace({ context }: { context: ViewerContext }) {
               <Filter className="size-3.5 text-slate-400" />
               <span>Thực thể:</span>
               <select
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-700 shadow-xs focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                className="shadow-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-700 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
                 value={selectedEntity}
                 onChange={(e) => {
                   setSelectedEntity(e.target.value)
@@ -359,7 +326,7 @@ function ViewerDomainsWorkspace({ context }: { context: ViewerContext }) {
             <div className="flex items-center gap-1.5 text-xs text-slate-700">
               <span>Chỉ số:</span>
               <select
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-700 shadow-xs focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                className="shadow-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-700 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
                 value={selectedMetric}
                 onChange={(e) => {
                   setSelectedMetric(e.target.value)
@@ -386,7 +353,7 @@ function ViewerDomainsWorkspace({ context }: { context: ViewerContext }) {
                     setDimensionValue(e.target.value)
                     setAnalyticsPage(0)
                   }}
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-700 shadow-xs focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                  className="shadow-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-700 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
                 />
               </div>
             )}
@@ -534,7 +501,7 @@ function ViewerDomainsWorkspace({ context }: { context: ViewerContext }) {
 
                   <Button
                     onClick={() => setInspectDatasetId(ds.dataset_id)}
-                    className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-2xs hover:bg-slate-50"
+                    className="shadow-2xs flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
                   >
                     <TableIcon className="size-3.5 text-slate-500" />
                     <span>Xem bảng & cột</span>
@@ -563,7 +530,10 @@ function ViewerDomainsWorkspace({ context }: { context: ViewerContext }) {
           <LoadingState label="Đang đọc cấu trúc bảng và cột…" />
         ) : datasetDetailQuery.isError ? (
           <ErrorState
-            message={getApiErrorMessage(datasetDetailQuery.error, 'Không thể tải chi tiết bộ dữ liệu.')}
+            message={getApiErrorMessage(
+              datasetDetailQuery.error,
+              'Không thể tải chi tiết bộ dữ liệu.'
+            )}
             onRetry={() => void datasetDetailQuery.refetch()}
           />
         ) : datasetDetailQuery.data ? (
@@ -599,10 +569,10 @@ function ViewerDomainsWorkspace({ context }: { context: ViewerContext }) {
                   {datasetDetailQuery.data.tables.map((table) => (
                     <div
                       key={table.table_name}
-                      className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-2xs"
+                      className="shadow-2xs overflow-hidden rounded-lg border border-slate-200 bg-white"
                     >
                       <div className="border-b border-slate-100 bg-slate-50 px-3.5 py-2">
-                        <span className="font-semibold text-slate-800 text-xs font-mono">
+                        <span className="font-mono text-xs font-semibold text-slate-800">
                           {table.table_name}
                         </span>
                       </div>
@@ -617,11 +587,11 @@ function ViewerDomainsWorkspace({ context }: { context: ViewerContext }) {
                                 {col.name}
                               </span>
                               {col.description && (
-                                <p className="text-slate-400 text-2xs">{col.description}</p>
+                                <p className="text-2xs text-slate-400">{col.description}</p>
                               )}
                             </div>
                             <div className="flex items-center gap-2">
-                              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-2xs font-mono text-slate-600">
+                              <span className="text-2xs rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-600">
                                 {col.type}
                               </span>
                               {col.nullable && (

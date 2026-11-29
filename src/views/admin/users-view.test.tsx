@@ -44,7 +44,13 @@ describe('UsersView (Trang quản trị tài khoản và phân quyền)', () => 
     vi.clearAllMocks()
 
     vi.mocked(useAuth).mockReturnValue({
-      user: { id: 1, username: 'admin.main', fullName: 'Quản trị viên' } as any,
+      user: {
+        id: 1,
+        username: 'admin.main',
+        fullName: 'Quản trị viên',
+        email: 'admin@unilake.edu.vn',
+        roles: ['ADMIN', 'DATA_ADMIN'],
+      },
       roles: ['ADMIN', 'DATA_ADMIN'],
       primaryRole: 'ADMIN',
       isAuthenticated: true,
@@ -90,8 +96,18 @@ describe('UsersView (Trang quản trị tài khoản và phân quyền)', () => 
 
     vi.mocked(adminClient.getOrganization).mockResolvedValue({
       departments: [
-        { department_id: 1, department_code: 'CNTT', department_name: 'Phòng CNTT', is_active: true },
-        { department_id: 2, department_code: 'TS', department_name: 'Phòng Tuyển sinh', is_active: true },
+        {
+          department_id: 1,
+          department_code: 'CNTT',
+          department_name: 'Phòng CNTT',
+          is_active: true,
+        },
+        {
+          department_id: 2,
+          department_code: 'TS',
+          department_name: 'Phòng Tuyển sinh',
+          is_active: true,
+        },
       ],
       positions: [
         { position_id: 1, position_code: 'TP', position_name: 'Trưởng phòng' },
@@ -190,18 +206,20 @@ describe('UsersView (Trang quản trị tài khoản và phân quyền)', () => 
     const editButtons = await screen.findAllByRole('button', { name: /Sửa quyền/i })
     fireEvent.click(editButtons[0]!)
 
-    expect(await screen.findByText(/Bạn đang chỉnh sửa chính tài khoản của mình/i)).toBeInTheDocument()
+    expect(
+      await screen.findByText(/Bạn đang chỉnh sửa chính tài khoản của mình/i)
+    ).toBeInTheDocument()
 
     // Checkbox vai trò ADMIN bị disabled
-    const adminCheckbox = screen.getAllByRole('checkbox').find((cb: any) =>
-      cb.closest('button')?.textContent?.includes('Quản trị Hệ thống')
-    )
+    const adminCheckbox = screen
+      .getAllByRole('checkbox')
+      .find((cb) => cb.closest('button')?.textContent?.includes('Quản trị Hệ thống'))
     expect(adminCheckbox).toBeDisabled()
 
     // Checkbox hoạt động cũng bị disabled
-    const activeSwitch = screen.getAllByRole('checkbox').find((cb: any) =>
-      cb.closest('div')?.textContent?.includes('Trạng thái hoạt động')
-    )
+    const activeSwitch = screen
+      .getAllByRole('checkbox')
+      .find((cb) => cb.closest('div')?.textContent?.includes('Trạng thái hoạt động'))
     expect(activeSwitch).toBeDisabled()
   })
 
@@ -231,7 +249,9 @@ describe('UsersView (Trang quản trị tài khoản và phân quyền)', () => 
     const auditTab = screen.getByRole('tab', { name: /Nhật ký kiểm toán/i })
     fireEvent.click(auditTab)
 
-    expect(await screen.findByText('Nhật ký kiểm toán bảo mật (IAM Audit Logs)')).toBeInTheDocument()
+    expect(
+      await screen.findByText('Nhật ký kiểm toán bảo mật (IAM Audit Logs)')
+    ).toBeInTheDocument()
     expect(await screen.findByText('Tạo tài khoản')).toBeInTheDocument()
     expect(screen.getByText('Thành công')).toBeInTheDocument()
   })

@@ -123,7 +123,7 @@ export interface ViewerQualityOverview {
 
 export interface ViewerIssueFilters {
   domain?: string
-  status?: 'ASSIGNED' | 'PENDING_VERIFICATION' | 'VERIFIED' | string
+  status?: 'ASSIGNED' | 'PENDING_VERIFICATION' | 'VERIFIED'
   dataset_id?: number
   limit?: number
   offset?: number
@@ -145,17 +145,22 @@ export interface ViewerIssueItem {
 
 // API Viewer Clients
 
-export const API_ViewerContext = async () =>
-  (await http.get<ViewerContext>('/viewer/context')).data
+export const API_ViewerContext = async () => (await http.get<ViewerContext>('/viewer/context')).data
 
 export const API_ViewerOverview = async () =>
   (await http.get<ViewerOverview>('/viewer/overview')).data
 
 export const API_ViewerDomainOverview = async (domain: string) =>
-  (await http.get<ViewerDomainOverview>(`/viewer/domains/${encodeURIComponent(domain)}/overview`)).data
+  (await http.get<ViewerDomainOverview>(`/viewer/domains/${encodeURIComponent(domain)}/overview`))
+    .data
 
 export const API_ViewerDomainAnalytics = async (domain: string, params?: ViewerAnalyticsFilters) =>
-  (await http.get<ViewerPage<ViewerMetricItem>>(`/viewer/domains/${encodeURIComponent(domain)}/analytics`, { params })).data
+  (
+    await http.get<ViewerPage<ViewerMetricItem>>(
+      `/viewer/domains/${encodeURIComponent(domain)}/analytics`,
+      { params }
+    )
+  ).data
 
 export const API_ViewerDatasets = async (params?: ViewerDatasetFilters) =>
   (await http.get<ViewerPage<ViewerDatasetMetadata>>('/viewer/datasets', { params })).data

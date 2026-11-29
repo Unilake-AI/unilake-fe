@@ -60,14 +60,23 @@ export interface ValidationErrorItem {
   type: string
 }
 
+interface RawValidationError {
+  loc?: (string | number)[] | string | number | null
+  msg?: unknown
+  type?: unknown
+}
+
 export function parseValidationErrors(error: unknown): ValidationErrorItem[] | null {
   if (axios.isAxiosError(error) && error.response?.status === 422) {
-    const detail = error.response.data?.detail
+    const data = error.response.data as { detail?: unknown } | undefined
+    const detail = data?.detail
     if (Array.isArray(detail)) {
-      return detail.map((item) => ({
-        loc: Array.isArray(item.loc) ? item.loc : [String(item.loc ?? '')],
-        msg: String(item.msg || 'Dữ liệu không hợp lệ'),
-        type: String(item.type || 'validation_error'),
+      return (detail as RawValidationError[]).map((item) => ({
+        loc: Array.isArray(item.loc)
+          ? item.loc
+          : [item.loc !== undefined && item.loc !== null ? String(item.loc) : ''],
+        msg: typeof item.msg === 'string' ? item.msg : 'Dữ liệu không hợp lệ',
+        type: typeof item.type === 'string' ? item.type : 'validation_error',
       }))
     }
   }
@@ -128,11 +137,7 @@ export async function getOrganization(): Promise<OrganizationData> {
   return data
 }
 
-export async function listEmployees(
-  search = '',
-  offset = 0,
-  limit = 50
-): Promise<EmployeeItem[]> {
+export async function listEmployees(search = '', offset = 0, limit = 50): Promise<EmployeeItem[]> {
   const { data } = await http.get<EmployeeItem[]>('/users/employees', {
     params: { search, offset, limit },
   })
@@ -150,8 +155,10 @@ export async function linkEmployee(
   })
 }
 
-export async function createAssignment(payload: AssignmentCreatePayload) {
-  const { data } = await http.post('/users/assignments', payload)
+export async function createAssignment(
+  payload: AssignmentCreatePayload
+): Promise<Record<string, unknown>> {
+  const { data } = await http.post<Record<string, unknown>>('/users/assignments', payload)
   return data
 }
 

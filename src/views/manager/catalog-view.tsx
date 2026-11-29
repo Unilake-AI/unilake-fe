@@ -6,17 +6,7 @@ import type { FormEvent } from 'react'
 import Link from 'next/link'
 
 import { useQuery } from '@tanstack/react-query'
-import {
-  ArrowRight,
-  Eye,
-  FolderGit2,
-  Plus,
-  RefreshCw,
-  Search,
-  Table2,
-  Workflow,
-  X,
-} from 'lucide-react'
+import { ArrowRight, Eye, FolderGit2, Plus, Search, Table2, Workflow, X } from 'lucide-react'
 
 import { getApiErrorMessage } from '@/api/http'
 import {
@@ -26,7 +16,9 @@ import {
 } from '@/api/manager/catalog'
 import type { ExplorerDataset } from '@/api/manager/catalog'
 import type { ManagerContext } from '@/api/manager/reports'
+import { FilterForm, filterControlClassName } from '@/components/page/filter-bar'
 import {
+  PageHeader,
   Button,
   Card,
   EmptyState,
@@ -122,97 +114,71 @@ function CatalogContent({ context }: { context: ManagerContext }) {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-            <span>Quản lý dữ liệu</span>
-            <span>/</span>
-            <span className="font-semibold uppercase text-primary">{label(domain)}</span>
-            {departmentName && <span>· {departmentName}</span>}
+      <PageHeader
+        icon={<FolderGit2 />}
+        breadcrumb={['Quản lý dữ liệu', label(domain), ...(departmentName ? [departmentName] : [])]}
+        title="Danh mục bộ dữ liệu phòng ban (Data Catalog)"
+        description="Xem danh sách bộ dữ liệu, cấu trúc bảng/cột và truy vết nguồn gốc dữ liệu Bronze → Silver → Gold."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {context.domains.length > 1 && (
+              <select
+                aria-label="Chọn lĩnh vực"
+                value={domain}
+                onChange={(e) => {
+                  setDomain(e.target.value as Domain)
+                  setPage(0)
+                  setSelectedDatasetId(null)
+                  setLineageDataset(null)
+                }}
+                className={filterControlClassName}
+              >
+                {context.domains.map((item) => (
+                  <option key={item.domain} value={item.domain}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <Link
+              href="/manager/catalog/create"
+              className="shadow-xs action-positive inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors"
+            >
+              <Plus className="size-3.5" aria-hidden="true" />
+              <span>Tạo bộ dữ liệu mới</span>
+            </Link>
           </div>
-          <h1 className="mt-1 text-xl font-bold tracking-tight text-slate-900">
-            Danh mục bộ dữ liệu phòng ban (Data Catalog)
-          </h1>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Xem danh sách bộ dữ liệu, cấu trúc bảng/cột và truy vết nguồn gốc dữ liệu Bronze →
-            Silver → Gold.
-          </p>
+        }
+      />
+
+      {/* Bộ lọc danh mục */}
+      <FilterForm onSubmit={handleSearchSubmit}>
+        <div className="relative min-w-0 basis-full sm:basis-80">
+          <Search className="pointer-events-none absolute left-3 top-3 size-4 text-slate-400" />
+          <input
+            type="search"
+            aria-label="Tìm bộ dữ liệu theo tên hoặc mã"
+            placeholder="Tìm kiếm bộ dữ liệu theo tên hoặc mã…"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            className={`${filterControlClassName} w-full pl-9`}
+          />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {context.domains.length > 1 && (
-            <select
-              aria-label="Chọn lĩnh vực"
-              value={domain}
-              onChange={(e) => {
-                setDomain(e.target.value as Domain)
-                setPage(0)
-                setSelectedDatasetId(null)
-                setLineageDataset(null)
-              }}
-              className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-800"
-            >
-              {context.domains.map((item) => (
-                <option key={item.domain} value={item.domain}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          )}
-          <Button
-            variant="outline"
-            onClick={() => void catalogQuery.refetch()}
-            disabled={catalogQuery.isFetching}
-            icon={
-              <RefreshCw className={`size-3.5 ${catalogQuery.isFetching ? 'animate-spin' : ''}`} />
-            }
+        <div className="w-44">
+          <select
+            aria-label="Lọc theo trạng thái"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className={`${filterControlClassName} w-full`}
           >
-            Làm mới
-          </Button>
-          <Link
-            href="/manager/catalog/create"
-            className="shadow-xs inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-primary/90"
-          >
-            <Plus className="size-3.5" aria-hidden="true" />
-            <span>Tạo bộ dữ liệu mới</span>
-          </Link>
+            <option value="">Tất cả trạng thái</option>
+            <option value="ACTIVE">Hoạt động (ACTIVE)</option>
+            <option value="INACTIVE">Tạm dừng (INACTIVE)</option>
+            <option value="DEPRECATED">Ngưng dùng (DEPRECATED)</option>
+          </select>
         </div>
-      </div>
-
-      {/* Filter Bar */}
-      <Card>
-        <form onSubmit={handleSearchSubmit} className="flex flex-wrap items-center gap-3">
-          <div className="relative min-w-[220px] flex-1">
-            <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-slate-400" />
-            <input
-              type="search"
-              placeholder="Tìm kiếm bộ dữ liệu theo tên hoặc mã…"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              className="h-9 w-full rounded-md border border-slate-300 bg-white pl-9 pr-3 text-xs text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
-            />
-          </div>
-
-          <div className="w-44">
-            <select
-              aria-label="Lọc theo trạng thái"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-xs text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
-            >
-              <option value="">Tất cả trạng thái</option>
-              <option value="ACTIVE">Hoạt động (ACTIVE)</option>
-              <option value="INACTIVE">Tạm dừng (INACTIVE)</option>
-              <option value="DEPRECATED">Ngưng dùng (DEPRECATED)</option>
-            </select>
-          </div>
-
-          <Button type="submit" variant="outline" className="h-9 text-xs">
-            Tìm kiếm
-          </Button>
-        </form>
-      </Card>
+      </FilterForm>
 
       {/* Dataset Table */}
       <Card>

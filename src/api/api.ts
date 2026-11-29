@@ -21,6 +21,7 @@ export function normalizeApiUrl(
   }
 
   const localDevelopment =
+    environment !== 'production' &&
     url.protocol === 'http:' &&
     (['localhost', '127.0.0.1', 'host.docker.internal'].includes(url.hostname) ||
       PRIVATE_IPV4.test(url.hostname))

@@ -5,23 +5,16 @@ import { Fragment, useMemo, useState } from 'react'
 import Link from 'next/link'
 
 import { useQuery } from '@tanstack/react-query'
-import {
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  CircleAlert,
-  RefreshCw,
-  Upload,
-} from 'lucide-react'
+import { History, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert } from 'lucide-react'
 
 import { getApiErrorMessage, getErrorMessageForCode } from '@/api/http'
 import { API_ListDatasets } from '@/api/shared/datasets'
 import {
   API_GetIngestionJob,
-  API_GetIngestionMetrics,
   API_GetIngestionStats,
   API_ListIngestionJobs,
 } from '@/api/shared/ingestion'
+import { filterBarClassName, filterControlClassName } from '@/components/page/filter-bar'
 import {
   Button,
   Card,
@@ -38,8 +31,8 @@ import {
 } from '@/components/page/page-parts'
 import { TableSkeleton } from '@/components/ui/table-skeleton'
 import type { IngestionJobStatusFilter } from '@/types/ingestion'
-import type { StaffContext } from '@/types/staff-context'
 
+import { StaffBusinessImportStatus } from './staff-business-import'
 import { StaffContextGate } from './staff-context-gate'
 import {
   BRONZE_SUCCESS_MESSAGE,
@@ -60,12 +53,6 @@ const JOB_STATUS_OPTIONS = [
   { value: 'FAILED', label: 'Không thành công (FAILED)' },
   { value: 'REJECTED', label: 'Bị từ chối (REJECTED)' },
 ] as const
-
-function formatDuration(seconds: number | null | undefined): string {
-  if (seconds == null || !Number.isFinite(seconds)) return '—'
-  if (seconds < 60) return `${seconds.toFixed(1)} giây`
-  return `${(seconds / 60).toFixed(1)} phút`
-}
 
 function JobDetailSection({
   jobId,
@@ -145,9 +132,11 @@ function JobDetailSection({
           className="flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-900"
         >
           <CheckCircle2 className="size-4 shrink-0 text-emerald-600" aria-hidden="true" />
-          <span>{BRONZE_SUCCESS_MESSAGE}</span>
+          <span>{job.import_type ? 'Đã lưu tệp vào Bronze' : BRONZE_SUCCESS_MESSAGE}</span>
         </div>
       )}
+
+      {status === 'SUCCESS' && job.import_type && <StaffBusinessImportStatus jobId={jobId} />}
 
       {job.quality_issue_id && (
         <div className="flex items-center justify-between rounded-md border border-[#ebc5cd] bg-[#fff3f5] px-3 py-2 text-[#7a1020]">
@@ -187,16 +176,9 @@ function JobDetailSection({
   )
 }
 
-function IngestionContent({
-  context,
-  initialJobId,
-}: {
-  context: StaffContext
-  initialJobId?: number
-}) {
+function IngestionContent({ initialJobId }: { initialJobId?: number }) {
   const [statusFilter, setStatusFilter] = useState<string>('')
   const [datasetIdFilter, setDatasetIdFilter] = useState<string>('')
-  const [mineOnly, setMineOnly] = useState(false)
   const [offset, setOffset] = useState(0)
   const [selectedJobId, setSelectedJobId] = useState<number | null>(initialJobId ?? null)
 
@@ -205,11 +187,6 @@ function IngestionContent({
   const statsQuery = useQuery({
     queryKey: ['ingestion-jobs', 'stats'],
     queryFn: API_GetIngestionStats,
-  })
-
-  const metricsQuery = useQuery({
-    queryKey: ['ingestion-jobs', 'metrics'],
-    queryFn: API_GetIngestionMetrics,
   })
 
   const datasetsQuery = useQuery({
@@ -225,7 +202,6 @@ function IngestionContent({
         offset,
         status: statusFilter || undefined,
         dataset_id: parsedDatasetId,
-        mine_only: mineOnly,
       },
     ],
     queryFn: () =>
@@ -234,7 +210,6 @@ function IngestionContent({
         offset,
         status: (statusFilter as IngestionJobStatusFilter) || undefined,
         dataset_id: parsedDatasetId,
-        mine_only: mineOnly,
       }),
     refetchInterval: (query) =>
       query.state.data?.some((job) => isIngestionJobActive(job.status))
@@ -255,36 +230,13 @@ function IngestionContent({
   return (
     <div className="space-y-5">
       <PageHeader
+        icon={<History />}
         breadcrumb={['Không gian nhân viên', 'Lịch sử nạp dữ liệu']}
         title="Lịch sử nạp dữ liệu"
         description="Theo dõi trạng thái nạp Bronze, số dòng đọc, ghi và bị từ chối."
-        actions={
-          <>
-            <Button
-              onClick={() => {
-                void jobsQuery.refetch()
-                void statsQuery.refetch()
-                void metricsQuery.refetch()
-              }}
-              reading={jobsQuery.isFetching}
-              icon={<RefreshCw className="size-3.5" aria-hidden="true" />}
-            >
-              Làm mới
-            </Button>
-            {context.can_upload && (
-              <Link
-                href="/staff/upload"
-                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#b91830] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#9e1429]"
-              >
-                <Upload className="size-3.5" aria-hidden="true" />
-                Nạp dữ liệu mới
-              </Link>
-            )}
-          </>
-        }
       />
 
-      {/* Thống kê & Chỉ số vận hành */}
+      {/* Thống kê */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         <KpiCard
           label="Tổng lần nạp"
@@ -317,91 +269,51 @@ function IngestionContent({
         />
       </div>
 
-      {metricsQuery.data && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <KpiCard
-            label="Thời gian chờ trung bình"
-            value={formatDuration(metricsQuery.data.average_wait_seconds)}
-          />
-          <KpiCard
-            label="Thời gian xử lý trung bình"
-            value={formatDuration(metricsQuery.data.average_processing_seconds)}
-          />
-          <KpiCard
-            label="Tỷ lệ thất bại"
-            value={
-              metricsQuery.data.failure_rate_percent != null
-                ? `${metricsQuery.data.failure_rate_percent.toFixed(1)}%`
-                : '—'
-            }
-          />
-          <KpiCard
-            label="Lần nạp chờ lâu nhất"
-            value={formatDuration(metricsQuery.data.oldest_queued_seconds)}
-          />
-        </div>
-      )}
-
       {/* Bộ lọc */}
-      <Card>
-        <div className="flex flex-wrap items-end gap-3 text-xs">
-          <div className="space-y-1">
-            <label htmlFor="filter-job-status" className="block font-semibold text-slate-700">
-              Trạng thái
-            </label>
-            <select
-              id="filter-job-status"
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value)
-                setOffset(0)
-              }}
-              className="h-9 rounded-md border border-slate-300 bg-white px-3 text-xs text-slate-900"
-            >
-              {JOB_STATUS_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="space-y-1">
-            <label htmlFor="filter-job-dataset" className="block font-semibold text-slate-700">
-              Bộ dữ liệu
-            </label>
-            <select
-              id="filter-job-dataset"
-              value={datasetIdFilter}
-              onChange={(e) => {
-                setDatasetIdFilter(e.target.value)
-                setOffset(0)
-              }}
-              className="h-9 min-w-[200px] rounded-md border border-slate-300 bg-white px-3 text-xs text-slate-900"
-            >
-              <option value="">Tất cả bộ dữ liệu</option>
-              {(datasetsQuery.data ?? []).map((ds) => (
-                <option key={ds.dataset_id} value={String(ds.dataset_id)}>
-                  {ds.dataset_name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <label className="flex h-9 cursor-pointer items-center gap-2 rounded-md border border-slate-300 bg-white px-3 font-medium text-slate-700">
-            <input
-              type="checkbox"
-              checked={mineOnly}
-              onChange={(e) => {
-                setMineOnly(e.target.checked)
-                setOffset(0)
-              }}
-              className="size-4 accent-[#b91830]"
-            />
-            Chỉ lần nạp của tôi
+      <div className={filterBarClassName}>
+        <div className="min-w-0 max-w-full">
+          <label htmlFor="filter-job-status" className="sr-only">
+            Trạng thái
           </label>
+          <select
+            id="filter-job-status"
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value)
+              setOffset(0)
+            }}
+            className={filterControlClassName}
+          >
+            {JOB_STATUS_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
         </div>
-      </Card>
+
+        <div className="min-w-0 max-w-full">
+          <label htmlFor="filter-job-dataset" className="sr-only">
+            Bộ dữ liệu
+          </label>
+          <select
+            id="filter-job-dataset"
+            value={datasetIdFilter}
+            onChange={(e) => {
+              setDatasetIdFilter(e.target.value)
+              setOffset(0)
+            }}
+            className={filterControlClassName}
+          >
+            <option value="">Tất cả bộ dữ liệu</option>
+            {(datasetsQuery.data ?? []).map((ds) => (
+              <option key={ds.dataset_id} value={String(ds.dataset_id)}>
+                {ds.dataset_name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
 
       {/* Bảng danh sách */}
       <Card
@@ -545,8 +457,6 @@ function IngestionContent({
 
 export function StaffIngestionView({ initialJobId }: { initialJobId?: number }) {
   return (
-    <StaffContextGate>
-      {(context) => <IngestionContent context={context} initialJobId={initialJobId} />}
-    </StaffContextGate>
+    <StaffContextGate>{() => <IngestionContent initialJobId={initialJobId} />}</StaffContextGate>
   )
 }

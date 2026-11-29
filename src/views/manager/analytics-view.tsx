@@ -1,9 +1,9 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import { useQuery } from '@tanstack/react-query'
-import { Filter, Search } from 'lucide-react'
+import { BarChart3, Search } from 'lucide-react'
 import {
   Bar,
   BarChart,
@@ -21,14 +21,17 @@ import {
 import { getApiErrorMessage } from '@/api/http'
 import { API_ManagerAnalysisOptions, API_ManagerAnalytics } from '@/api/manager/reports'
 import type { AnalyticsFilters, ManagerContext } from '@/api/manager/reports'
+import { filterControlClassName } from '@/components/page/filter-bar'
 import {
-  Button,
+  PageHeader,
   Card,
   EmptyState,
   ErrorState,
   LoadingState,
   formatDateTime,
 } from '@/components/page/page-parts'
+import { Input } from '@/components/ui/input'
+import { cn } from '@/lib/utils'
 
 import { ManagerGate, Paging, label, number } from './report-parts'
 
@@ -148,15 +151,28 @@ function AnalyticsWorkspace({ context }: { context: ManagerContext }) {
   const effectiveMetric = currentEntityConfig.metrics.some((m) => m.id === selectedMetric)
     ? selectedMetric
     : (currentEntityConfig.metrics[0]?.id ?? 'record_count')
+  const canFilterDimension = effectiveMetric.startsWith('record_count_by_')
 
   const [page, setPage] = useState(0)
   const pageSize = 20
+  const dimensionValue = dimensionValueInput.trim()
+
+  useEffect(() => {
+    if (dimensionValue === appliedDimensionValue) return
+
+    const timeout = window.setTimeout(() => {
+      setAppliedDimensionValue(dimensionValue)
+      setPage(0)
+    }, 300)
+
+    return () => window.clearTimeout(timeout)
+  }, [dimensionValue, appliedDimensionValue])
 
   const params: AnalyticsFilters = {
     domain,
     entity: effectiveEntity,
     metric: effectiveMetric,
-    dimension_value: appliedDimensionValue || undefined,
+    dimension_value: canFilterDimension ? appliedDimensionValue || undefined : undefined,
     limit: pageSize,
     offset: page * pageSize,
   }
@@ -174,7 +190,7 @@ function AnalyticsWorkspace({ context }: { context: ManagerContext }) {
     if (nextCfg?.metrics[0]) {
       setSelectedMetric(nextCfg.metrics[0].id)
     }
-    setPage(0)
+    resetDimensionFilter()
   }
 
   function handleDomainChange(newDomain: Domain) {
@@ -184,6 +200,10 @@ function AnalyticsWorkspace({ context }: { context: ManagerContext }) {
       setSelectedEntity(nextEntityOpts[0].entity)
       setSelectedMetric(nextEntityOpts[0].metrics[0]?.id ?? 'record_count')
     }
+    resetDimensionFilter()
+  }
+
+  function resetDimensionFilter() {
     setDimensionValueInput('')
     setAppliedDimensionValue('')
     setPage(0)
@@ -202,118 +222,91 @@ function AnalyticsWorkspace({ context }: { context: ManagerContext }) {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-            <span>Quản lý đơn vị</span>
-            <span>/</span>
-            <span className="font-semibold text-slate-700">Phân tích dữ liệu</span>
-          </div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-            Phân tích số liệu {label(domain)}
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Khai thác chuyên sâu các biểu đồ thống kê theo cơ cấu, trạng thái và tỷ lệ phân bổ.
-          </p>
-        </div>
+      <PageHeader
+        icon={<BarChart3 />}
+        breadcrumb={['Quản lý đơn vị', 'Phân tích dữ liệu']}
+        title={`Phân tích số liệu ${label(domain)}`}
+        description="Khai thác chuyên sâu các biểu đồ thống kê theo cơ cấu, trạng thái và tỷ lệ phân bổ."
+        actions={
+          context.domains.length > 1 ? (
+            <label className="min-w-0">
+              <span className="sr-only">Lĩnh vực</span>
+              <select
+                className={filterControlClassName}
+                value={domain}
+                onChange={(e) => handleDomainChange(e.target.value as Domain)}
+              >
+                {context.domains.map((item) => (
+                  <option key={item.domain} value={item.domain}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : undefined
+        }
+      />
 
-        {context.domains.length > 1 && (
-          <label className="flex items-center gap-2 text-sm text-slate-700">
-            Lĩnh vực:
-            <select
-              className="shadow-xs rounded-lg border border-slate-300 bg-white p-2 text-sm text-slate-900 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-              value={domain}
-              onChange={(e) => handleDomainChange(e.target.value as Domain)}
-            >
-              {context.domains.map((item) => (
-                <option key={item.domain} value={item.domain}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          </label>
+      <div
+        role="group"
+        aria-label="Bộ lọc phân tích"
+        className={cn(
+          'grid max-w-4xl grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2',
+          canFilterDimension && 'md:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)_minmax(0,1fr)]'
         )}
-      </div>
-
-      {/* Filter Control Bar */}
-      <div className="shadow-xs flex flex-wrap items-center gap-3 rounded-xl border border-slate-200/90 bg-white p-4">
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
-          <Filter className="size-4 text-slate-400" aria-hidden="true" />
-          <span>Bộ lọc:</span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
-            Thực thể
-            <select
-              value={effectiveEntity}
-              onChange={(e) => handleEntityChange(e.target.value)}
-              className="shadow-xs rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-            >
-              {entityOptions.map((opt) => (
-                <option key={opt.entity} value={opt.entity}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
-            Chỉ số
-            <select
-              value={effectiveMetric}
-              onChange={(e) => {
-                setSelectedMetric(e.target.value)
-                setPage(0)
-              }}
-              className="shadow-xs rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-            >
-              {currentEntityConfig.metrics.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
-          </label>
-
+      >
+        {canFilterDimension && (
           <form
-            className="flex items-center gap-1.5"
-            onSubmit={(e) => {
-              e.preventDefault()
-              setAppliedDimensionValue(dimensionValueInput.trim())
+            className="relative col-span-2 min-w-0 md:col-span-1"
+            onSubmit={(event) => {
+              event.preventDefault()
+              setAppliedDimensionValue(dimensionValue)
               setPage(0)
             }}
           >
-            <div className="relative">
-              <Search
-                className="pointer-events-none absolute left-2.5 top-2 size-3.5 text-slate-400"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                aria-label="Lọc theo giá trị chiều"
-                placeholder="Lọc giá trị chiều…"
-                value={dimensionValueInput}
-                onChange={(e) => setDimensionValueInput(e.target.value)}
-                className="shadow-xs w-40 rounded-lg border border-slate-300 bg-white py-1.5 pl-8 pr-2.5 text-xs text-slate-900 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-              />
-            </div>
-            <Button type="submit" variant="outline" className="h-7 px-2.5 text-xs">
-              Lọc
-            </Button>
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
+              type="search"
+              aria-label="Tìm theo giá trị"
+              placeholder="Tìm theo giá trị…"
+              value={dimensionValueInput}
+              onChange={(event) => setDimensionValueInput(event.target.value)}
+              className="bg-card pl-9"
+            />
           </form>
-        </div>
+        )}
 
-        <div className="ml-auto flex items-center gap-2">
-          <Button
-            onClick={() => void query.refetch()}
-            reading={query.isFetching}
-            className="shadow-xs rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-          >
-            Làm mới
-          </Button>
-        </div>
+        <select
+          aria-label="Thực thể"
+          value={effectiveEntity}
+          onChange={(event) => handleEntityChange(event.target.value)}
+          className={`${filterControlClassName} truncate`}
+        >
+          {entityOptions.map((opt) => (
+            <option key={opt.entity} value={opt.entity}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+
+        <select
+          aria-label="Chỉ số"
+          value={effectiveMetric}
+          onChange={(event) => {
+            setSelectedMetric(event.target.value)
+            resetDimensionFilter()
+          }}
+          className={`${filterControlClassName} truncate`}
+        >
+          {currentEntityConfig.metrics.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.label}
+            </option>
+          ))}
+        </select>
       </div>
 
       {/* Main Content */}

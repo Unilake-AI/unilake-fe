@@ -7,6 +7,7 @@ import Link from 'next/link'
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  ShieldCheck,
   ArrowLeft,
   CheckCircle2,
   CircleAlert,
@@ -23,6 +24,7 @@ import { API_GetIngestionJob } from '@/api/shared/ingestion'
 import { API_GetQualityIssue } from '@/api/shared/quality-issues'
 import { API_SubmitQualityResolution } from '@/api/staff/quality-issues'
 import { API_UploadQualityIssueFile } from '@/api/staff/upload'
+import { filterControlClassName } from '@/components/page/filter-bar'
 import {
   Button,
   Card,
@@ -705,7 +707,7 @@ function ResolutionWorkflow({
             <Button
               loading={uploadMutation.isPending}
               type="submit"
-              variant="outline"
+              variant="positive"
               icon={<Upload className="size-3.5" aria-hidden="true" />}
             >
               {uploadMutation.isPending ? 'Đang tải tệp sửa…' : 'Tải lên tệp đã sửa'}
@@ -846,9 +848,9 @@ function IssueRecords({ records }: { records: QualityIssueDetail['quarantine_rec
       bodyClassName="p-0"
     >
       {records.length > 0 && (
-        <div className="border-b p-3">
+        <div className="p-3">
           <label className="grid max-w-md gap-1 text-xs font-medium">
-            Tìm bản ghi lỗi
+            <span className="sr-only">Tìm bản ghi lỗi</span>
             <input
               type="search"
               value={search}
@@ -857,7 +859,7 @@ function IssueRecords({ records }: { records: QualityIssueDetail['quarantine_rec
                 setPage(0)
               }}
               placeholder="Dòng, tệp, vị trí hoặc mã lỗi"
-              className="h-9 rounded-md border bg-card px-3 text-sm"
+              className={filterControlClassName}
             />
           </label>
         </div>
@@ -1019,6 +1021,7 @@ function IssueDetailContent({ context, issueId }: { context: StaffContext; issue
   return (
     <div className="space-y-5">
       <PageHeader
+        icon={<ShieldCheck />}
         breadcrumb={['Không gian nhân viên', 'Yêu cầu dữ liệu lỗi', issue.title]}
         title={issue.title}
         description={issue.description}
