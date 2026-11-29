@@ -64,7 +64,7 @@ jobs:
   deploy:
     name: Deploy to Vercel
     needs: frontend
-    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:
@@ -108,7 +108,9 @@ jobs:
         run: npm install --global vercel@latest
 
       - name: Pull Vercel settings and environment variables
-        run: vercel pull --yes --environment="$VERCEL_ENVIRONMENT" --token="$VERCEL_TOKEN"
+        run: |
+          rm -rf .vercel
+          vercel pull --yes --environment="$VERCEL_ENVIRONMENT" --token="$VERCEL_TOKEN"
 
       - name: Build Vercel artifacts
         run: vercel build --prod --token="$VERCEL_TOKEN"
