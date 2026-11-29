@@ -108,7 +108,9 @@ jobs:
         run: npm install --global vercel@latest
 
       - name: Pull Vercel settings and environment variables
-        run: vercel pull --yes --environment="$VERCEL_ENVIRONMENT" --token="$VERCEL_TOKEN"
+        run: |
+          rm -rf .vercel
+          vercel pull --yes --environment="$VERCEL_ENVIRONMENT" --token="$VERCEL_TOKEN"
 
       - name: Build Vercel artifacts
         run: vercel build --prod --token="$VERCEL_TOKEN"
