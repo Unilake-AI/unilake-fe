@@ -24,7 +24,7 @@ import { API_GetIngestionJob } from '@/api/shared/ingestion'
 import { API_GetQualityIssue } from '@/api/shared/quality-issues'
 import { API_SubmitQualityResolution } from '@/api/staff/quality-issues'
 import { API_UploadQualityIssueFile } from '@/api/staff/upload'
-import { filterControlClassName } from '@/components/page/filter-bar'
+import { FilterForm, filterControlClassName } from '@/components/page/filter-bar'
 import {
   Button,
   Card,
@@ -828,6 +828,7 @@ function ResolutionWorkflow({
 }
 
 function IssueRecords({ records }: { records: QualityIssueDetail['quarantine_records'] }) {
+  const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [requestedPage, setPage] = useState(0)
   const size = 20
@@ -848,21 +849,25 @@ function IssueRecords({ records }: { records: QualityIssueDetail['quarantine_rec
       bodyClassName="p-0"
     >
       {records.length > 0 && (
-        <div className="p-3">
-          <label className="grid max-w-md gap-1 text-xs font-medium">
+        <FilterForm
+          className="p-3"
+          autoSubmit={false}
+          onSubmit={() => {
+            setSearch(searchInput)
+            setPage(0)
+          }}
+        >
+          <label className="min-w-0 flex-1 sm:max-w-md">
             <span className="sr-only">Tìm bản ghi lỗi</span>
             <input
               type="search"
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value)
-                setPage(0)
-              }}
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
               placeholder="Dòng, tệp, vị trí hoặc mã lỗi"
-              className={filterControlClassName}
+              className={`${filterControlClassName} w-full`}
             />
           </label>
-        </div>
+        </FilterForm>
       )}
       {records.length === 0 ? (
         <EmptyState title="Không có hồ sơ lỗi đính kèm" />

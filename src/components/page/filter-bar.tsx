@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react'
 import type { ComponentPropsWithoutRef } from 'react'
 
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 export const filterBarClassName = 'flex flex-wrap items-center gap-2'
@@ -13,7 +14,10 @@ export function FilterForm({
   className,
   onSubmit,
   children,
-}: Pick<ComponentPropsWithoutRef<'form'>, 'className' | 'onSubmit' | 'children'>) {
+  autoSubmit = true,
+}: Pick<ComponentPropsWithoutRef<'form'>, 'className' | 'onSubmit' | 'children'> & {
+  autoSubmit?: boolean
+}) {
   const timer = useRef<number | undefined>(undefined)
   const composing = useRef(false)
 
@@ -21,7 +25,9 @@ export function FilterForm({
 
   function schedule(form: HTMLFormElement) {
     window.clearTimeout(timer.current)
-    if (!composing.current) timer.current = window.setTimeout(() => form.requestSubmit(), 300)
+    if (autoSubmit && !composing.current) {
+      timer.current = window.setTimeout(() => form.requestSubmit(), 300)
+    }
   }
 
   return (
@@ -44,7 +50,9 @@ export function FilterForm({
       }}
     >
       {children}
-      <button type="submit" hidden />
+      <Button type="submit" variant="outline">
+        Tìm kiếm
+      </Button>
     </form>
   )
 }

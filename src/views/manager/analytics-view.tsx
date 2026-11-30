@@ -21,7 +21,7 @@ import {
 import { getApiErrorMessage } from '@/api/http'
 import { API_ManagerAnalysisOptions, API_ManagerAnalytics } from '@/api/manager/reports'
 import type { AnalyticsFilters, ManagerContext } from '@/api/manager/reports'
-import { filterControlClassName } from '@/components/page/filter-bar'
+import { FilterForm, filterControlClassName } from '@/components/page/filter-bar'
 import {
   PageHeader,
   Card,
@@ -252,31 +252,33 @@ function AnalyticsWorkspace({ context }: { context: ManagerContext }) {
         aria-label="Bộ lọc phân tích"
         className={cn(
           'grid max-w-4xl grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2',
-          canFilterDimension && 'md:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)_minmax(0,1fr)]'
+          canFilterDimension && 'lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)_minmax(0,1fr)]'
         )}
       >
         {canFilterDimension && (
-          <form
-            className="relative col-span-2 min-w-0 md:col-span-1"
-            onSubmit={(event) => {
-              event.preventDefault()
+          <FilterForm
+            className="col-span-2 min-w-0 flex-nowrap lg:col-span-1"
+            autoSubmit={false}
+            onSubmit={() => {
               setAppliedDimensionValue(dimensionValue)
               setPage(0)
             }}
           >
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <Input
-              type="search"
-              aria-label="Tìm theo giá trị"
-              placeholder="Tìm theo giá trị…"
-              value={dimensionValueInput}
-              onChange={(event) => setDimensionValueInput(event.target.value)}
-              className="bg-card pl-9"
-            />
-          </form>
+            <div className="relative min-w-0 flex-1">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <Input
+                type="search"
+                aria-label="Tìm theo giá trị"
+                placeholder="Tìm theo giá trị…"
+                value={dimensionValueInput}
+                onChange={(event) => setDimensionValueInput(event.target.value)}
+                className="bg-card pl-9"
+              />
+            </div>
+          </FilterForm>
         )}
 
         <select

@@ -5,16 +5,18 @@ import type { AppShellProps } from '@/types/layout/app-shell'
 
 import { WorkspaceNavigation } from './workspace-navigation'
 
-export function AppShell({ role, children }: AppShellProps) {
+export function AppShell({ role, children, showSkipLink = true }: AppShellProps) {
   return (
     <DomainProvider role={role}>
-      <a
-        href="#workspace-content"
-        data-workspace-surface=""
-        className="sr-only z-[70] focus:not-sr-only focus:fixed focus:left-3 focus:top-2 focus:rounded-md focus:bg-card focus:p-3 focus:text-card-foreground"
-      >
-        Chuyển đến nội dung
-      </a>
+      {showSkipLink && (
+        <a
+          href="#workspace-content"
+          data-workspace-surface=""
+          className="sr-only z-[70] focus:not-sr-only focus:fixed focus:left-3 focus:top-2 focus:rounded-md focus:bg-card focus:p-3 focus:text-card-foreground"
+        >
+          Chuyển đến nội dung
+        </a>
+      )}
       <WorkspaceNavigation role={role} />
       <main
         id="workspace-content"

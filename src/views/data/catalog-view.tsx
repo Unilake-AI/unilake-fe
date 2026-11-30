@@ -15,7 +15,7 @@ import {
   API_UpdateCatalog,
 } from '@/api/admindata/governance'
 import { getApiErrorMessage } from '@/api/http'
-import { filterControlClassName } from '@/components/page/filter-bar'
+import { FilterForm, filterControlClassName } from '@/components/page/filter-bar'
 import {
   Button,
   Card,
@@ -419,6 +419,7 @@ function CatalogFormPanel({
 export function CatalogView() {
   const queryClient = useQueryClient()
   const [domainFilter, setDomainFilter] = useState('')
+  const [keywordInput, setKeywordInput] = useState('')
   const [keyword, setKeyword] = useState('')
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const [formMode, setFormMode] = useState<'none' | 'create' | 'edit'>('none')
@@ -544,20 +545,22 @@ export function CatalogView() {
                 <option value="admissions">Tuyển sinh (admissions)</option>
               </select>
 
-              <label className="relative block">
-                <span className="sr-only">Tìm dataset, bảng, cột</span>
-                <Search
-                  className="pointer-events-none absolute left-3 top-3 size-3.5 text-slate-400"
-                  aria-hidden="true"
-                />
-                <input
-                  type="search"
-                  className={`${filterControlClassName} w-full pl-9`}
-                  placeholder="Tìm dataset, bảng, cột…"
-                  value={keyword}
-                  onChange={(event) => setKeyword(event.target.value)}
-                />
-              </label>
+              <FilterForm autoSubmit={false} onSubmit={() => setKeyword(keywordInput)}>
+                <label className="relative min-w-0 flex-1">
+                  <span className="sr-only">Tìm dataset, bảng, cột</span>
+                  <Search
+                    className="pointer-events-none absolute left-3 top-3 size-3.5 text-slate-400"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    className={`${filterControlClassName} w-full pl-9`}
+                    placeholder="Tìm dataset, bảng, cột…"
+                    value={keywordInput}
+                    onChange={(event) => setKeywordInput(event.target.value)}
+                  />
+                </label>
+              </FilterForm>
             </div>
             {entries.length === 0 ? (
               <EmptyState title="Không tìm thấy bộ dữ liệu phù hợp" />

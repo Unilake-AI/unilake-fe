@@ -12,7 +12,7 @@ import { API_UpdateDataSource } from '@/api/admindata/data-sources'
 import { API_CreateSourceSystem, API_ListSourceSystems } from '@/api/admindata/datasets'
 import { getApiErrorMessage } from '@/api/http'
 import { API_GetDataSource, API_ListDataSources } from '@/api/shared/data-sources'
-import { filterBarClassName, filterControlClassName } from '@/components/page/filter-bar'
+import { FilterForm, filterControlClassName } from '@/components/page/filter-bar'
 import {
   Button,
   Card,
@@ -134,6 +134,7 @@ export function SourcesView() {
   const [systemId, setSystemId] = useState('')
   const [sourceType, setSourceType] = useState('')
   const [status, setStatus] = useState<DataSourceStatusFilter>('all')
+  const [keywordInput, setKeywordInput] = useState('')
   const [keyword, setKeyword] = useState('')
   const [page, setPage] = useState(1)
   const [selectedSourceId, setSelectedSourceId] = useState<number | null>(null)
@@ -234,7 +235,7 @@ export function SourcesView() {
         }
       />
 
-      <div className={filterBarClassName}>
+      <FilterForm autoSubmit={false} onSubmit={() => setKeyword(keywordInput)}>
         <label className="relative flex items-center text-xs text-slate-500">
           <span className="sr-only">Tìm theo tên hoặc vị trí nguồn</span>
           <Search
@@ -243,8 +244,8 @@ export function SourcesView() {
           />
           <input
             type="search"
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
+            value={keywordInput}
+            onChange={(e) => setKeywordInput(e.target.value)}
             placeholder="Tìm tên nguồn hoặc vị trí…"
             className={`${filterControlClassName} w-56 pl-8`}
           />
@@ -291,7 +292,7 @@ export function SourcesView() {
             <option value="inactive">Đã tắt</option>
           </select>
         </label>
-      </div>
+      </FilterForm>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard

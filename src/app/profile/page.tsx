@@ -23,7 +23,7 @@ export default async function ProfilePage({
   if (!role) redirect('/login')
 
   return (
-    <AppShell role={role}>
+    <AppShell role={role} showSkipLink={false}>
       <ProfileView role={role} roles={roles} />
     </AppShell>
   )
