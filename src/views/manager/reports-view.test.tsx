@@ -256,9 +256,11 @@ describe('ManagerReportsView', () => {
     expect(calls.some((call) => call.url === '/manager/issues/stats')).toBe(true)
     expect(calls.some((call) => call.url === '/manager/issues/issue-1')).toBe(true)
 
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng chi tiết' }))
     fireEvent.change(screen.getByLabelText('Lọc theo ID nhân viên phụ trách'), {
       target: { value: '12' },
     })
+    fireEvent.click(screen.getByRole('button', { name: 'Tìm kiếm' }))
     await waitFor(() =>
       expect(
         calls.some(
