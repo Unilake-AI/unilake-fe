@@ -23,7 +23,7 @@ import type {
   ManagerMetric,
 } from '@/api/manager/reports'
 import { DetailDrawer } from '@/components/page/detail-drawer'
-import { filterBarClassName, filterControlClassName } from '@/components/page/filter-bar'
+import { FilterForm, filterControlClassName } from '@/components/page/filter-bar'
 import {
   PageHeader,
   Button,
@@ -44,6 +44,7 @@ type Domain = 'hr' | 'academic' | 'admissions'
 
 const departmentCodes: Record<string, string> = { hr: 'PNS', academic: 'PDT', admissions: 'PTS' }
 const size = 20
+const importedHrEmployee = 'import_hr_employee_v1'
 const polling = { refetchInterval: 15_000 } as const
 
 const roleToDomain: Record<string, Domain> = {
@@ -57,11 +58,12 @@ interface DomainKpiConfig {
   entity: string
   unit: string
   secondaryEntity?: string
+  fallbackEntity?: string
 }
 
 const DOMAIN_KPIS: Record<Domain, DomainKpiConfig[]> = {
   hr: [
-    { label: 'Nhân sự', entity: 'employee', unit: 'nhân sự' },
+    { label: 'Nhân sự', entity: 'employee', unit: 'nhân sự', fallbackEntity: importedHrEmployee },
     { label: 'Phòng ban', entity: 'department', unit: 'đơn vị' },
     { label: 'Phân công', entity: 'assignment', unit: 'lượt' },
     { label: 'Giảng viên', entity: 'lecturer', unit: 'giảng viên', secondaryEntity: 'position' },
@@ -91,8 +93,11 @@ function getKpiValue(items: ManagerMetric[], config: DomainKpiConfig, isPending:
     (m) =>
       m.entity === config.entity || (config.secondaryEntity && m.entity === config.secondaryEntity)
   )
-  if (matching.length > 0) {
-    const total = matching.reduce((sum, m) => sum + (Number(m.value) || 0), 0)
+  const displayMetrics = matching.length
+    ? matching
+    : items.filter((m) => m.entity === config.fallbackEntity)
+  if (displayMetrics.length > 0) {
+    const total = displayMetrics.reduce((sum, m) => sum + (Number(m.value) || 0), 0)
     return number(total)
   }
   return '—'
@@ -275,11 +280,15 @@ function Overview({ domain, userId }: { domain: Domain; userId: number }) {
 }
 
 // Các biểu đồ cố định dùng phép nhóm Gold đã có; không cần API quản trị recipe.
-const charts: Record<Domain, { entity: string; metric: string; title: string }> = {
+const charts: Record<
+  Domain,
+  { entity: string; metric: string; title: string; fallbackEntity?: string }
+> = {
   hr: {
     entity: 'employee',
     metric: 'record_count_by_employee_status',
     title: 'Nhân sự theo trạng thái',
+    fallbackEntity: importedHrEmployee,
   },
   academic: {
     entity: 'student',
@@ -305,7 +314,13 @@ function Analytics({ domain, userId }: { domain: Domain; userId: number }) {
   }
   const query = useQuery({
     queryKey: ['manager', 'analytics', userId, params],
-    queryFn: () => API_ManagerAnalytics(params),
+    queryFn: async () => {
+      const result = await API_ManagerAnalytics(params)
+      if (result.total === 0 && chart.fallbackEntity) {
+        return API_ManagerAnalytics({ ...params, entity: chart.fallbackEntity })
+      }
+      return result
+    },
     ...polling,
   })
 
@@ -403,12 +418,10 @@ function Issues({ domain, userId }: { domain: Domain; userId: number }) {
   const [page, setPage] = useState(0)
   const [status, setStatus] = useState('')
   const [assigneeInput, setAssigneeInput] = useState('')
+  const [assigneeFilter, setAssigneeFilter] = useState('')
   const [selected, setSelected] = useState('')
 
-  const assigneeUserId =
-    assigneeInput.trim() && /^\d+$/.test(assigneeInput.trim())
-      ? Number(assigneeInput.trim())
-      : undefined
+  const assigneeUserId = assigneeFilter ? Number(assigneeFilter) : undefined
 
   const params: IssueFilters = {
     domain,
@@ -482,19 +495,21 @@ function Issues({ domain, userId }: { domain: Domain; userId: number }) {
         </div>
       </div>
 
-      <div className={filterBarClassName}>
+      <FilterForm
+        autoSubmit={false}
+        onSubmit={() => {
+          setAssigneeFilter(assigneeInput)
+          setPage(0)
+          setSelected('')
+        }}
+      >
         <input
           type="text"
           inputMode="numeric"
           aria-label="Lọc theo ID nhân viên phụ trách"
           placeholder="ID nhân viên…"
           value={assigneeInput}
-          onChange={(event) => {
-            const val = event.target.value.replace(/[^\d]/g, '')
-            setAssigneeInput(val)
-            setPage(0)
-            setSelected('')
-          }}
+          onChange={(event) => setAssigneeInput(event.target.value.replace(/[^\d]/g, ''))}
           className={`${filterControlClassName} w-40`}
         />
         <select
@@ -514,7 +529,7 @@ function Issues({ domain, userId }: { domain: Domain; userId: number }) {
             </option>
           ))}
         </select>
-      </div>
+      </FilterForm>
 
       {/* Issues Card */}
       <div className="shadow-xs rounded-xl border border-slate-200/90 bg-white p-5">

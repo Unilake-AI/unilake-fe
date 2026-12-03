@@ -30,6 +30,7 @@ export const names: Record<string, string> = {
   academic: 'Đào tạo',
   admissions: 'Tuyển sinh',
   employee: 'Nhân sự',
+  import_hr_employee_v1: 'Hồ sơ nhân viên kèm giảng viên',
   assignment: 'Phân công',
   lecturer: 'Giảng viên',
   student: 'Sinh viên',

@@ -6,7 +6,7 @@ import Link from 'next/link'
 
 import { History, Search, Trash2 } from 'lucide-react'
 
-import { filterBarClassName, filterControlClassName } from '@/components/page/filter-bar'
+import { FilterForm, filterControlClassName } from '@/components/page/filter-bar'
 import {
   Button,
   Card,
@@ -26,6 +26,7 @@ export function QueryHistoryView({ askHref }: { askHref: string }) {
   const { domain } = useDomain()
   const [entries, setEntries] = useState<QueryHistoryEntry[]>([])
   const [expanded, setExpanded] = useState<string | null>(null)
+  const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('all')
   const [period, setPeriod] = useState('all')
@@ -89,7 +90,7 @@ export function QueryHistoryView({ askHref }: { askHref: string }) {
         />
       </div>
 
-      <div className={filterBarClassName}>
+      <FilterForm autoSubmit={false} onSubmit={() => setSearch(searchInput.trim())}>
         <label className="relative min-w-0 max-w-full basis-full sm:basis-72">
           <Search
             className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground"
@@ -97,8 +98,8 @@ export function QueryHistoryView({ askHref }: { askHref: string }) {
           />
           <span className="sr-only">Tìm kiếm câu hỏi</span>
           <input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
             placeholder="Tìm kiếm câu hỏi…"
             type="search"
             className={`${filterControlClassName} w-full pl-9`}
@@ -131,7 +132,7 @@ export function QueryHistoryView({ askHref }: { askHref: string }) {
           <option value="NO_DATA">Không có kết quả</option>
           <option value="FAILED">Lỗi truy vấn</option>
         </select>
-      </div>
+      </FilterForm>
 
       <Card
         title={`${filteredEntries.length} truy vấn`}

@@ -39,6 +39,44 @@ describe('DATA_ADMIN QualityView', () => {
     http.defaults.adapter = originalAdapter
   })
 
+  it('áp dụng bộ lọc người phụ trách khi bấm Tìm kiếm hoặc nhấn Enter', async () => {
+    const requestedAssignees: number[] = []
+    http.defaults.adapter = (config) => {
+      const params = config.params as { assignee_user_id?: number } | undefined
+      if (config.url === '/data-quality-issues' && params?.assignee_user_id != null) {
+        requestedAssignees.push(params.assignee_user_id)
+      }
+
+      return Promise.resolve({
+        data:
+          config.url === '/data-quality-issues/stats'
+            ? { total: 0, assigned: 0, pending_verification: 0, verified: 0 }
+            : [],
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      })
+    }
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const user = userEvent.setup()
+    render(
+      <QueryClientProvider client={client}>
+        <QualityView />
+      </QueryClientProvider>
+    )
+
+    const input = screen.getByLabelText('Lọc mã người phụ trách')
+    await user.type(input, '12')
+    expect(requestedAssignees).toEqual([])
+    await user.click(screen.getByRole('button', { name: 'Tìm kiếm' }))
+    await waitFor(() => expect(requestedAssignees).toEqual([12]))
+
+    await user.clear(input)
+    await user.type(input, '34{Enter}')
+    await waitFor(() => expect(requestedAssignees).toEqual([12, 34]))
+  })
+
   it('tạo yêu cầu từ hồ sơ tương thích, chặn hồ sơ lệch dataset, giao lại và xác minh bản sửa', async () => {
     let createdPayload: unknown = null
     let assignPayload: unknown = null

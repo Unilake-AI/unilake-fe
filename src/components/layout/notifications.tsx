@@ -121,7 +121,7 @@ export function WorkspaceNotifications({
               if (trigger.current?.getClientRects().length) trigger.current.focus()
               else fallbackFocus.current?.focus()
             }}
-            className="fixed bottom-0 right-0 top-[var(--workspace-header-height)] z-[61] flex w-full max-w-[390px] flex-col bg-card text-card-foreground shadow-xl outline-none duration-300 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right-8 data-[state=open]:slide-in-from-right-8 motion-reduce:animate-none md:border-l md:border-slate-200"
+            className="fixed inset-y-0 right-0 z-[61] flex w-full max-w-[390px] flex-col bg-card text-card-foreground shadow-xl outline-none duration-300 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right-8 data-[state=open]:slide-in-from-right-8 motion-reduce:animate-none md:border-l md:border-slate-200"
           >
             <div className="flex shrink-0 items-start justify-between gap-2 border-b border-slate-200 px-5 py-4">
               <div>
@@ -219,7 +219,7 @@ export function WorkspaceNotifications({
               </ul>
             </div>
 
-            <div className="space-y-2 border-t border-slate-200 p-3 text-sm">
+            <div className="shrink-0 space-y-2 border-t border-slate-200 p-3 text-sm">
               {markRead.isError && (
                 <p role="alert" className="text-rose-700">
                   {getApiErrorMessage(markRead.error, 'Không cập nhật được trạng thái đã đọc.')}

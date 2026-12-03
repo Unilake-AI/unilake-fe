@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import toast from 'react-hot-toast'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import * as adminClient from '@/api/admin/client'
@@ -7,6 +8,10 @@ import * as domainOwnersApi from '@/api/shared/domain-owners'
 import { useAuth } from '@/hooks/use-auth'
 
 import { UsersView } from './users-view'
+
+vi.mock('react-hot-toast', () => ({
+  default: { success: vi.fn(), error: vi.fn() },
+}))
 
 vi.mock('@/hooks/use-auth', () => ({
   useAuth: vi.fn(),
@@ -21,6 +26,7 @@ vi.mock('@/api/admin/client', () => ({
   listEmployees: vi.fn(),
   linkEmployee: vi.fn(),
   createAssignment: vi.fn(),
+  listEmployeeAssignments: vi.fn(),
   listAuditEvents: vi.fn(),
   listDomainOwnerAuditEvents: vi.fn(),
   parseValidationErrors: vi.fn(),
@@ -94,6 +100,9 @@ describe('UsersView (Trang quản trị tài khoản và phân quyền)', () => 
       },
     ])
 
+    vi.mocked(adminClient.listEmployees).mockResolvedValue([])
+    vi.mocked(adminClient.listEmployeeAssignments).mockResolvedValue([])
+
     vi.mocked(adminClient.getOrganization).mockResolvedValue({
       departments: [
         {
@@ -164,6 +173,7 @@ describe('UsersView (Trang quản trị tài khoản và phân quyền)', () => 
 
     expect(await screen.findByText('admin.main')).toBeInTheDocument()
     expect(screen.getByText('manager.ts')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Thêm \/ xem phân công/i })).not.toBeInTheDocument()
     expect(screen.getAllByText('Đang hoạt động').length).toBeGreaterThan(0)
   })
 
@@ -178,24 +188,164 @@ describe('UsersView (Trang quản trị tài khoản và phân quyền)', () => 
     expect(await screen.findByText('Tạo tài khoản người dùng mới')).toBeInTheDocument()
 
     const usernameInput = screen.getByPlaceholderText(/nguyen.van.a/i)
-    const passwordInput = screen.getByPlaceholderText(/ít nhất 12 ký tự/i)
+    const passwordInput = screen.getByPlaceholderText(/ít nhất 8 ký tự/i)
 
     fireEvent.change(usernameInput, { target: { value: 'staff.academic' } })
-    fireEvent.change(passwordInput, { target: { value: 'SecretPassword123' } })
 
-    // Chọn role
-    const staffRoleBtn = screen.getByText('Nhân viên Đào tạo')
-    fireEvent.click(staffRoleBtn)
+    fireEvent.click(screen.getByText('Quản trị Dữ liệu', { selector: 'p' }))
+    expect(screen.getByText('Hồ sơ nhân sự (tùy chọn)')).toBeInTheDocument()
 
-    const submitBtn = screen.getByRole('button', { name: /Xác nhận tạo tài khoản/i })
-    fireEvent.click(submitBtn)
+    const submit = screen.getByRole('button', { name: /Xác nhận tạo tài khoản/i })
+    expect(passwordInput).toHaveAccessibleDescription(/chữ hoa, chữ thường và ký tự đặc biệt/i)
+    for (const value of ['Abcdef!', 'abcdefg!', 'ABCDEFG!', 'Abcdefg1', 'Abcdefg ']) {
+      fireEvent.change(passwordInput, { target: { value } })
+      expect(submit).toBeDisabled()
+    }
+
+    fireEvent.change(passwordInput, { target: { value: 'Ấbcdefg!' } })
+    expect(submit).toBeEnabled()
+    fireEvent.click(submit)
 
     await waitFor(() => {
       expect(adminClient.createAccount).toHaveBeenCalledWith(
         'staff.academic',
-        'SecretPassword123',
-        ['ACADEMIC_STAFF']
+        'Ấbcdefg!',
+        ['DATA_ADMIN'],
+        undefined
       )
+    })
+  })
+
+  it('tìm hồ sơ chưa gán, báo xung đột tại trường chọn và gửi hồ sơ thay thế khi tạo', async () => {
+    vi.mocked(adminClient.listEmployees).mockImplementation((term) =>
+      Promise.resolve(
+        term === 'NV20'
+          ? [{ employee_id: 20, employee_code: 'NV20', full_name: 'Nguyễn Minh An' }]
+          : term === 'Ngô'
+            ? [{ employee_id: 21, employee_code: 'NV21', full_name: 'Ngô Minh Bình' }]
+            : []
+      )
+    )
+    const conflict = Object.assign(new Error('Conflict'), {
+      isAxiosError: true,
+      response: {
+        status: 409,
+        data: {
+          error: {
+            code: 'ACCOUNT_CONFIGURATION_CONFLICT',
+            details: { field: 'employee_id' },
+          },
+        },
+      },
+    })
+    vi.mocked(adminClient.createAccount)
+      .mockRejectedValueOnce(conflict)
+      .mockResolvedValueOnce({ user_id: 99 })
+
+    renderView()
+    fireEvent.click(screen.getByRole('button', { name: /Tạo tài khoản mới/i }))
+    fireEvent.change(screen.getByPlaceholderText(/nguyen.van.a/i), {
+      target: { value: 'staff.new' },
+    })
+    fireEvent.change(screen.getByPlaceholderText(/ít nhất 8 ký tự/i), {
+      target: { value: 'SecretPassword123!' },
+    })
+    fireEvent.click(screen.getByText('Nhân viên Đào tạo'))
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Tìm hồ sơ nhân sự' }), {
+      target: { value: 'NV20' },
+    })
+    fireEvent.click(await screen.findByRole('button', { name: /NV20/ }))
+    expect(adminClient.listEmployees).toHaveBeenCalledWith(
+      'NV20',
+      0,
+      20,
+      expect.objectContaining({ unlinkedOnly: true })
+    )
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận tạo tài khoản/i }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Hồ sơ đã được gán cho tài khoản khác'
+    )
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(adminClient.createAccount).toHaveBeenNthCalledWith(
+      1,
+      'staff.new',
+      'SecretPassword123!',
+      ['ACADEMIC_STAFF'],
+      20
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ chọn hồ sơ' }))
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Tìm hồ sơ nhân sự' }), {
+      target: { value: 'Ngô' },
+    })
+    fireEvent.click(await screen.findByRole('button', { name: /NV21/ }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận tạo tài khoản/i }))
+    await waitFor(() => {
+      expect(adminClient.createAccount).toHaveBeenNthCalledWith(
+        2,
+        'staff.new',
+        'SecretPassword123!',
+        ['ACADEMIC_STAFF'],
+        21
+      )
+      expect(adminClient.linkEmployee).not.toHaveBeenCalled()
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(toast.success).toHaveBeenCalledWith('Tạo tài khoản thành công! Mã tài khoản: #99')
+    })
+  })
+
+  it('chỉ báo liên kết thành công sau khi API chấp nhận yêu cầu', async () => {
+    vi.mocked(adminClient.listAccounts).mockResolvedValue([
+      {
+        user_id: 1,
+        username: 'admin.main',
+        full_name: null,
+        is_active: true,
+        roles: ['ADMIN'],
+        departments: [],
+        employee_id: null,
+      },
+      {
+        user_id: 2,
+        username: 'manager.ts',
+        full_name: 'Trưởng phòng Tuyển sinh',
+        is_active: true,
+        roles: ['ADMISSIONS_MANAGER'],
+        departments: [{ department_id: 2, department_name: 'Phòng Tuyển sinh' }],
+        employee_id: 20,
+      },
+    ])
+    vi.mocked(adminClient.linkEmployee)
+      .mockRejectedValueOnce(new Error('Link failed'))
+      .mockResolvedValueOnce(undefined)
+
+    renderView()
+
+    expect(await screen.findByRole('button', { name: 'Phân công' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Đã gán NV' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Gán hồ sơ' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '+ Gán hồ sơ' }))
+    fireEvent.change(screen.getByPlaceholderText('vd. 102'), { target: { value: '30' } })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận liên kết' }))
+    expect(screen.getByRole('button', { name: 'Đang liên kết…' })).toBeDisabled()
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(toast.error).not.toHaveBeenCalled()
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Không thể liên kết hồ sơ nhân viên.')
+    )
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận liên kết' }))
+
+    await waitFor(() => {
+      expect(adminClient.linkEmployee).toHaveBeenLastCalledWith(1, 30, null)
+      expect(toast.success).toHaveBeenCalledExactlyOnceWith('Liên kết hồ sơ nhân viên thành công!')
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(screen.queryByText('Liên kết hồ sơ nhân viên thành công!')).not.toBeInTheDocument()
     })
   })
 
@@ -215,6 +365,7 @@ describe('UsersView (Trang quản trị tài khoản và phân quyền)', () => 
       .getAllByRole('checkbox')
       .find((cb) => cb.closest('button')?.textContent?.includes('Quản trị Hệ thống'))
     expect(adminCheckbox).toBeDisabled()
+    expect(adminCheckbox).toBeChecked()
 
     // Checkbox hoạt động cũng bị disabled
     const activeSwitch = screen
@@ -223,15 +374,40 @@ describe('UsersView (Trang quản trị tài khoản và phân quyền)', () => 
     expect(activeSwitch).toBeDisabled()
   })
 
-  it('cho phép chuyển tab sang Cơ cấu tổ chức & Phân công và Domain Owner', async () => {
+  it.each([
+    { isActive: true, label: 'Hoạt động', message: 'Khóa tài khoản thành công!' },
+    { isActive: false, label: 'Đã khóa', message: 'Mở khóa tài khoản thành công!' },
+  ])('hiển thị đúng thông báo $message', async ({ isActive, label, message }) => {
+    const account = {
+      user_id: 2,
+      username: 'manager.ts',
+      full_name: null,
+      is_active: isActive,
+      roles: ['ADMISSIONS_MANAGER'],
+      departments: [],
+    }
+    vi.mocked(adminClient.listAccounts).mockResolvedValue([account])
+    vi.mocked(adminClient.updateAccountAccess).mockResolvedValue(undefined)
     renderView()
 
-    // Chuyển sang tab Cơ cấu tổ chức
-    const orgTab = screen.getByRole('tab', { name: /Cơ cấu tổ chức/i })
-    fireEvent.click(orgTab)
+    fireEvent.click(await screen.findByRole('button', { name: 'Sửa quyền' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: label }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }))
 
-    expect(await screen.findByText('Phòng ban hoạt động')).toBeInTheDocument()
-    expect(await screen.findByText('Phòng CNTT')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(adminClient.updateAccountAccess).toHaveBeenCalledWith(
+        account,
+        ['ADMISSIONS_MANAGER'],
+        !isActive
+      )
+      expect(toast.success).toHaveBeenCalledExactlyOnceWith(message)
+    })
+  })
+
+  it('cho phép chuyển tab sang Domain Owner và ẩn tab Cơ cấu tổ chức & Phân công', async () => {
+    renderView()
+
+    expect(screen.queryByRole('tab', { name: /Cơ cấu tổ chức/i })).not.toBeInTheDocument()
 
     // Chuyển sang tab Domain Owner
     const ownersTab = screen.getByRole('tab', { name: /Domain Owner/i })
@@ -254,5 +430,94 @@ describe('UsersView (Trang quản trị tài khoản và phân quyền)', () => 
     ).toBeInTheDocument()
     expect(await screen.findByText('Tạo tài khoản')).toBeInTheDocument()
     expect(screen.getByText('Thành công')).toBeInTheDocument()
+  })
+
+  it('hiển thị cảnh báo chưa phân công đơn vị khi đã gán NV nhưng chưa có assignment và cho phép phân công ngay trên dòng', async () => {
+    vi.mocked(adminClient.listAccounts).mockResolvedValue([
+      {
+        user_id: 9,
+        username: 'hr_staff',
+        full_name: 'Trần Hoàng Bình',
+        is_active: true,
+        roles: ['HR_STAFF'],
+        departments: [],
+        employee_id: 2,
+      },
+    ])
+    vi.mocked(adminClient.getOrganization).mockResolvedValue({
+      departments: [{ department_id: 3, department_code: 'PNS', department_name: 'Phòng Nhân sự' }],
+      positions: [{ position_id: 2, position_code: 'NV', position_name: 'Nhân viên' }],
+    })
+    vi.mocked(adminClient.createAssignment).mockResolvedValue({ status: 'created' })
+
+    renderView()
+
+    expect(await screen.findByText('Chưa phân công đơn vị')).toBeInTheDocument()
+    expect(screen.getByText('Gợi ý theo vai trò: Phòng Nhân sự')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Phân công' }))
+
+    expect(await screen.findByText('Phân công đơn vị: hr_staff')).toBeInTheDocument()
+    expect(await screen.findByText(/chưa có bản ghi phân công nào/i)).toBeInTheDocument()
+
+    const deptSelect = screen.getByLabelText('Phòng ban hoạt động')
+    const posSelect = screen.getByLabelText('Chức vụ')
+    await waitFor(() => {
+      expect(deptSelect).toHaveValue('3')
+      expect(posSelect).toHaveValue('2')
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận phân công' }))
+
+    await waitFor(() => {
+      expect(adminClient.createAssignment).toHaveBeenCalledWith(
+        expect.objectContaining({
+          employee_id: 2,
+          department_id: 3,
+          position_id: 2,
+          is_primary: true,
+        })
+      )
+      expect(toast.success).toHaveBeenCalledWith('Tạo phân công nhân sự thành công!')
+    })
+  })
+
+  it('tự động phân công theo vai trò khi tạo tài khoản có hồ sơ nhân sự', async () => {
+    vi.mocked(adminClient.listEmployees).mockResolvedValue([
+      { employee_id: 20, employee_code: 'NV20', full_name: 'Nguyễn Minh An' },
+    ])
+    vi.mocked(adminClient.createAccount).mockResolvedValue({ user_id: 105 })
+
+    renderView()
+    fireEvent.click(screen.getByRole('button', { name: /Tạo tài khoản mới/i }))
+    fireEvent.change(screen.getByPlaceholderText(/nguyen.van.a/i), {
+      target: { value: 'hr.onboard' },
+    })
+    fireEvent.change(screen.getByPlaceholderText(/ít nhất 8 ký tự/i), {
+      target: { value: 'SecretPassword123!' },
+    })
+    fireEvent.click(screen.getByText('Nhân viên Nhân sự'))
+
+    expect(screen.getByText('Hồ sơ nhân sự (bắt buộc)')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận tạo tài khoản/i }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Vui lòng chọn hồ sơ nhân sự')
+    expect(adminClient.createAccount).not.toHaveBeenCalled()
+
+    fireEvent.click(await screen.findByRole('button', { name: /NV20/ }))
+    expect(
+      screen.getByText(/tự động phân công theo vai trò khi tạo tài khoản/i)
+    ).toBeInTheDocument()
+    expect(screen.queryByLabelText('Phòng ban phân công ban đầu')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận tạo tài khoản/i }))
+
+    await waitFor(() => {
+      expect(adminClient.createAccount).toHaveBeenCalledWith(
+        'hr.onboard',
+        'SecretPassword123!',
+        ['HR_STAFF'],
+        20
+      )
+    })
   })
 })

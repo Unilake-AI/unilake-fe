@@ -79,6 +79,65 @@ export async function API_AnalyzeStaffImport(
   }
 }
 
+type AcademicWorkbookStep = { import_type: string; label: string; sheet: string; rows: number }
+type AcademicCatalogEntry = { label: string; code: string; location: string }
+type AcademicCatalogPlan = {
+  to_create: AcademicCatalogEntry[]
+  unchanged: AcademicCatalogEntry[]
+  created: AcademicCatalogEntry[]
+  conflicts: string[]
+}
+export interface AcademicWorkbookPlan {
+  steps: AcademicWorkbookStep[]
+  catalog: AcademicCatalogPlan
+}
+interface ConfirmedAcademicWorkbook extends Omit<AcademicWorkbookPlan, 'steps'> {
+  steps: (AcademicWorkbookStep & { csv: string })[]
+}
+
+async function requestAcademicWorkbook<T>(path: string, form: FormData): Promise<T> {
+  try {
+    return (await http.post<T>(path, form)).data
+  } catch (error) {
+    if (
+      isAxiosError<{
+        error?: { code?: string; message?: string; details?: { issues?: string[] } }
+      }>(error)
+    ) {
+      const detail = error.response?.data?.error
+      if (detail?.code === 'ACADEMIC_WORKBOOK_CATALOG_CONFLICT' && detail.details?.issues?.length) {
+        throw new AcademicCatalogConflict(detail.details.issues)
+      }
+      if (detail?.code === 'ACADEMIC_WORKBOOK_INVALID' && typeof detail.message === 'string') {
+        throw new Error(detail.message)
+      }
+    }
+    throw error
+  }
+}
+
+export class AcademicCatalogConflict extends Error {
+  constructor(readonly issues: string[]) {
+    super('Danh mục đã thay đổi. Chưa ghi mục nào trong lượt này.')
+  }
+}
+
+export function API_PreviewAcademicWorkbook(file: File): Promise<AcademicWorkbookPlan> {
+  const form = new FormData()
+  form.append('file', file)
+  return requestAcademicWorkbook('/ingestion/imports/academic-workbook', form)
+}
+
+export function API_ConfirmAcademicWorkbook(
+  file: File,
+  datasetId: number
+): Promise<ConfirmedAcademicWorkbook> {
+  const form = new FormData()
+  form.append('file', file)
+  form.append('dataset_id', String(datasetId))
+  return requestAcademicWorkbook('/ingestion/imports/academic-workbook/confirm', form)
+}
+
 export async function API_GetStaffImportReport(jobId: number): Promise<StaffImportReport> {
   return (await http.get<StaffImportReport>(`/ingestion/jobs/${jobId}/business-import`)).data
 }
