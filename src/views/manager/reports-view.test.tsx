@@ -215,6 +215,35 @@ describe('ManagerReportsView', () => {
     client.clear()
   })
 
+  it('hiển thị KPI và trạng thái từ nguồn nhập hồ sơ khi chưa có chỉ số employee', async () => {
+    const imported = { ...metric, entity: 'import_hr_employee_v1', value: 100 }
+    const { client } = setup('overview', (config) => {
+      if (config.url === '/manager/context') return context()
+      if (config.url === '/manager/overview') return { ...overview, kpis: page([imported]) }
+      if (config.params.entity === 'employee') return page([])
+      return page([
+        {
+          ...imported,
+          metric: config.params.metric,
+          dimensions: { employee_status: 'ACTIVE' },
+          value: 80,
+        },
+        {
+          ...imported,
+          metric: config.params.metric,
+          dimensions: { employee_status: 'RESIGNED' },
+          value: 20,
+        },
+      ])
+    })
+    expect(await screen.findByText('100 nhân sự')).toBeInTheDocument()
+    expect(await screen.findByText('Trạng thái nhân sự: ACTIVE')).toBeInTheDocument()
+    expect(screen.getByText('80')).toBeInTheDocument()
+    expect(screen.getByText('Trạng thái nhân sự: RESIGNED')).toBeInTheDocument()
+    expect(screen.getByText('20')).toBeInTheDocument()
+    client.clear()
+  })
+
   it('gộp biểu đồ cố định vào tổng quan và không gọi API quản trị hoặc hồ sơ chi tiết', async () => {
     const { calls, client } = setup('overview')
     expect(await screen.findByText('Nhân sự theo trạng thái')).toBeInTheDocument()

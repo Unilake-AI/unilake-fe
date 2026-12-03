@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import localFont from 'next/font/local'
 
 import { Toaster } from '@/components/ui/sonner'
+import { TimedToaster } from '@/components/ui/timed-toaster'
 
 import '../styles/globals.css'
 import '../styles/workspace-dark.css'
@@ -34,6 +35,7 @@ export default function RootLayout({
         <Providers>
           {children}
           <Toaster />
+          <TimedToaster />
         </Providers>
       </body>
     </html>

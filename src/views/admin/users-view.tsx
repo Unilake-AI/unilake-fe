@@ -1,16 +1,15 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 
 import Link from 'next/link'
 
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
 import {
   ArrowRight,
   Briefcase,
-  Building2,
-  CheckCircle2,
   Database,
   Eye,
   EyeOff,
@@ -18,13 +17,13 @@ import {
   KeyRound,
   Link as LinkIcon,
   Lock,
-  Plus,
   Search,
   ShieldAlert,
   ShieldCheck,
   UserPlus,
   Users,
 } from 'lucide-react'
+import toast from 'react-hot-toast'
 
 import {
   createAccount,
@@ -34,12 +33,19 @@ import {
   linkEmployee,
   listAccounts,
   listAuditEvents,
+  listEmployeeAssignments,
   listEmployees,
   parseValidationErrors,
   updateAccountAccess,
 } from '@/api/admin/client'
-import type { Account, ValidationErrorItem } from '@/api/admin/client'
-import { getApiErrorMessage } from '@/api/http'
+import type {
+  Account,
+  EmployeeItem,
+  InitialAssignmentPayload,
+  OrganizationData,
+  ValidationErrorItem,
+} from '@/api/admin/client'
+import { getApiErrorCode, getApiErrorMessage } from '@/api/http'
 import { DomainOwners } from '@/components/page/domain-owners'
 import { filterBarClassName, filterControlClassName } from '@/components/page/filter-bar'
 import { Card, EmptyState, KpiCard, PageHeader, Tag } from '@/components/page/page-parts'
@@ -58,6 +64,7 @@ import { useAuth } from '@/hooks/use-auth'
 import type { StatusTone } from '@/types/page/page-parts'
 import type { RoleCode } from '@/types/roles'
 
+import { AccountEmployeePicker } from './account-employee-picker'
 import { SessionsPanel } from './sessions-panel'
 
 const ROLE_TONE: Record<RoleCode, StatusTone> = {
@@ -70,6 +77,49 @@ const ROLE_TONE: Record<RoleCode, StatusTone> = {
   ACADEMIC_STAFF: 'emerald',
   HR_MANAGER: 'amber',
   HR_STAFF: 'emerald',
+}
+
+const ROLE_INFERRED_DEPARTMENT: Partial<Record<RoleCode, string>> = {
+  HR_MANAGER: 'Phòng Nhân sự',
+  HR_STAFF: 'Phòng Nhân sự',
+  ACADEMIC_MANAGER: 'Phòng Đào tạo',
+  ACADEMIC_STAFF: 'Phòng Đào tạo',
+  ADMISSIONS_MANAGER: 'Phòng Tuyển sinh',
+  ADMISSIONS_STAFF: 'Phòng Tuyển sinh',
+}
+
+const ROLE_INFERRED_DEPARTMENT_CODE: Partial<Record<RoleCode, string>> = {
+  HR_MANAGER: 'PNS',
+  HR_STAFF: 'PNS',
+  ACADEMIC_MANAGER: 'PDT',
+  ACADEMIC_STAFF: 'PDT',
+  ADMISSIONS_MANAGER: 'PTS',
+  ADMISSIONS_STAFF: 'PTS',
+}
+
+function suggestDepartmentId(roles: string[], org?: OrganizationData): string {
+  if (!org) return ''
+  for (const role of roles) {
+    const code = ROLE_INFERRED_DEPARTMENT_CODE[role as RoleCode]
+    if (!code) continue
+    const match = org.departments.find((d) => d.department_code === code)
+    if (match) return String(match.department_id)
+  }
+  return ''
+}
+
+function suggestPositionId(roles: string[], org?: OrganizationData): string {
+  if (!org) return ''
+  const preferredCodes = roles.some((r) => r.endsWith('_MANAGER'))
+    ? ['TP']
+    : roles.some((r) => r.endsWith('_STAFF'))
+      ? ['NV']
+      : []
+  for (const code of preferredCodes) {
+    const match = org.positions.find((p) => p.position_code === code)
+    if (match) return String(match.position_id)
+  }
+  return ''
 }
 
 const AUDIT_ACTIONS: Record<string, string> = {
@@ -87,21 +137,46 @@ const AUDIT_ACTIONS: Record<string, string> = {
 
 /** Form tạo tài khoản mới (POST /users) */
 function CreateAccountModal({
-  open,
   onOpenChange,
   onCreated,
 }: {
-  open: boolean
   onOpenChange: (open: boolean) => void
   onCreated: (userId: number) => void
 }) {
+  const queryClient = useQueryClient()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [selectedRoles, setSelectedRoles] = useState<RoleCode[]>([])
+  const [employee, setEmployee] = useState<EmployeeItem | null>(null)
+  const [employeeError, setEmployeeError] = useState('')
+  const [assignDepartment, setAssignDepartment] = useState(false)
+  const [departmentId, setDepartmentId] = useState('')
+  const [positionId, setPositionId] = useState('')
+  const [startDate, setStartDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [endDate, setEndDate] = useState('')
+  const [isPrimary, setIsPrimary] = useState(true)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [validationErrors, setValidationErrors] = useState<ValidationErrorItem[] | null>(null)
+
+  const passwordLength = Array.from(password).length
+  const passwordValid =
+    passwordLength >= 8 &&
+    passwordLength <= 256 &&
+    /\p{Lu}/u.test(password) &&
+    /\p{Ll}/u.test(password) &&
+    /[\p{P}\p{S}]/u.test(password)
+  const passwordRequirements = 'Từ 8 đến 256 ký tự, gồm chữ hoa, chữ thường và ký tự đặc biệt.'
+
+  const autoAssign = selectedRoles.some((role) => ROLE_INFERRED_DEPARTMENT_CODE[role])
+  const [profileRequiredError, setProfileRequiredError] = useState(false)
+
+  const orgQuery = useQuery({
+    queryKey: ['admin', 'organization'],
+    queryFn: getOrganization,
+    enabled: employee !== null && !autoAssign,
+  })
 
   function toggleRole(role: RoleCode) {
     if (selectedRoles.includes(role)) {
@@ -117,8 +192,8 @@ function CreateAccountModal({
       setError('Vui lòng nhập tên đăng nhập.')
       return
     }
-    if (password.length < 12 || password.length > 256) {
-      setError('Mật khẩu phải có độ dài từ 12 đến 256 ký tự.')
+    if (!passwordValid) {
+      setError(passwordRequirements)
       return
     }
     if (selectedRoles.length === 0) {
@@ -126,24 +201,68 @@ function CreateAccountModal({
       return
     }
 
+    if (autoAssign && !employee) {
+      setProfileRequiredError(true)
+      return
+    }
+
+    let assignment: InitialAssignmentPayload | undefined
+    if (employee && assignDepartment && !autoAssign) {
+      if (!departmentId || !positionId || !startDate) {
+        setError('Vui lòng chọn đầy đủ phòng ban, chức vụ và ngày bắt đầu phân công.')
+        return
+      }
+      if (endDate.trim() && endDate.trim() < startDate) {
+        setError('Ngày kết thúc phân công phải từ ngày bắt đầu trở đi.')
+        return
+      }
+      assignment = {
+        department_id: Number(departmentId),
+        position_id: Number(positionId),
+        start_date: startDate,
+        end_date: endDate.trim() ? endDate.trim() : null,
+        is_primary: isPrimary,
+      }
+    }
+
     setPending(true)
     setError('')
     setValidationErrors(null)
+    setEmployeeError('')
 
     try {
-      const result = await createAccount(username.trim(), password, selectedRoles)
-      onCreated(result?.user_id ?? 0)
+      const result = assignment
+        ? await createAccount(
+            username.trim(),
+            password,
+            selectedRoles,
+            employee?.employee_id,
+            assignment
+          )
+        : await createAccount(username.trim(), password, selectedRoles, employee?.employee_id)
+      onCreated(result.user_id)
       onOpenChange(false)
-      setUsername('')
-      setPassword('')
-      setSelectedRoles([])
     } catch (cause: unknown) {
+      const code = getApiErrorCode(cause)
+      const field = isAxiosError<{ error?: { details?: { field?: string } } }>(cause)
+        ? cause.response?.data?.error?.details?.field
+        : undefined
       const vErrors = parseValidationErrors(cause)
-      if (vErrors && vErrors.length > 0) {
+      if (code === 'ACCOUNT_EMPLOYEE_NOT_FOUND') {
+        setEmployeeError(
+          'Hồ sơ đã chọn không tồn tại hoặc đã ngừng hoạt động. Vui lòng chọn hồ sơ khác.'
+        )
+        void queryClient.invalidateQueries({ queryKey: ['admin', 'employees', 'unlinked'] })
+      } else if (code === 'ACCOUNT_CONFIGURATION_CONFLICT' && field === 'employee_id') {
+        setEmployeeError('Hồ sơ đã được gán cho tài khoản khác. Vui lòng chọn hồ sơ khác.')
+        void queryClient.invalidateQueries({ queryKey: ['admin', 'employees', 'unlinked'] })
+      } else if (vErrors?.some((item) => item.loc.includes('employee_id'))) {
+        setEmployeeError('Mã hồ sơ nhân sự không hợp lệ. Vui lòng chọn hồ sơ khác.')
+      } else if (vErrors && vErrors.length > 0) {
         setValidationErrors(vErrors)
         setError('Dữ liệu không hợp lệ. Vui lòng kiểm tra lại theo thông báo lỗi bên dưới.')
       } else {
-        setError(getApiErrorMessage(cause, 'Không thể tạo tài khoản.'))
+        toast.error(getApiErrorMessage(cause, 'Không thể tạo tài khoản.'))
       }
     } finally {
       setPending(false)
@@ -151,16 +270,14 @@ function CreateAccountModal({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+    <Dialog open onOpenChange={(open) => !pending && onOpenChange(open)}>
+      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-lg">
             <UserPlus className="size-5 text-rose-700" />
             Tạo tài khoản người dùng mới
           </DialogTitle>
-          <DialogDescription>
-            Đăng ký tài khoản với tên đăng nhập, mật khẩu (12–256 ký tự) và vai trò tương ứng.
-          </DialogDescription>
+          <DialogDescription>Chọn vai trò hệ thống cho tài khoản mới.</DialogDescription>
         </DialogHeader>
 
         <form className="space-y-4 pt-2" onSubmit={(e) => void handleSubmit(e)}>
@@ -179,20 +296,24 @@ function CreateAccountModal({
 
           <div className="space-y-1">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold text-slate-700">
-                Mật khẩu ban đầu (12–256 ký tự)
+              <label
+                htmlFor="account-initial-password"
+                className="text-xs font-semibold text-slate-700"
+              >
+                Mật khẩu ban đầu
               </label>
-              <span className="text-[11px] text-slate-500">{password.length}/256 ký tự</span>
+              <span className="text-[11px] text-slate-500">{passwordLength}/256 ký tự</span>
             </div>
             <div className="relative">
               <Input
                 type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Nhập ít nhất 12 ký tự bảo mật"
+                id="account-initial-password"
+                placeholder="Nhập ít nhất 8 ký tự"
                 required
-                minLength={12}
-                maxLength={256}
+                aria-describedby="account-password-requirements"
+                aria-invalid={passwordLength > 0 && !passwordValid}
                 autoComplete="new-password"
                 className="pr-10"
               />
@@ -205,11 +326,12 @@ function CreateAccountModal({
                 {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
               </button>
             </div>
-            {password.length > 0 && password.length < 12 && (
-              <p className="text-[11px] text-rose-600">
-                Cần thêm {12 - password.length} ký tự nữa.
-              </p>
-            )}
+            <p
+              id="account-password-requirements"
+              className={`text-[11px] ${passwordLength > 0 && !passwordValid ? 'text-rose-600' : 'text-slate-600'}`}
+            >
+              {passwordRequirements}
+            </p>
           </div>
 
           <div className="space-y-2">
@@ -223,7 +345,7 @@ function CreateAccountModal({
                     key={role}
                     type="button"
                     onClick={() => toggleRole(role)}
-                    className={`flex items-start gap-2.5 rounded-lg border p-2.5 text-left transition-all ${
+                    className={`flex items-center gap-2.5 rounded-lg border p-2.5 text-left transition-all ${
                       checked
                         ? 'border-rose-500 bg-rose-50/50 shadow-sm'
                         : 'border-slate-200 hover:bg-slate-50'
@@ -233,17 +355,125 @@ function CreateAccountModal({
                       type="checkbox"
                       checked={checked}
                       onChange={() => toggleRole(role)}
-                      className="mt-0.5 size-4 rounded text-rose-600"
+                      className="size-4 rounded text-rose-600"
                     />
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-slate-900">{def.name}</p>
-                      <p className="text-[10px] text-slate-500">{role}</p>
                     </div>
                   </button>
                 )
               })}
             </div>
           </div>
+
+          <AccountEmployeePicker
+            employee={employee}
+            error={
+              autoAssign && !employee && profileRequiredError
+                ? 'Vui lòng chọn hồ sơ nhân sự để tự động phân công theo vai trò.'
+                : employeeError
+            }
+            disabled={pending}
+            required={autoAssign}
+            onChange={(choice) => {
+              setEmployee(choice)
+              setEmployeeError('')
+              setProfileRequiredError(false)
+              if (!choice) {
+                setAssignDepartment(false)
+                setDepartmentId('')
+                setPositionId('')
+              }
+            }}
+          />
+          {autoAssign && (
+            <p className="text-xs text-slate-600">
+              Phòng ban và chức vụ được tự động phân công theo vai trò khi tạo tài khoản.
+            </p>
+          )}
+          {employee && !autoAssign && (
+            <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+              <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-800">
+                <input
+                  type="checkbox"
+                  checked={assignDepartment}
+                  onChange={(e) => setAssignDepartment(e.target.checked)}
+                  className="size-4 rounded text-indigo-600"
+                />
+                Phân công phòng ban luôn khi tạo (tùy chọn)
+              </label>
+
+              {assignDepartment && (
+                <div className="space-y-3 pt-1">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold text-slate-700">Phòng ban</label>
+                      <select
+                        aria-label="Phòng ban phân công ban đầu"
+                        value={departmentId}
+                        onChange={(e) => setDepartmentId(e.target.value)}
+                        className="block h-9 w-full rounded-md border bg-background px-2 text-sm"
+                      >
+                        <option value="">-- Chọn phòng ban --</option>
+                        {orgQuery.data?.departments?.map((d) => (
+                          <option key={d.department_id} value={d.department_id}>
+                            {d.department_name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold text-slate-700">Chức vụ</label>
+                      <select
+                        aria-label="Chức vụ phân công ban đầu"
+                        value={positionId}
+                        onChange={(e) => setPositionId(e.target.value)}
+                        className="block h-9 w-full rounded-md border bg-background px-2 text-sm"
+                      >
+                        <option value="">-- Chọn chức vụ --</option>
+                        {orgQuery.data?.positions?.map((p) => (
+                          <option key={p.position_id} value={p.position_id}>
+                            {p.position_code
+                              ? `${p.position_name} (${p.position_code})`
+                              : p.position_name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold text-slate-700">Ngày bắt đầu</label>
+                      <Input
+                        type="date"
+                        value={startDate}
+                        onChange={(e) => setStartDate(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold text-slate-700">
+                        Ngày kết thúc (tùy chọn)
+                      </label>
+                      <Input
+                        type="date"
+                        value={endDate}
+                        onChange={(e) => setEndDate(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                  <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={isPrimary}
+                      onChange={(e) => setIsPrimary(e.target.checked)}
+                      className="size-4 rounded text-indigo-600"
+                    />
+                    Phân công chính (Primary Assignment)
+                  </label>
+                </div>
+              )}
+            </div>
+          )}
 
           {error && (
             <div
@@ -273,7 +503,7 @@ function CreateAccountModal({
             >
               Hủy
             </Button>
-            <Button type="submit" variant="positive" disabled={pending || password.length < 12}>
+            <Button type="submit" variant="positive" disabled={pending || !passwordValid}>
               {pending ? 'Đang tạo…' : 'Xác nhận tạo tài khoản'}
             </Button>
           </div>
@@ -287,32 +517,20 @@ function CreateAccountModal({
 function EditAccessModal({
   account,
   currentUserId,
-  open,
   onOpenChange,
   onSaved,
 }: {
-  account: Account | null
+  account: Account
   currentUserId?: number | string
-  open: boolean
   onOpenChange: (open: boolean) => void
-  onSaved: () => void
+  onSaved: (message: string) => void
 }) {
-  const [selectedRoles, setSelectedRoles] = useState<RoleCode[]>([])
-  const [isActive, setIsActive] = useState(true)
+  const [selectedRoles, setSelectedRoles] = useState<RoleCode[]>(() =>
+    account.roles.filter((role): role is RoleCode => ROLE_PRIORITY.includes(role as RoleCode))
+  )
+  const [isActive, setIsActive] = useState(account.is_active)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
-
-  // Khi modal mở, khởi tạo dữ liệu
-  useState(() => {
-    if (account) {
-      setSelectedRoles(
-        account.roles.map((r) => r as RoleCode).filter((r) => ROLE_PRIORITY.includes(r))
-      )
-      setIsActive(account.is_active)
-    }
-  })
-
-  if (!account) return null
 
   const isEditingSelf = String(account.user_id) === String(currentUserId)
 
@@ -327,7 +545,6 @@ function EditAccessModal({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!account) return
     if (selectedRoles.length === 0) {
       setError('Tài khoản phải có ít nhất một vai trò.')
       return
@@ -336,12 +553,17 @@ function EditAccessModal({
     setPending(true)
     setError('')
 
+    const nextIsActive = isEditingSelf || isActive
     try {
-      await updateAccountAccess(account, selectedRoles, isEditingSelf ? true : isActive)
-      onSaved()
+      await updateAccountAccess(account, selectedRoles, nextIsActive)
+      let message = 'Cập nhật quyền truy cập thành công!'
+      if (nextIsActive !== account.is_active) {
+        message = nextIsActive ? 'Mở khóa tài khoản thành công!' : 'Khóa tài khoản thành công!'
+      }
+      onSaved(message)
       onOpenChange(false)
     } catch (cause: unknown) {
-      setError(
+      toast.error(
         getApiErrorMessage(
           cause,
           'Không thể cập nhật quyền. Có thể tài khoản đã thay đổi hoặc thao tác làm mất quyền quản trị.'
@@ -353,8 +575,8 @@ function EditAccessModal({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+    <Dialog open onOpenChange={(open) => !pending && onOpenChange(open)}>
+      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-lg">
             <KeyRound className="size-5 text-rose-700" />
@@ -390,7 +612,7 @@ function EditAccessModal({
                     type="button"
                     disabled={disabled}
                     onClick={() => toggleRole(role)}
-                    className={`flex items-start gap-2.5 rounded-lg border p-2.5 text-left transition-all ${
+                    className={`flex items-center gap-2.5 rounded-lg border p-2.5 text-left transition-all ${
                       checked
                         ? 'border-rose-500 bg-rose-50/50 shadow-sm'
                         : 'border-slate-200 hover:bg-slate-50'
@@ -401,11 +623,10 @@ function EditAccessModal({
                       checked={checked}
                       disabled={disabled}
                       onChange={() => toggleRole(role)}
-                      className="mt-0.5 size-4 rounded text-rose-600"
+                      className="size-4 rounded text-rose-600"
                     />
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-slate-900">{def.name}</p>
-                      <p className="text-[10px] text-slate-500">{role}</p>
                     </div>
                   </button>
                 )
@@ -473,12 +694,10 @@ function EditAccessModal({
 /** Modal liên kết tài khoản với hồ sơ nhân viên (PATCH /users/{user_id}/employee) */
 function LinkEmployeeModal({
   account,
-  open,
   onOpenChange,
   onLinked,
 }: {
-  account: Account | null
-  open: boolean
+  account: Account
   onOpenChange: (open: boolean) => void
   onLinked: () => void
 }) {
@@ -490,14 +709,10 @@ function LinkEmployeeModal({
   const employeesQuery = useQuery({
     queryKey: ['admin', 'employees', search],
     queryFn: () => listEmployees(search, 0, 20),
-    enabled: open,
   })
-
-  if (!account) return null
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!account) return
     const id = Number(employeeId)
     if (!id || id <= 0) {
       setError('Vui lòng chọn hoặc nhập mã nhân viên hợp lệ.')
@@ -511,14 +726,14 @@ function LinkEmployeeModal({
       onLinked()
       onOpenChange(false)
     } catch (cause: unknown) {
-      setError(getApiErrorMessage(cause, 'Không thể liên kết hồ sơ nhân viên.'))
+      toast.error(getApiErrorMessage(cause, 'Không thể liên kết hồ sơ nhân viên.'))
     } finally {
       setPending(false)
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open onOpenChange={(open) => !pending && onOpenChange(open)}>
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-lg">
@@ -606,17 +821,26 @@ function LinkEmployeeModal({
 
 /** Modal tạo phân công nhân sự (POST /users/assignments) */
 function CreateAssignmentModal({
-  open,
   onOpenChange,
   onCreated,
-  initialEmployeeId,
+  initialAccount,
 }: {
-  open: boolean
   onOpenChange: (open: boolean) => void
   onCreated: () => void
-  initialEmployeeId?: number
+  initialAccount?: Account | null
 }) {
-  const [employeeId, setEmployeeId] = useState(initialEmployeeId ? String(initialEmployeeId) : '')
+  const [employeeId, setEmployeeId] = useState(
+    initialAccount?.employee_id ? String(initialAccount.employee_id) : ''
+  )
+  const [employeeSearch, setEmployeeSearch] = useState('')
+  const [selectedEmployee, setSelectedEmployee] = useState<EmployeeItem | null>(
+    initialAccount?.employee_id
+      ? {
+          employee_id: initialAccount.employee_id,
+          full_name: initialAccount.full_name ?? initialAccount.username,
+        }
+      : null
+  )
   const [departmentId, setDepartmentId] = useState('')
   const [positionId, setPositionId] = useState('')
   const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10))
@@ -626,11 +850,45 @@ function CreateAssignmentModal({
   const [error, setError] = useState('')
 
   const orgQuery = useQuery({ queryKey: ['admin', 'organization'], queryFn: getOrganization })
+  const employeesQuery = useQuery({
+    queryKey: ['admin', 'employees', 'assignment-picker', employeeSearch],
+    queryFn: () => listEmployees(employeeSearch.trim(), 0, 20),
+    enabled: !initialAccount?.employee_id && !selectedEmployee,
+  })
+  const existingAssignments = useQuery({
+    queryKey: ['admin', 'employees', employeeId, 'assignments'],
+    queryFn: () => listEmployeeAssignments(Number(employeeId)),
+    enabled: Boolean(employeeId) && Number(employeeId) > 0,
+  })
+
+  useEffect(() => {
+    if (!orgQuery.data || !initialAccount) return
+    if (!departmentId) {
+      const suggestedDept = suggestDepartmentId(initialAccount.roles, orgQuery.data)
+      if (suggestedDept) setDepartmentId(suggestedDept)
+    }
+    if (!positionId) {
+      const suggestedPos = suggestPositionId(initialAccount.roles, orgQuery.data)
+      if (suggestedPos) setPositionId(suggestedPos)
+    }
+  }, [orgQuery.data, initialAccount, departmentId, positionId])
+
+  useEffect(() => {
+    if (
+      existingAssignments.data?.some((a) => a.is_primary && a.status.toUpperCase() === 'ACTIVE')
+    ) {
+      setIsPrimary(false)
+    }
+  }, [existingAssignments.data])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!employeeId || !departmentId || !positionId || !startDate) {
       setError('Vui lòng điền đầy đủ các thông tin bắt buộc.')
+      return
+    }
+    if (endDate.trim() && endDate.trim() < startDate) {
+      setError('Ngày kết thúc phải từ ngày bắt đầu trở đi.')
       return
     }
 
@@ -648,43 +906,147 @@ function CreateAssignmentModal({
       onCreated()
       onOpenChange(false)
     } catch (cause: unknown) {
-      setError(getApiErrorMessage(cause, 'Không thể tạo phân công.'))
+      const msg = getApiErrorMessage(cause, 'Không thể tạo phân công.')
+      setError(msg)
+      toast.error(msg)
     } finally {
       setPending(false)
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+    <Dialog open onOpenChange={(open) => !pending && onOpenChange(open)}>
+      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-lg">
             <Briefcase className="size-5 text-indigo-600" />
-            Tạo phân công nhân sự mới
+            {initialAccount
+              ? `Phân công đơn vị: ${initialAccount.username}`
+              : 'Tạo phân công nhân sự mới'}
           </DialogTitle>
           <DialogDescription>
-            Phân công nhân viên vào phòng ban và chức vụ để xác thực vai trò quản lý hoặc nhân viên.
+            Phân công nhân viên vào phòng ban và chức vụ đang hiệu lực để mở quyền xử lý nghiệp vụ
+            theo đơn vị.
           </DialogDescription>
         </DialogHeader>
 
         <form className="space-y-4 pt-2" onSubmit={(e) => void handleSubmit(e)}>
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-slate-700">
-              Mã nhân viên (Employee ID)
-            </label>
-            <Input
-              type="number"
-              value={employeeId}
-              onChange={(e) => setEmployeeId(e.target.value)}
-              placeholder="vd. 1"
-              required
-            />
-          </div>
+          {selectedEmployee ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-slate-50 p-3 text-xs">
+              <div>
+                <p className="font-semibold text-slate-900">
+                  {selectedEmployee.full_name}
+                  {selectedEmployee.employee_code && (
+                    <span className="ml-2 font-mono text-slate-600">
+                      ({selectedEmployee.employee_code})
+                    </span>
+                  )}
+                </p>
+                <p className="text-[11px] text-slate-500">Mã hồ sơ NV: #{employeeId}</p>
+              </div>
+              {!initialAccount?.employee_id && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setSelectedEmployee(null)
+                    setEmployeeId('')
+                  }}
+                >
+                  Đổi nhân viên
+                </Button>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <label className="text-xs font-semibold text-slate-700">Tìm và chọn nhân viên</label>
+              <Input
+                type="search"
+                value={employeeSearch}
+                onChange={(e) => setEmployeeSearch(e.target.value)}
+                placeholder="Tìm theo tên hoặc mã nhân viên…"
+              />
+              <div className="max-h-36 space-y-1 overflow-y-auto rounded-md border p-1.5 text-xs">
+                {employeesQuery.isPending && (
+                  <p className="text-slate-500">Đang tải danh sách nhân viên…</p>
+                )}
+                {employeesQuery.data?.map((emp) => (
+                  <button
+                    key={emp.employee_id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedEmployee(emp)
+                      setEmployeeId(String(emp.employee_id))
+                    }}
+                    className="flex w-full items-center justify-between rounded p-1.5 text-left hover:bg-slate-100"
+                  >
+                    <span>
+                      {emp.full_name} {emp.employee_code && `(${emp.employee_code})`}
+                    </span>
+                    <span className="font-mono text-slate-500">#{emp.employee_id}</span>
+                  </button>
+                ))}
+                {employeesQuery.data?.length === 0 && (
+                  <p className="text-slate-500">Không tìm thấy nhân viên phù hợp.</p>
+                )}
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-medium text-slate-600">
+                  Hoặc nhập mã nhân viên (ID)
+                </label>
+                <Input
+                  type="number"
+                  value={employeeId}
+                  onChange={(e) => setEmployeeId(e.target.value)}
+                  placeholder="vd. 1"
+                  required
+                />
+              </div>
+            </div>
+          )}
+
+          {employeeId && (
+            <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50/50 p-3">
+              <p className="text-xs font-semibold text-slate-700">Phân công hiện có</p>
+              {existingAssignments.isPending ? (
+                <p className="text-[11px] text-slate-500">Đang kiểm tra phân công…</p>
+              ) : existingAssignments.data && existingAssignments.data.length > 0 ? (
+                <ul className="space-y-1 text-xs">
+                  {existingAssignments.data.map((a) => (
+                    <li
+                      key={a.assignment_id}
+                      className="shadow-2xs flex flex-wrap items-center justify-between gap-2 rounded bg-white px-2 py-1.5"
+                    >
+                      <span>
+                        <span className="font-medium text-slate-900">{a.department_name}</span> ·{' '}
+                        {a.position_name}
+                        {a.is_primary && (
+                          <span className="ml-1.5 rounded bg-indigo-50 px-1 py-0.5 text-[10px] font-medium text-indigo-700">
+                            Chính
+                          </span>
+                        )}
+                      </span>
+                      <span className="text-[11px] text-slate-500">
+                        {a.start_date}
+                        {a.end_date ? ` → ${a.end_date}` : ' → nay'} ({a.status})
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-[11px] text-amber-700">
+                  Nhân viên này chưa có bản ghi phân công nào.
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <label className="text-xs font-semibold text-slate-700">Phòng ban hoạt động</label>
               <select
+                aria-label="Phòng ban hoạt động"
                 value={departmentId}
                 onChange={(e) => setDepartmentId(e.target.value)}
                 required
@@ -702,6 +1064,7 @@ function CreateAssignmentModal({
             <div className="space-y-1">
               <label className="text-xs font-semibold text-slate-700">Chức vụ</label>
               <select
+                aria-label="Chức vụ"
                 value={positionId}
                 onChange={(e) => setPositionId(e.target.value)}
                 required
@@ -710,10 +1073,15 @@ function CreateAssignmentModal({
                 <option value="">-- Chọn chức vụ --</option>
                 {orgQuery.data?.positions?.map((p) => (
                   <option key={p.position_id} value={p.position_id}>
-                    {p.position_name}
+                    {p.position_code ? `${p.position_name} (${p.position_code})` : p.position_name}
                   </option>
                 ))}
               </select>
+              {orgQuery.data && orgQuery.data.positions.length === 0 && (
+                <p className="text-[11px] text-amber-700">
+                  Chưa có chức vụ nào trong danh mục (cần nạp dữ liệu HR hoặc seed).
+                </p>
+              )}
             </div>
           </div>
 
@@ -777,9 +1145,9 @@ function CreateAssignmentModal({
 export function UsersView() {
   const { user, roles } = useAuth()
   const queryClient = useQueryClient()
-  const [activeTab, setActiveTab] = useState<
-    'accounts' | 'organization' | 'owners' | 'audit' | 'sessions'
-  >('accounts')
+  const [activeTab, setActiveTab] = useState<'accounts' | 'owners' | 'audit' | 'sessions'>(
+    'accounts'
+  )
 
   // Search & Pagination
   const [search, setSearch] = useState('')
@@ -790,8 +1158,7 @@ export function UsersView() {
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [editingAccount, setEditingAccount] = useState<Account | null>(null)
   const [linkingAccount, setLinkingAccount] = useState<Account | null>(null)
-  const [showAssignmentModal, setShowAssignmentModal] = useState(false)
-  const [successNotice, setSuccessNotice] = useState<string | null>(null)
+  const [assigningAccount, setAssigningAccount] = useState<Account | null>(null)
 
   // Audit filter state
   const [auditOffset, setAuditOffset] = useState(0)
@@ -807,11 +1174,6 @@ export function UsersView() {
     queryKey: ['admin', 'accounts', search, offset],
     queryFn: () => listAccounts(search, offset, limit),
   })
-  const organization = useQuery({
-    queryKey: ['admin', 'organization'],
-    queryFn: getOrganization,
-    enabled: activeTab === 'organization' || showAssignmentModal,
-  })
   const auditLogs = useQuery({
     queryKey: ['admin', 'audit-events', auditOffset],
     queryFn: () => listAuditEvents(auditOffset, 20),
@@ -819,23 +1181,20 @@ export function UsersView() {
   })
 
   function handleAccountCreated(userId: number) {
-    setSuccessNotice(`Tạo tài khoản thành công! Mã tài khoản: #${userId}`)
-    void queryClient.invalidateQueries({ queryKey: ['admin'] })
+    notifySuccess(`Tạo tài khoản thành công! Mã tài khoản: #${userId}`)
   }
 
-  function handleAccountUpdated() {
-    setSuccessNotice('Cập nhật quyền truy cập thành công!')
+  function notifySuccess(message: string) {
+    toast.success(message)
     void queryClient.invalidateQueries({ queryKey: ['admin'] })
   }
 
   function handleEmployeeLinked() {
-    setSuccessNotice('Liên kết hồ sơ nhân viên thành công!')
-    void queryClient.invalidateQueries({ queryKey: ['admin'] })
+    notifySuccess('Liên kết hồ sơ nhân viên thành công!')
   }
 
   function handleAssignmentCreated() {
-    setSuccessNotice('Tạo phân công nhân sự thành công!')
-    void queryClient.invalidateQueries({ queryKey: ['admin'] })
+    notifySuccess('Tạo phân công nhân sự thành công!')
   }
 
   return (
@@ -885,23 +1244,6 @@ export function UsersView() {
         </div>
       )}
 
-      {/* Success Notice Banner */}
-      {successNotice && (
-        <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
-            <span className="font-medium">{successNotice}</span>
-          </div>
-          <button
-            type="button"
-            className="text-emerald-700 underline hover:text-emerald-900"
-            onClick={() => setSuccessNotice(null)}
-          >
-            Đóng
-          </button>
-        </div>
-      )}
-
       {/* KPI Summary Cards */}
       {summary.data && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -942,14 +1284,6 @@ export function UsersView() {
           >
             <Users className="size-4" />
             Danh sách tài khoản ({summary.data?.total ?? accounts.data?.length ?? '…'})
-          </TabsTrigger>
-          <TabsTrigger
-            value="organization"
-            onClick={() => setActiveTab('organization')}
-            className="gap-2 text-xs font-semibold"
-          >
-            <Building2 className="size-4" />
-            Cơ cấu tổ chức & Phân công
           </TabsTrigger>
           <TabsTrigger
             value="owners"
@@ -1094,19 +1428,65 @@ export function UsersView() {
                             </div>
                           </td>
                           <td className="p-3">
-                            {acc.departments.length > 0 ? (
-                              <div className="space-y-0.5">
+                            {acc.departments && acc.departments.length > 0 ? (
+                              <div className="flex flex-wrap gap-1">
                                 {acc.departments.map((d) => (
-                                  <span
-                                    key={d.department_id}
-                                    className="inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-700"
-                                  >
+                                  <Tag key={d.department_id} tone="emerald">
                                     {d.department_name}
-                                  </span>
+                                  </Tag>
                                 ))}
                               </div>
                             ) : (
-                              <span className="text-slate-400">—</span>
+                              (() => {
+                                const inferred = acc.roles
+                                  .map((r) => ROLE_INFERRED_DEPARTMENT[r as RoleCode])
+                                  .filter((d): d is string => Boolean(d))
+                                const uniqueInferred = Array.from(new Set(inferred))
+
+                                if (acc.employee_id) {
+                                  return (
+                                    <div className="space-y-1">
+                                      <Tag tone="amber">Chưa phân công đơn vị</Tag>
+                                      {uniqueInferred.length > 0 && (
+                                        <p className="text-[10px] text-slate-500">
+                                          Gợi ý theo vai trò: {uniqueInferred.join(', ')}
+                                        </p>
+                                      )}
+                                    </div>
+                                  )
+                                }
+
+                                if (uniqueInferred.length > 0) {
+                                  return (
+                                    <div className="space-y-1">
+                                      <Tag tone="slate">Chưa gán hồ sơ</Tag>
+                                      <p className="text-[10px] text-slate-500">
+                                        Cần phân công: {uniqueInferred.join(', ')}
+                                      </p>
+                                      <button
+                                        type="button"
+                                        onClick={() => setLinkingAccount(acc)}
+                                        className="block text-[11px] font-medium text-indigo-700 hover:underline"
+                                      >
+                                        + Gán hồ sơ nhân sự
+                                      </button>
+                                    </div>
+                                  )
+                                }
+
+                                return (
+                                  <div>
+                                    <span className="text-slate-400">—</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => setLinkingAccount(acc)}
+                                      className="block text-[10px] text-slate-500 hover:text-primary hover:underline"
+                                    >
+                                      + Gán hồ sơ
+                                    </button>
+                                  </div>
+                                )
+                              })()
                             )}
                           </td>
                           <td className="p-3">
@@ -1115,7 +1495,7 @@ export function UsersView() {
                             </Tag>
                           </td>
                           <td className="p-3 text-right">
-                            <div className="flex items-center justify-end gap-1.5">
+                            <div className="flex flex-wrap items-center justify-end gap-1.5">
                               <Button
                                 variant="outline"
                                 size="sm"
@@ -1124,15 +1504,18 @@ export function UsersView() {
                               >
                                 Sửa quyền
                               </Button>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => setLinkingAccount(acc)}
-                                title="Liên kết tài khoản với nhân viên"
-                                className="text-slate-600 hover:text-slate-900"
-                              >
-                                <LinkIcon className="size-3.5" />
-                              </Button>
+                              {acc.employee_id && (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => setAssigningAccount(acc)}
+                                  title="Xem hoặc tạo phân công phòng ban cho nhân viên này"
+                                  className="text-xs text-indigo-700 hover:bg-indigo-50"
+                                >
+                                  <Briefcase className="mr-1 size-3.5" />
+                                  Phân công
+                                </Button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -1170,100 +1553,7 @@ export function UsersView() {
           </Card>
         </TabsContent>
 
-        {/* TAB 2: ORGANIZATION & ASSIGNMENTS */}
-        <TabsContent value="organization" className="space-y-4 pt-2">
-          <div className="grid gap-4 lg:grid-cols-2">
-            {/* Active departments list */}
-            <Card
-              title="Phòng ban hoạt động"
-              subtitle="Danh sách các phòng ban đang hoạt động trong toàn hệ thống trường học"
-              right={
-                <Button size="sm" onClick={() => setShowAssignmentModal(true)}>
-                  <Plus className="mr-1 size-3.5" />
-                  Tạo phân công
-                </Button>
-              }
-            >
-              {organization.isPending && (
-                <p className="py-4 text-xs text-slate-500">Đang tải phòng ban…</p>
-              )}
-              {organization.isError && (
-                <p className="py-4 text-xs text-rose-700">
-                  {getApiErrorMessage(organization.error, 'Không thể tải cơ cấu tổ chức.')}
-                </p>
-              )}
-              {organization.data?.departments && (
-                <div className="divide-y rounded border">
-                  {organization.data.departments.map((dept) => (
-                    <div
-                      key={dept.department_id}
-                      className="flex items-center justify-between p-3 text-xs"
-                    >
-                      <div>
-                        <p className="font-semibold text-slate-900">{dept.department_name}</p>
-                        {dept.department_code && (
-                          <p className="text-[11px] text-slate-500">Mã: {dept.department_code}</p>
-                        )}
-                      </div>
-                      <Tag tone="emerald">Hoạt động</Tag>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Card>
-
-            {/* Positions list */}
-            <Card
-              title="Danh mục chức vụ"
-              subtitle="Các chức vụ nghiệp vụ phục vụ gán quyền và phân cấp trách nhiệm"
-            >
-              {organization.data?.positions && (
-                <div className="divide-y rounded border">
-                  {organization.data.positions.map((pos) => (
-                    <div
-                      key={pos.position_id}
-                      className="flex items-center justify-between p-3 text-xs"
-                    >
-                      <p className="font-semibold text-slate-900">{pos.position_name}</p>
-                      <span className="font-mono text-slate-500">ID #{pos.position_id}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Card>
-          </div>
-
-          {/* Department accounts distribution from summary */}
-          {summary.data && summary.data.departments.length > 0 && (
-            <Card
-              title="Tài khoản hoạt động có phân công theo phòng ban"
-              subtitle="Số tài khoản tổng, đang hoạt động và số tài khoản hoạt động có phân công hiện hành theo phòng ban. Một tài khoản có thể xuất hiện ở nhiều phòng."
-            >
-              <div className="overflow-x-auto rounded border">
-                <table className="w-full min-w-[480px] text-left text-xs">
-                  <thead className="bg-slate-50 text-slate-600">
-                    <tr>
-                      <th className="p-3">Phòng ban</th>
-                      <th className="p-3 text-right">Số tài khoản đang phân công</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {summary.data.departments.map((item) => (
-                      <tr key={item.department_name} className="hover:bg-slate-50">
-                        <td className="p-3 font-medium text-slate-800">{item.department_name}</td>
-                        <td className="p-3 text-right font-semibold text-slate-900">
-                          {item.accounts}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
-          )}
-        </TabsContent>
-
-        {/* TAB 3: DOMAIN OWNERS */}
+        {/* TAB 2: DOMAIN OWNERS */}
         <TabsContent value="owners" className="pt-2">
           <DomainOwners canManage />
         </TabsContent>
@@ -1376,32 +1666,38 @@ export function UsersView() {
       </Tabs>
 
       {/* DIALOGS */}
-      <CreateAccountModal
-        open={showCreateModal}
-        onOpenChange={setShowCreateModal}
-        onCreated={handleAccountCreated}
-      />
+      {showCreateModal && (
+        <CreateAccountModal onOpenChange={setShowCreateModal} onCreated={handleAccountCreated} />
+      )}
 
-      <EditAccessModal
-        account={editingAccount}
-        currentUserId={user?.id}
-        open={Boolean(editingAccount)}
-        onOpenChange={(open) => !open && setEditingAccount(null)}
-        onSaved={handleAccountUpdated}
-      />
+      {editingAccount && (
+        <EditAccessModal
+          account={editingAccount}
+          currentUserId={user?.id}
+          onOpenChange={(open) => !open && setEditingAccount(null)}
+          onSaved={notifySuccess}
+        />
+      )}
 
-      <LinkEmployeeModal
-        account={linkingAccount}
-        open={Boolean(linkingAccount)}
-        onOpenChange={(open) => !open && setLinkingAccount(null)}
-        onLinked={handleEmployeeLinked}
-      />
+      {linkingAccount && (
+        <LinkEmployeeModal
+          account={linkingAccount}
+          onOpenChange={(open) => !open && setLinkingAccount(null)}
+          onLinked={handleEmployeeLinked}
+        />
+      )}
 
-      <CreateAssignmentModal
-        open={showAssignmentModal}
-        onOpenChange={setShowAssignmentModal}
-        onCreated={handleAssignmentCreated}
-      />
+      {assigningAccount !== null && (
+        <CreateAssignmentModal
+          initialAccount={assigningAccount}
+          onOpenChange={(open) => {
+            if (!open) {
+              setAssigningAccount(null)
+            }
+          }}
+          onCreated={handleAssignmentCreated}
+        />
+      )}
     </div>
   )
 }

@@ -212,11 +212,11 @@ export function StaffBusinessImportStatus({ jobId }: { jobId: number }) {
         : INGESTION_POLL_INTERVAL_MS,
   })
 
-  if (query.isPending) return <p role="status">Đang kiểm tra trạng thái Silver, Gold và DB…</p>
+  if (query.isPending) return <p role="status">Đang kiểm tra trạng thái xử lý dữ liệu…</p>
   if (query.isError) {
     return (
       <ErrorState
-        message={getApiErrorMessage(query.error, 'Không tải được kết quả ghi DB.')}
+        message={getApiErrorMessage(query.error, 'Không tải được kết quả lưu dữ liệu.')}
         retrying={query.isFetching}
         onRetry={() => void query.refetch()}
       />
@@ -227,22 +227,38 @@ export function StaffBusinessImportStatus({ jobId }: { jobId: number }) {
   const issues = report.error_report?.issues ?? []
   const errorCode =
     report.error_report?.code || report.database_error || report.gold_error || report.silver_error
+  const groupedIssues = issues.reduce<Array<{ location: string; items: StaffImportIssue[] }>>(
+    (groups, issue) => {
+      const location =
+        issue.locator
+          ?.replace(/^record:(\d+)$/, 'Bản ghi $1')
+          .replace(/^sheet:(.+):row:(\d+)$/, 'Sheet $1 · Dòng $2') || 'Lỗi chung'
+      const existing = groups.find((g) => g.location === location)
+      if (existing) {
+        existing.items.push(issue)
+      } else {
+        groups.push({ location, items: [issue] })
+      }
+      return groups
+    },
+    []
+  )
   return (
-    <div className="space-y-2 rounded-md border border-slate-200 bg-white p-3 text-xs">
+    <div className="space-y-3 rounded-md border border-slate-200 bg-white p-3 text-xs">
       <div className="flex flex-wrap justify-between gap-2">
         <p role="status" className="font-semibold text-slate-900">
           {report.database_committed
-            ? 'Đã ghi DB'
+            ? 'Đã lưu vào hệ thống'
             : failed
-              ? 'Lần nạp chưa ghi được DB'
-              : 'Đang xử lý sau Bronze'}
+              ? 'Chưa lưu được dữ liệu'
+              : 'Đang xử lý dữ liệu'}
         </p>
       </div>
       <dl className="grid grid-cols-3 gap-2 text-slate-600">
         {[
-          ['Silver', report.silver_status],
-          ['Gold', report.gold_status],
-          ['Ghi DB', report.database_status],
+          ['Kiểm tra dữ liệu', report.silver_status],
+          ['Chuẩn hóa dữ liệu', report.gold_status],
+          ['Lưu vào hệ thống', report.database_status],
         ].map(([label, status]) => (
           <div key={label}>
             <dt>{label}</dt>
@@ -252,20 +268,49 @@ export function StaffBusinessImportStatus({ jobId }: { jobId: number }) {
           </div>
         ))}
       </dl>
-      {errorCode && <p className="text-rose-700">{issueMessages[errorCode] ?? errorCode}</p>}
+      {errorCode && (
+        <p className="rounded bg-rose-50 px-2.5 py-1.5 text-rose-700">
+          {issueMessages[errorCode] ?? errorCode}
+        </p>
+      )}
       {issues.length > 0 && (
         <details open>
           <summary className="cursor-pointer font-medium text-rose-800">
-            {formatNumber(report.error_report?.issue_count ?? issues.length)} lỗi cần xem
+            {formatNumber(report.error_report?.issue_count ?? issues.length)} lỗi cần kiểm tra
           </summary>
-          <ul className="mt-2 max-h-40 list-disc space-y-1 overflow-auto pl-4 text-rose-800">
-            {issues.map((issue, index) => (
-              <li key={index}>{issueText(issue)}</li>
+          <div className="mt-2 max-h-56 space-y-2 overflow-auto pr-1">
+            {groupedIssues.map((group) => (
+              <div
+                key={group.location}
+                className="rounded border border-rose-100 bg-rose-50/50 px-2.5 py-2"
+              >
+                <p className="font-medium text-rose-900">{group.location}</p>
+                <ul className="mt-1 space-y-1 text-rose-800">
+                  {group.items.map((issue, index) => {
+                    const field =
+                      issue.column ||
+                      issue.field ||
+                      (Array.isArray(issue.columns) ? issue.columns.join(', ') : null)
+                    const message = issue.message ?? issueMessages[issue.code] ?? issue.code
+                    return (
+                      <li key={index} className="flex flex-wrap items-baseline gap-x-1.5">
+                        {field && (
+                          <span className="rounded bg-white px-1.5 py-0.5 font-medium text-rose-900 ring-1 ring-rose-200">
+                            {field}
+                          </span>
+                        )}
+                        <span>{message}</span>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
             ))}
-          </ul>
+          </div>
           {(report.error_report?.issue_count ?? 0) > issues.length && (
-            <p className="mt-1 text-slate-600">
-              Đang hiển thị {formatNumber(issues.length)} lỗi đầu tiên.
+            <p className="mt-1.5 text-slate-600">
+              Đang hiển thị {formatNumber(issues.length)} lỗi đầu tiên. Hãy sửa các lỗi trên rồi tải
+              lên lại.
             </p>
           )}
         </details>

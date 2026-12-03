@@ -36,6 +36,29 @@ export interface ManagerCatalogPage {
   offset: number
 }
 
+export interface ManagerDatasetSummary {
+  dataset_id: number
+  dataset_code: string
+  dataset_name: string
+  status: 'ACTIVE'
+  description: string | null
+  latest_upload: {
+    file_name: string | null
+    uploaded_by: string | null
+    uploaded_at: string | null
+    pipeline_progress: { bronze: string; silver: string; gold: string }
+    stuck_reason: string | null
+  } | null
+  quality_summary: {
+    records_total: number | null
+    records_valid: number | null
+    records_quarantined: number | null
+    open_issues_count: number
+  }
+  linked_reports: { entity: string; metric: string; label: string }[]
+  business_fields: string[]
+}
+
 export interface LineageStep {
   step_name: string
   layer: string
@@ -99,9 +122,14 @@ export async function API_ManagerCatalog(
   return { ...data, items: data.items.map(normalizeDataset) }
 }
 
-export async function API_ManagerCatalogDetail(datasetId: number): Promise<ExplorerDataset> {
-  const { data } = await http.get<BackendDataset>(`/manager/catalog/${datasetId}`)
-  return normalizeDataset(data)
+export async function API_ManagerCatalogSummary(
+  datasetId: number,
+  signal?: AbortSignal
+): Promise<ManagerDatasetSummary> {
+  const { data } = await http.get<ManagerDatasetSummary>(`/manager/catalog/${datasetId}/summary`, {
+    signal,
+  })
+  return data
 }
 
 type BackendLineageStep = {

@@ -12,7 +12,7 @@ vi.mock('next/navigation', () => ({
 }))
 
 vi.mock('./domain-selector', () => ({
-  DomainSelector: () => null,
+  DomainSelector: () => <div data-testid="domain-selector">Tất cả phân hệ</div>,
 }))
 
 vi.mock('./notifications', () => ({
@@ -84,5 +84,13 @@ describe('WorkspaceNavigation', () => {
     expect(screen.queryByRole('navigation', { name: 'Điều hướng chính' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Menu' }))
     expect(navigation.getByRole('button', { name: 'Trang trước' })).toBeDisabled()
+  })
+
+  it('ẩn bộ chọn phân hệ ở trang ADMIN và chỉ hiện ở VIEWER', () => {
+    const { rerender } = render(<WorkspaceNavigation role="ADMIN" />)
+    expect(screen.queryByTestId('domain-selector')).not.toBeInTheDocument()
+
+    rerender(<WorkspaceNavigation role="VIEWER" />)
+    expect(screen.getByTestId('domain-selector')).toBeInTheDocument()
   })
 })

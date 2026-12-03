@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { http } from '@/api/http'
@@ -59,7 +59,7 @@ afterEach(() => {
 })
 
 describe('Manager PDF API integration', () => {
-  it('ManagerCatalogView gọi /manager/catalog, chi tiết cấu trúc bảng/cột và /lineage', async () => {
+  it.each([true, false])('Catalog summary và lineage, có file: %s', async (hasUpload) => {
     const calls: InternalAxiosRequestConfig[] = []
     const dataset = {
       dataset_id: 5,
@@ -93,8 +93,37 @@ describe('Manager PDF API integration', () => {
           ? hrContext
           : config.url === '/manager/catalog'
             ? { items: [dataset], total: 1, limit: 20, offset: 0 }
-            : config.url === '/manager/catalog/5'
-              ? dataset
+            : config.url === '/manager/catalog/5/summary'
+              ? {
+                  dataset_id: dataset.dataset_id,
+                  dataset_code: dataset.dataset_code,
+                  dataset_name: dataset.dataset_name,
+                  status: 'ACTIVE',
+                  description: dataset.description,
+                  latest_upload: hasUpload
+                    ? {
+                        file_name: 'nhan-su.xlsx',
+                        uploaded_by: 'Nguyễn Văn A (hr_staff)',
+                        uploaded_at: '2026-11-23T14:05:00Z',
+                        pipeline_progress: {
+                          bronze: 'SUCCEEDED',
+                          silver: 'PUBLISHED_WITH_QUARANTINE',
+                          gold: 'FAILED',
+                        },
+                        stuck_reason: 'Gold — Bước xử lý thất bại.',
+                      }
+                    : null,
+                  quality_summary: {
+                    records_total: hasUpload ? 520 : null,
+                    records_valid: hasUpload ? 508 : null,
+                    records_quarantined: hasUpload ? 12 : null,
+                    open_issues_count: hasUpload ? 2 : 0,
+                  },
+                  linked_reports: hasUpload
+                    ? [{ entity: 'employee', metric: 'record_count', label: 'Tổng số bản ghi' }]
+                    : [],
+                  business_fields: hasUpload ? ['Mã cán bộ'] : [],
+                }
               : config.url === '/manager/catalog/5/lineage'
                 ? {
                     dataset_id: 5,
@@ -134,19 +163,41 @@ describe('Manager PDF API integration', () => {
     expect(await screen.findByText('Hồ sơ Cán bộ - Giảng viên 2026')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Chi tiết' }))
-    expect(await screen.findByText('employee_code')).toBeInTheDocument()
-    expect(screen.getByText('Mã cán bộ')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Đóng' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Chi tiết bộ dữ liệu' }))
+    expect(await dialog.findByText('Lần tải lên gần nhất')).toBeInTheDocument()
+    if (hasUpload) {
+      expect(dialog.getByText('nhan-su.xlsx')).toBeInTheDocument()
+      expect(dialog.getByText('Nguyễn Văn A (hr_staff)')).toBeInTheDocument()
+      expect(dialog.getByText('Tầng Gold')).toBeInTheDocument()
+      expect(dialog.getByText('Đã xuất bản một phần')).toBeInTheDocument()
+      expect(dialog.getByText('Gold — Bước xử lý thất bại.')).toBeInTheDocument()
+      expect(dialog.getByText('508')).toBeInTheDocument()
+      expect(dialog.getByText('12')).toBeInTheDocument()
+      expect(dialog.getByText('2')).toBeInTheDocument()
+      expect(dialog.getByText('Tổng số bản ghi')).toBeInTheDocument()
+      expect(dialog.getByText('Mã cán bộ', { selector: 'li' })).toBeInTheDocument()
+    } else {
+      expect(dialog.getByText('Chưa có file được tải lên.')).toBeInTheDocument()
+      expect(dialog.getAllByText('Chưa xác định')).toHaveLength(3)
+      expect(dialog.getByText('0')).toBeInTheDocument()
+      expect(dialog.getByText('Chưa có KPI Gold hiện hành.')).toBeInTheDocument()
+      expect(dialog.getByText('Chưa có trường nghiệp vụ trong catalog.')).toBeInTheDocument()
+    }
+    fireEvent.click(dialog.getByText('Cấu trúc bảng và cột dữ liệu'))
+    expect(dialog.getByRole('cell', { name: 'employee_code' })).toBeVisible()
+    fireEvent.click(dialog.getByRole('button', { name: 'Đóng' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Lineage' }))
     expect(await screen.findByText('Nguồn đã đăng ký → Dữ liệu gốc')).toBeInTheDocument()
     expect(screen.getByText('Dữ liệu chuẩn hóa → Báo cáo tổng hợp')).toBeInTheDocument()
     expect(screen.getByText('Đã ghi nhận')).toBeInTheDocument()
 
+    expect(calls.filter((call) => call.url?.startsWith('/manager/catalog/5'))).toHaveLength(2)
     expect(calls.map((c) => c.url)).toEqual(
       expect.arrayContaining([
         '/manager/catalog',
-        '/manager/catalog/5',
+        '/manager/catalog/5/summary',
         '/manager/catalog/5/lineage',
       ])
     )

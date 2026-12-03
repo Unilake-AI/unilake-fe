@@ -319,7 +319,7 @@ describe('StaffUploadDialog', () => {
         await waitFor(
           () => {
             expect(screen.getByText('Đã lưu tệp vào Bronze')).toBeInTheDocument()
-            expect(screen.getByText('Đã ghi DB')).toBeInTheDocument()
+            expect(screen.getByText('Đã lưu vào hệ thống')).toBeInTheDocument()
           },
           { timeout: 6000 }
         )
@@ -517,9 +517,10 @@ describe('StaffUploadDialog', () => {
       await user.selectOptions(await screen.findByLabelText('Cột Điểm tổng'), 'admission_score')
       await user.click(screen.getByRole('button', { name: 'Kiểm tra tệp' }))
       await user.click(await screen.findByRole('button', { name: 'Tải lên' }))
-      expect(await screen.findByText('Lần nạp chưa ghi được DB')).toBeVisible()
-      expect(screen.getByText(/Sheet Kết quả, dòng 128 · Mã thí sinh/)).toBeVisible()
-      expect(screen.queryByText('Đã ghi DB')).not.toBeInTheDocument()
+      expect(await screen.findByText('Chưa lưu được dữ liệu')).toBeVisible()
+      expect(screen.getByText('Sheet Kết quả · Dòng 128')).toBeVisible()
+      expect(screen.getByText('Mã thí sinh')).toBeVisible()
+      expect(screen.queryByText('Đã lưu vào hệ thống')).not.toBeInTheDocument()
       expect(uploads).toHaveLength(1)
       expect(uploads[0]?.get('import_options')).toContain('"admission_score":"Điểm tổng"')
       expect(uploads[0]?.get('parser_options')).toBe('{"sheet_name":"Kết quả"}')
