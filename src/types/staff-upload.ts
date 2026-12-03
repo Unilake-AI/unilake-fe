@@ -42,6 +42,7 @@ export interface StaffImportLayout {
 }
 
 export interface StaffImportReport {
+  bronze_status?: string | null
   silver_status?: string | null
   silver_error?: string | null
   gold_status?: string | null

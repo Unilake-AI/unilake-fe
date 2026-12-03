@@ -54,6 +54,19 @@ export interface AssignmentCreatePayload {
   is_primary?: boolean
 }
 
+export type InitialAssignmentPayload = Omit<AssignmentCreatePayload, 'employee_id'>
+
+export interface EmployeeAssignmentItem {
+  assignment_id: number
+  department_id: number
+  department_name: string
+  position_name: string
+  start_date: string
+  end_date: string | null
+  is_primary: boolean
+  status: string
+}
+
 export interface ValidationErrorItem {
   loc: (string | number)[]
   msg: string
@@ -117,9 +130,17 @@ export async function getAccountSummary() {
 export async function createAccount(
   username: string,
   password: string,
-  roles: RoleCode[]
+  roles: RoleCode[],
+  employeeId?: number,
+  assignment?: InitialAssignmentPayload
 ): Promise<{ user_id: number }> {
-  const { data } = await http.post<{ user_id: number }>('/users', { username, password, roles })
+  const { data } = await http.post<{ user_id: number }>('/users', {
+    username,
+    password,
+    roles,
+    employee_id: employeeId,
+    ...(assignment ? { assignment } : {}),
+  })
   return data
 }
 
@@ -137,9 +158,15 @@ export async function getOrganization(): Promise<OrganizationData> {
   return data
 }
 
-export async function listEmployees(search = '', offset = 0, limit = 50): Promise<EmployeeItem[]> {
+export async function listEmployees(
+  search = '',
+  offset = 0,
+  limit = 50,
+  options?: { unlinkedOnly?: boolean; signal?: AbortSignal }
+): Promise<EmployeeItem[]> {
   const { data } = await http.get<EmployeeItem[]>('/users/employees', {
-    params: { search, offset, limit },
+    params: { search, offset, limit, unlinked_only: options?.unlinkedOnly },
+    signal: options?.signal,
   })
   return data
 }
@@ -159,6 +186,15 @@ export async function createAssignment(
   payload: AssignmentCreatePayload
 ): Promise<Record<string, unknown>> {
   const { data } = await http.post<Record<string, unknown>>('/users/assignments', payload)
+  return data
+}
+
+export async function listEmployeeAssignments(
+  employeeId: number
+): Promise<EmployeeAssignmentItem[]> {
+  const { data } = await http.get<EmployeeAssignmentItem[]>(
+    `/users/employees/${employeeId}/assignments`
+  )
   return data
 }
 

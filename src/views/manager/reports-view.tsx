@@ -44,6 +44,7 @@ type Domain = 'hr' | 'academic' | 'admissions'
 
 const departmentCodes: Record<string, string> = { hr: 'PNS', academic: 'PDT', admissions: 'PTS' }
 const size = 20
+const importedHrEmployee = 'import_hr_employee_v1'
 const polling = { refetchInterval: 15_000 } as const
 
 const roleToDomain: Record<string, Domain> = {
@@ -57,11 +58,12 @@ interface DomainKpiConfig {
   entity: string
   unit: string
   secondaryEntity?: string
+  fallbackEntity?: string
 }
 
 const DOMAIN_KPIS: Record<Domain, DomainKpiConfig[]> = {
   hr: [
-    { label: 'Nhân sự', entity: 'employee', unit: 'nhân sự' },
+    { label: 'Nhân sự', entity: 'employee', unit: 'nhân sự', fallbackEntity: importedHrEmployee },
     { label: 'Phòng ban', entity: 'department', unit: 'đơn vị' },
     { label: 'Phân công', entity: 'assignment', unit: 'lượt' },
     { label: 'Giảng viên', entity: 'lecturer', unit: 'giảng viên', secondaryEntity: 'position' },
@@ -91,8 +93,11 @@ function getKpiValue(items: ManagerMetric[], config: DomainKpiConfig, isPending:
     (m) =>
       m.entity === config.entity || (config.secondaryEntity && m.entity === config.secondaryEntity)
   )
-  if (matching.length > 0) {
-    const total = matching.reduce((sum, m) => sum + (Number(m.value) || 0), 0)
+  const displayMetrics = matching.length
+    ? matching
+    : items.filter((m) => m.entity === config.fallbackEntity)
+  if (displayMetrics.length > 0) {
+    const total = displayMetrics.reduce((sum, m) => sum + (Number(m.value) || 0), 0)
     return number(total)
   }
   return '—'
@@ -275,11 +280,15 @@ function Overview({ domain, userId }: { domain: Domain; userId: number }) {
 }
 
 // Các biểu đồ cố định dùng phép nhóm Gold đã có; không cần API quản trị recipe.
-const charts: Record<Domain, { entity: string; metric: string; title: string }> = {
+const charts: Record<
+  Domain,
+  { entity: string; metric: string; title: string; fallbackEntity?: string }
+> = {
   hr: {
     entity: 'employee',
     metric: 'record_count_by_employee_status',
     title: 'Nhân sự theo trạng thái',
+    fallbackEntity: importedHrEmployee,
   },
   academic: {
     entity: 'student',
@@ -305,7 +314,13 @@ function Analytics({ domain, userId }: { domain: Domain; userId: number }) {
   }
   const query = useQuery({
     queryKey: ['manager', 'analytics', userId, params],
-    queryFn: () => API_ManagerAnalytics(params),
+    queryFn: async () => {
+      const result = await API_ManagerAnalytics(params)
+      if (result.total === 0 && chart.fallbackEntity) {
+        return API_ManagerAnalytics({ ...params, entity: chart.fallbackEntity })
+      }
+      return result
+    },
     ...polling,
   })
 

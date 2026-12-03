@@ -110,7 +110,7 @@ jobs:
       - name: Pull Vercel settings and environment variables
         run: |
           rm -rf .vercel
-          vercel pull --yes --environment="$VERCEL_ENVIRONMENT" --token="$VERCEL_TOKEN"
+          vercel pull --yes --environment="$VERCEL_ENVIRONMENT" --token="$VERCEL_TOKEN" --debug
 
       - name: Build Vercel artifacts
         run: vercel build --prod --token="$VERCEL_TOKEN"

@@ -44,6 +44,7 @@ import type {
   UploadFileLayout,
 } from '@/types/staff-upload'
 
+import { StaffAcademicWorkbook } from './staff-academic-workbook'
 import {
   AdmissionsUpdateDownload,
   ImportLayoutReview,
@@ -228,7 +229,17 @@ function JobTrackerCard({ jobId, initialJob }: { jobId: number; initialJob: Inge
   )
 }
 
-function UploadContent({ context }: { context: StaffContext }) {
+function UploadContent({
+  context,
+  onRunningChange,
+}: {
+  context: StaffContext
+  onRunningChange: (running: boolean) => void
+}) {
+  const [workbookMode, setWorkbookMode] = useState(false)
+  const [workbookRunning, setWorkbookRunning] = useState(false)
+  const supportsWorkbook =
+    context.can_upload && context.domains.some((item) => item.domain === 'academic')
   const queryClient = useQueryClient()
   const hasMultipleDomains = context.domains.length > 1 || context.default_domain == null
   const datasetDomain = hasMultipleDomains ? undefined : (context.default_domain as UploadDomain)
@@ -291,6 +302,19 @@ function UploadContent({ context }: { context: StaffContext }) {
       cachedLayout?: UploadFileLayout
     }): Promise<CheckedUpload> => {
       const layout = cachedLayout ?? (await API_ReadUploadFileLayout(file, domain, parserOptions))
+      if (
+        options.import_type === 'academic_enrollment' &&
+        layout.sheet_name &&
+        ['program_id', 'program_code', 'program_name'].every((column) =>
+          layout.columns.includes(column)
+        ) &&
+        !layout.columns.includes('student_code') &&
+        !layout.columns.includes('class_code')
+      ) {
+        throw new Error(
+          `Sheet ${layout.sheet_name} là danh mục chương trình. Hãy chọn sheet đăng ký hoặc dùng Nạp workbook nhiều sheet.`
+        )
+      }
       const analysis =
         layout.columns.length > 0
           ? await API_AnalyzeStaffImport(domain, layout.columns, options)
@@ -509,8 +533,33 @@ function UploadContent({ context }: { context: StaffContext }) {
     })
   }
 
+  const switchMode = supportsWorkbook && (
+    <Button
+      type="button"
+      variant="outline"
+      disabled={pending || workbookRunning}
+      onClick={() => setWorkbookMode(!workbookMode)}
+    >
+      {workbookMode ? 'Nạp từng tệp hoặc sheet' : 'Nạp workbook nhiều sheet'}
+    </Button>
+  )
+  if (workbookMode)
+    return (
+      <div className="space-y-4">
+        {switchMode}
+        <StaffAcademicWorkbook
+          datasets={datasets.filter((item) => item.domain === 'academic')}
+          onRunningChange={(value) => {
+            setWorkbookRunning(value)
+            onRunningChange(value)
+          }}
+        />
+      </div>
+    )
+
   return (
     <div className="space-y-4">
+      {switchMode}
       <form
         aria-label="Tải tệp dữ liệu"
         className="grid grid-cols-1 gap-3"
@@ -614,7 +663,7 @@ function UploadContent({ context }: { context: StaffContext }) {
               variant="outline"
               disabled={pending}
               onClick={() => fileInputRef.current?.click()}
-              aria-describedby="upload-file-label upload-file-hint"
+              aria-describedby="upload-file-label"
               className="h-10 shrink-0 hover:border-primary/30 hover:bg-primary/5 hover:text-primary"
               icon={<FileUp className="size-3.5" aria-hidden="true" />}
             >
@@ -664,11 +713,6 @@ function UploadContent({ context }: { context: StaffContext }) {
             }}
           />
         </div>
-
-        <p id="upload-file-hint" className="text-xs text-slate-500">
-          Tệp {context.accepted_extensions.join(', ')} có dòng tiêu đề, tối đa{' '}
-          {formatBytes(context.max_file_bytes)} và {formatNumber(context.max_records)} dòng.
-        </p>
 
         {isExcel && (fileLayout?.sheet_names.length ?? 0) > 1 && (
           <label className="grid gap-1.5 text-xs font-semibold text-slate-700">
@@ -878,9 +922,13 @@ function UploadContent({ context }: { context: StaffContext }) {
             {validationError ??
               getApiErrorMessage(
                 checkMutation.error ?? uploadMutation.error,
-                checkMutation.isError
-                  ? 'Không kiểm tra được tiêu đề tệp.'
-                  : 'Không thể tải tệp lên.'
+                checkMutation.isError &&
+                  checkMutation.error instanceof Error &&
+                  !('isAxiosError' in checkMutation.error)
+                  ? checkMutation.error.message
+                  : checkMutation.isError
+                    ? 'Không kiểm tra được tiêu đề tệp.'
+                    : 'Không thể tải tệp lên.'
               )}
           </div>
         )}
@@ -931,10 +979,17 @@ function UploadContent({ context }: { context: StaffContext }) {
 }
 
 export function StaffUploadDialog() {
+  const [open, setOpen] = useState(false)
+  const workbookRunning = useRef(false)
   if (usePathname() === ASK_AI_PATHS.STAFF) return null
 
   return (
-    <Dialog>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next || !workbookRunning.current) setOpen(next)
+      }}
+    >
       <div className="h-14">
         <DialogTrigger asChild>
           <Button
@@ -953,7 +1008,14 @@ export function StaffUploadDialog() {
       >
         <DialogTitle className="pr-8">Nạp dữ liệu</DialogTitle>
         <StaffContextGate showAssignmentBanner={false}>
-          {(context) => <UploadContent context={context} />}
+          {(context) => (
+            <UploadContent
+              context={context}
+              onRunningChange={(value) => {
+                workbookRunning.current = value
+              }}
+            />
+          )}
         </StaffContextGate>
       </DialogContent>
     </Dialog>

@@ -1,19 +1,15 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 
 import Link from 'next/link'
 
 import { useQuery } from '@tanstack/react-query'
-import { ArrowRight, Eye, FolderGit2, Plus, Search, Table2, Workflow, X } from 'lucide-react'
+import { ArrowRight, Eye, FolderGit2, Plus, Search, Workflow, X } from 'lucide-react'
 
 import { getApiErrorMessage } from '@/api/http'
-import {
-  API_ManagerCatalog,
-  API_ManagerCatalogDetail,
-  API_ManagerCatalogLineage,
-} from '@/api/manager/catalog'
+import { API_ManagerCatalog, API_ManagerCatalogLineage } from '@/api/manager/catalog'
 import type { ExplorerDataset } from '@/api/manager/catalog'
 import type { ManagerContext } from '@/api/manager/reports'
 import { FilterForm, filterControlClassName } from '@/components/page/filter-bar'
@@ -26,11 +22,10 @@ import {
   LoadingState,
   Tag,
   formatDateTime,
-  statusLabel,
-  statusTone,
 } from '@/components/page/page-parts'
 import { TableSkeleton } from '@/components/ui/table-skeleton'
 
+import { DatasetSummaryDialog } from './dataset-summary-dialog'
 import { ManagerGate, Paging, label } from './report-parts'
 
 type Domain = 'hr' | 'academic' | 'admissions'
@@ -73,7 +68,8 @@ function CatalogContent({ context }: { context: ManagerContext }) {
   const [page, setPage] = useState(0)
   const pageSize = 20
 
-  const [selectedDatasetId, setSelectedDatasetId] = useState<number | null>(null)
+  const [selectedDataset, setSelectedDataset] = useState<ExplorerDataset | null>(null)
+  const detailTrigger = useRef<HTMLButtonElement>(null)
   const [lineageDataset, setLineageDataset] = useState<ExplorerDataset | null>(null)
 
   const departmentName = context.departments[0]?.department_name
@@ -92,13 +88,6 @@ function CatalogContent({ context }: { context: ManagerContext }) {
         limit: pageSize,
         offset: page * pageSize,
       }),
-  })
-
-  const detailQuery = useQuery({
-    queryKey: ['manager', 'catalog', 'detail', context.user_id, selectedDatasetId],
-    queryFn: () =>
-      selectedDatasetId !== null ? API_ManagerCatalogDetail(selectedDatasetId) : null,
-    enabled: selectedDatasetId !== null,
   })
 
   const handleSearchSubmit = (e: FormEvent) => {
@@ -128,7 +117,7 @@ function CatalogContent({ context }: { context: ManagerContext }) {
                 onChange={(e) => {
                   setDomain(e.target.value as Domain)
                   setPage(0)
-                  setSelectedDatasetId(null)
+                  setSelectedDataset(null)
                   setLineageDataset(null)
                 }}
                 className={filterControlClassName}
@@ -247,7 +236,10 @@ function CatalogContent({ context }: { context: ManagerContext }) {
                           <Button
                             variant="ghost"
                             className="h-8 px-2 text-xs"
-                            onClick={() => setSelectedDatasetId(ds.dataset_id)}
+                            onClick={(event) => {
+                              detailTrigger.current = event.currentTarget
+                              setSelectedDataset(ds)
+                            }}
                             icon={<Eye className="size-3.5 text-slate-600" />}
                           >
                             Chi tiết
@@ -278,155 +270,13 @@ function CatalogContent({ context }: { context: ManagerContext }) {
         )}
       </Card>
 
-      {/* Dataset Detail Modal (bao gồm cấu trúc bảng & cột theo Catalog) */}
-      {selectedDatasetId !== null && (
-        <div className="backdrop-blur-xs fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <div className="relative max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-slate-200 bg-white p-6 shadow-xl">
-            <button
-              type="button"
-              aria-label="Đóng chi tiết bộ dữ liệu"
-              onClick={() => setSelectedDatasetId(null)}
-              className="absolute right-4 top-4 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-            >
-              <X className="size-4" />
-            </button>
-
-            {detailQuery.isPending ? (
-              <LoadingState label="Đang tải chi tiết bộ dữ liệu…" />
-            ) : detailQuery.isError ? (
-              <ErrorState
-                message={getApiErrorMessage(
-                  detailQuery.error,
-                  'Không thể tải chi tiết bộ dữ liệu.'
-                )}
-                onRetry={() => void detailQuery.refetch()}
-              />
-            ) : detailQuery.data ? (
-              <div className="space-y-4 text-xs">
-                <div>
-                  <h3 className="text-base font-bold text-slate-900">
-                    {detailQuery.data.dataset_name}
-                  </h3>
-                  <p className="mt-0.5 font-mono text-slate-500">
-                    Mã: {detailQuery.data.dataset_code} (ID: #{detailQuery.data.dataset_id})
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3 border-y border-slate-100 py-3 sm:grid-cols-4">
-                  <div>
-                    <span className="block text-slate-500">Lĩnh vực</span>
-                    <span className="font-semibold uppercase text-slate-900">
-                      {label(detailQuery.data.domain)}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block text-slate-500">Tầng dữ liệu</span>
-                    <Tag tone="indigo">{(detailQuery.data.layer ?? 'BRONZE').toUpperCase()}</Tag>
-                  </div>
-                  <div>
-                    <span className="block text-slate-500">Trạng thái</span>
-                    <Tag tone={statusTone(detailQuery.data.status ?? 'ACTIVE')}>
-                      {statusLabel(detailQuery.data.status ?? 'ACTIVE')}
-                    </Tag>
-                  </div>
-                  <div>
-                    <span className="block text-slate-500">Xuất bản Gold</span>
-                    <span className="font-semibold text-slate-900">
-                      {detailQuery.data.last_published_at
-                        ? formatDateTime(detailQuery.data.last_published_at)
-                        : detailQuery.data.updated_at
-                          ? formatDateTime(detailQuery.data.updated_at)
-                          : '—'}
-                    </span>
-                  </div>
-                </div>
-
-                <div>
-                  <span className="mb-1 block font-medium text-slate-500">
-                    Mô tả mục đích sử dụng
-                  </span>
-                  <p className="rounded-lg bg-slate-50 p-3 leading-relaxed text-slate-700">
-                    {detailQuery.data.description || 'Chưa có mô tả chi tiết cho bộ dữ liệu này.'}
-                  </p>
-                </div>
-
-                {/* Tables & Columns Schema */}
-                <div className="space-y-3">
-                  <div className="flex items-center gap-1.5 font-semibold text-slate-800">
-                    <Table2 className="size-4 text-primary" aria-hidden="true" />
-                    <span>Cấu trúc bảng và cột dữ liệu</span>
-                  </div>
-
-                  {detailQuery.data.tables && detailQuery.data.tables.length > 0 ? (
-                    <div className="space-y-3">
-                      {detailQuery.data.tables.map((table) => (
-                        <div
-                          key={table.table_name}
-                          className="overflow-hidden rounded-lg border border-slate-200"
-                        >
-                          <div className="border-b border-slate-200 bg-slate-50 px-3 py-2">
-                            <p className="font-mono font-semibold text-slate-900">
-                              {table.table_name}
-                            </p>
-                            {table.description && (
-                              <p className="mt-0.5 text-[11px] text-slate-500">
-                                {table.description}
-                              </p>
-                            )}
-                          </div>
-                          {table.columns.length > 0 ? (
-                            <table className="w-full text-left text-[11px]">
-                              <thead className="border-b border-slate-100 bg-white text-slate-500">
-                                <tr>
-                                  <th className="px-3 py-2 font-semibold">Tên cột</th>
-                                  <th className="px-3 py-2 font-semibold">Kiểu dữ liệu</th>
-                                  <th className="px-3 py-2 font-semibold">Cho phép trống</th>
-                                  <th className="px-3 py-2 font-semibold">Mô tả</th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-slate-100">
-                                {table.columns.map((col) => (
-                                  <tr key={col.column_name}>
-                                    <td className="px-3 py-2 font-mono font-medium text-slate-900">
-                                      {col.column_name}
-                                    </td>
-                                    <td className="px-3 py-2 font-mono text-indigo-700">
-                                      {col.data_type}
-                                    </td>
-                                    <td className="px-3 py-2 text-slate-600">
-                                      {col.is_nullable === false ? 'Bắt buộc' : 'Tùy chọn'}
-                                    </td>
-                                    <td className="px-3 py-2 text-slate-600">
-                                      {col.description || '—'}
-                                    </td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          ) : (
-                            <p className="p-3 text-slate-500">Chưa có danh mục cột cho bảng này.</p>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="rounded-lg border border-dashed border-slate-200 p-3 text-slate-500">
-                      Chưa có metadata cấu trúc bảng/cột cho bộ dữ liệu này.
-                    </p>
-                  )}
-                </div>
-
-                <div className="flex justify-end pt-2">
-                  <Button variant="outline" onClick={() => setSelectedDatasetId(null)}>
-                    Đóng
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <p className="text-sm text-slate-500">Không tìm thấy thông tin bộ dữ liệu.</p>
-            )}
-          </div>
-        </div>
+      {selectedDataset && (
+        <DatasetSummaryDialog
+          dataset={selectedDataset}
+          userId={context.user_id}
+          onClose={() => setSelectedDataset(null)}
+          restoreFocus={() => detailTrigger.current?.focus()}
+        />
       )}
 
       {/* Dataset Lineage Modal */}

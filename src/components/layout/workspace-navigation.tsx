@@ -10,7 +10,7 @@ import { ArrowUpRight01Icon, Cancel01Icon, Menu02Icon } from '@hugeicons/core-fr
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { getMenuItemsForRole } from '@/config/menu'
-import { ROLE_DEFINITIONS, getDepartmentDomain, getWorkspaceForRole } from '@/config/roles'
+import { ROLE_DEFINITIONS, getWorkspaceForRole } from '@/config/roles'
 import type { RoleCode } from '@/types/roles'
 
 import { DomainSelector } from './domain-selector'
@@ -51,7 +51,7 @@ export function WorkspaceNavigation({ role }: { role: RoleCode }) {
     .map(({ href }) => href)
     .filter((href) => pathname === href || pathname.startsWith(`${href}/`))
     .sort((a, b) => b.length - a.length)[0]
-  const showDomainSelector = !getDepartmentDomain(role) && role !== 'DATA_ADMIN'
+  const showDomainSelector = workspace === 'VIEWER'
   const showNotifications = workspace !== 'VIEWER' && workspace !== 'ADMIN'
 
   useEffect(() => {
