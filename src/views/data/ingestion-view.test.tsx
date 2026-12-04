@@ -165,6 +165,7 @@ describe('DATA_ADMIN IngestionView', () => {
       expect(trackRequest.mock.calls.some(([c]) => c === 'get /ingestion/jobs/42')).toBe(false)
 
       await user.click(detail)
+      await user.click(await screen.findByRole('tab', { name: 'Tiến trình xử lý' }))
       const run = await screen.findByRole('button', { name: 'Làm sạch dữ liệu' })
       expect(trackRequest).toHaveBeenCalledWith('get /ingestion/jobs/42')
       expect(run).toBeDisabled()
@@ -320,14 +321,14 @@ describe('DATA_ADMIN IngestionView', () => {
 
       // Job thu thập thất bại có thể chạy lại.
       await user.click(await screen.findByRole('button', { name: 'Chi tiết lần nạp #70' }))
-      await user.click(await screen.findByRole('button', { name: 'Chạy lại thủ công' }))
-      await user.click(await screen.findByRole('button', { name: 'Xác nhận chạy lại' }))
+      await user.click(await screen.findByRole('button', { name: 'Thử lại' }))
+      await user.click(await screen.findByRole('button', { name: 'Chạy lại' }))
       await waitFor(() => expect(retried).toContain('post /ingestion/jobs/70/retry'))
 
-      // 2. UPLOAD_V1 FAILED có nút Chạy lại thủ công + xác nhận
+      // 2. UPLOAD_V1 FAILED có nút Thử lại + xác nhận
       await user.click(screen.getByRole('button', { name: 'Chi tiết lần nạp #60' }))
-      await user.click(await screen.findByRole('button', { name: 'Chạy lại thủ công' }))
-      await user.click(await screen.findByRole('button', { name: 'Xác nhận chạy lại' }))
+      await user.click(await screen.findByRole('button', { name: 'Thử lại' }))
+      await user.click(await screen.findByRole('button', { name: 'Chạy lại' }))
       await waitFor(() => expect(retried).toContain('post /ingestion/jobs/60/retry'))
 
       // Trang giám sát chuyển người dùng sang dashboard pipeline hiện tại.

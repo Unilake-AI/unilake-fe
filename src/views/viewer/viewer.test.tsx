@@ -29,22 +29,48 @@ const mockContext = {
   ],
 }
 
+const publication = (total: number, current: number, withoutScope = 0) => ({
+  total,
+  current,
+  not_current: total - current,
+  datasets_without_scope: withoutScope,
+  gold_job_failed: 0,
+  sync_failed: 0,
+})
 const mockOverview = {
-  datasets: 12,
-  sources: 18,
-  ready_domains: 2,
-  domains: {
-    academic: { status: 'READY', datasets: 5, sources: 8, last_updated_at: '2026-11-18T10:00:00Z' },
-    hr: { status: 'READY', datasets: 4, sources: 6, last_updated_at: '2026-11-17T08:00:00Z' },
-    admissions: { status: 'PARTIAL', datasets: 3, sources: 4, last_updated_at: null },
-  },
+  summary: { datasets: 12, sources: 18, ready_domains: 1 },
+  domains: [
+    {
+      domain: 'academic',
+      name: 'Đào tạo',
+      status: 'READY',
+      datasets: 5,
+      sources: publication(8, 8),
+      last_published_at: '2026-11-18T10:00:00Z',
+    },
+    {
+      domain: 'hr',
+      name: 'Nhân sự',
+      status: 'PARTIAL',
+      datasets: 4,
+      sources: publication(6, 6, 1),
+      last_published_at: '2026-11-17T08:00:00Z',
+    },
+    {
+      domain: 'admissions',
+      name: 'Tuyển sinh',
+      status: 'PENDING',
+      datasets: 3,
+      sources: publication(4, 0),
+      last_published_at: null,
+    },
+  ],
 }
 
 const mockQualityOverview = {
   quality: { total: 6, assigned: 2, pending_verification: 1, verified: 3 },
   publication: {
-    total_sources: 18,
-    gold_ready: 14,
+    ...publication(18, 14),
     datasets_without_scope: 1,
     gold_job_failed: 1,
     sync_failed: 0,
@@ -65,8 +91,6 @@ const mockIssues = {
       department_id: 10,
       department_name: 'Phòng Đào tạo',
       domain: 'academic',
-      title: 'Thiếu mã ngành học',
-      description: 'Cần bổ sung mã ngành theo chuẩn mới',
       status: 'ASSIGNED',
       created_at: '2026-11-18T09:00:00Z',
       updated_at: '2026-11-18T09:00:00Z',
@@ -78,9 +102,9 @@ const mockIssues = {
 }
 
 const mockDomainOverviewAcademic = {
-  domain: 'academic',
-  status: 'READY',
-  last_updated_at: '2026-11-18T10:00:00Z',
+  ...mockOverview.domains[0],
+  published_entities: ['import_academic_major_v2'],
+  published_metrics: ['record_count', 'record_count_by_faculty_code'],
   highlight_metric: {
     dataset_id: 1,
     scope: 'academic_core',
@@ -98,7 +122,7 @@ const mockDomainAnalytics = {
       dataset_name: 'Hồ sơ sinh viên',
       domain: 'academic',
       scope: 'academic_scope',
-      entity: 'student',
+      entity: 'import_academic_major_v2',
       metric: 'record_count',
       dimensions: { program: 'Chính quy' },
       value: 12500,
@@ -110,10 +134,10 @@ const mockDomainAnalytics = {
       dataset_name: 'Hồ sơ sinh viên',
       domain: 'academic',
       scope: 'academic_scope',
-      entity: 'student',
+      entity: 'import_academic_major_v2',
       metric: 'record_count',
       dimensions: { program: 'Chất lượng cao' },
-      value: 1750,
+      value: 0,
       unit: 'records',
       finished_at: '2026-11-18T10:00:00Z',
     },
@@ -127,12 +151,13 @@ const mockDatasets = {
   items: [
     {
       dataset_id: 1,
-      name: 'Bộ dữ liệu sinh viên',
+      dataset_name: 'Bộ dữ liệu sinh viên',
       domain: 'academic',
       department_name: 'Phòng Đào tạo',
       department_id: 10,
       description: 'Toàn bộ sinh viên đang theo học',
-      status: 'ACTIVE',
+      layer: 'BRONZE',
+      last_published_at: '2026-11-18T10:00:00Z',
       created_at: '2026-11-01T00:00:00Z',
       updated_at: '2026-11-18T10:00:00Z',
     },
@@ -144,18 +169,25 @@ const mockDatasets = {
 
 const mockDatasetDetail = {
   dataset_id: 1,
-  name: 'Bộ dữ liệu sinh viên',
+  dataset_name: 'Bộ dữ liệu sinh viên',
   domain: 'academic',
   department_name: 'Phòng Đào tạo',
   department_id: 10,
   description: 'Toàn bộ sinh viên đang theo học',
-  status: 'ACTIVE',
+  layer: 'BRONZE',
+  dataset_code: 'SV',
+  last_published_at: '2026-11-18T10:00:00Z',
   tables: [
     {
-      table_name: 'dim_student',
+      name: 'dim_student',
       columns: [
-        { name: 'student_id', type: 'varchar', nullable: false, description: 'Mã số sinh viên' },
-        { name: 'full_name', type: 'varchar', nullable: false, description: 'Họ và tên' },
+        {
+          name: 'student_id',
+          data_type: 'varchar',
+          nullable: false,
+          description: 'Mã số sinh viên',
+        },
+        { name: 'full_name', data_type: 'varchar', nullable: false, description: 'Họ và tên' },
       ],
     },
   ],
@@ -212,7 +244,9 @@ describe('Viewer UI & API Suite', () => {
     expect(screen.getAllByText('Tuyển sinh').length).toBeGreaterThan(0)
 
     // Yêu cầu chất lượng
-    expect(screen.getByText('Thiếu mã ngành học')).toBeInTheDocument()
+    expect(await screen.findByText('Bộ dữ liệu #1')).toBeInTheDocument()
+    expect(screen.getByText('14 / 18')).toBeInTheDocument()
+    expect(screen.getByText('Chờ công bố Gold')).toBeInTheDocument()
 
     // Kiểm tra API đã được gọi đúng đường dẫn
     expect(calls.some((c) => c.url === '/viewer/context')).toBe(true)
@@ -240,6 +274,8 @@ describe('Viewer UI & API Suite', () => {
     // Analytics data
     expect(await screen.findByText('program: Chính quy')).toBeInTheDocument()
     expect(screen.getByText('12.500')).toBeInTheDocument()
+    expect(screen.getByText('0')).toBeInTheDocument()
+    expect(calls.find((c) => c.url?.endsWith('/analytics'))?.params.entity).toBeUndefined()
 
     // Metadata dataset
     expect(screen.getByText('Bộ dữ liệu sinh viên')).toBeInTheDocument()

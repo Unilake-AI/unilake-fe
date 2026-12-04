@@ -58,6 +58,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { TableSkeleton } from '@/components/ui/table-skeleton'
+import { JobDetailDrawer } from './components/job-detail-drawer'
 import type { IngestionJob, IngestionJobStatusFilter } from '@/types/ingestion'
 import type { UploadDomain } from '@/types/staff-upload'
 import {
@@ -1061,15 +1062,15 @@ export function IngestionView({ initialJobId }: { initialJobId?: number }) {
               : undefined
           }
         />
-        <KpiCard label="QUEUED" value={stats ? formatNumber(stats.queued) : '—'} tone="amber" />
-        <KpiCard label="RUNNING" value={stats ? formatNumber(stats.running) : '—'} tone="amber" />
+        <KpiCard label="Đang chờ" value={stats ? formatNumber(stats.queued) : '—'} tone="amber" />
+        <KpiCard label="Đang chạy" value={stats ? formatNumber(stats.running) : '—'} tone="amber" />
         <KpiCard
-          label="RETRY_WAIT"
+          label="Chờ thử lại"
           value={stats ? formatNumber(stats.retry_wait ?? 0) : '—'}
           tone="amber"
         />
         <KpiCard
-          label="SUCCESS (Bronze)"
+          label="Thành công (Bronze)"
           value={stats ? formatNumber(stats.success) : '—'}
           hint={
             metricsQuery.data
@@ -1078,7 +1079,7 @@ export function IngestionView({ initialJobId }: { initialJobId?: number }) {
           }
           tone="emerald"
         />
-        <KpiCard label="FAILED" value={stats ? formatNumber(stats.failed) : '—'} tone="rose" />
+        <KpiCard label="Thất bại" value={stats ? formatNumber(stats.failed) : '—'} tone="rose" />
       </div>
 
       {/* Bộ lọc */}
@@ -1228,17 +1229,6 @@ export function IngestionView({ initialJobId }: { initialJobId?: number }) {
                             : '—'}
                         </td>
                       </tr>
-                      {selected && (
-                        <tr className="bg-slate-50">
-                          <td colSpan={8} className="p-4">
-                            <JobDetails
-                              jobId={job.ingestion_job_id}
-                              datasetNameMap={datasetNameMap}
-                              onSelectJob={setSelectedJobId}
-                            />
-                          </td>
-                        </tr>
-                      )}
                     </Fragment>
                   )
                 })}
@@ -1273,15 +1263,12 @@ export function IngestionView({ initialJobId }: { initialJobId?: number }) {
         )}
       </Card>
 
-      {selectedJobId !== null && !list.some((j) => j.ingestion_job_id === selectedJobId) && (
-        <Card title={`Chi tiết lần nạp #${selectedJobId}`}>
-          <JobDetails
-            jobId={selectedJobId}
-            datasetNameMap={datasetNameMap}
-            onSelectJob={setSelectedJobId}
-          />
-        </Card>
-      )}
+      <JobDetailDrawer
+        jobId={selectedJobId}
+        datasetNameMap={datasetNameMap}
+        onClose={() => setSelectedJobId(null)}
+        onSelectJob={setSelectedJobId}
+      />
 
       {list.some((j) => j.status.toUpperCase() === 'FAILED') && (
         <div className="flex items-center gap-2 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">

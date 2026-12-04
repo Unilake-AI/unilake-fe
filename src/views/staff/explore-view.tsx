@@ -21,6 +21,12 @@ import { useDomain } from '@/hooks/use-domain'
 import { cn } from '@/lib/utils'
 
 const LAYERS = ['all', 'gold', 'silver', 'bronze'] as const
+const LAYER_LABELS: Record<(typeof LAYERS)[number], string> = {
+  all: 'Tất cả',
+  gold: 'Dữ liệu tổng hợp',
+  silver: 'Dữ liệu sạch',
+  bronze: 'Dữ liệu gốc',
+}
 
 export function ExploreView() {
   const [layer, setLayer] = useState<(typeof LAYERS)[number]>('all')
@@ -46,9 +52,9 @@ export function ExploreView() {
     <div className="space-y-5">
       <PageHeader
         icon={<Search />}
-        breadcrumb={['Phân tích', 'Khám phá dữ liệu']}
-        title="Khám phá dữ liệu"
-        description="Xem danh sách bộ dữ liệu và thông tin trong từng cột."
+        breadcrumb={['Quản lý dữ liệu', 'Kho dữ liệu sạch']}
+        title="Kho dữ liệu sạch"
+        description="Tra cứu bộ dữ liệu đã được làm sạch và thông tin từng trường dữ liệu."
       />
 
       <div

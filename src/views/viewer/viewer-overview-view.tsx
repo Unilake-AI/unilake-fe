@@ -103,6 +103,14 @@ function ViewerOverviewWorkspace() {
   const overview = overviewQuery.data
   const quality = qualityQuery.data
   const domainOverview = domainOverviewQuery.data
+  const domainSummary = overview?.domains.find((item) => item.domain === currentDomain)
+  const qualityCount = currentDomain
+    ? issuesQuery.isSuccess
+      ? issuesQuery.data.total
+      : null
+    : qualityQuery.isSuccess
+      ? qualityQuery.data.quality.total
+      : null
 
   return (
     <div className="space-y-6">
@@ -174,8 +182,8 @@ function ViewerOverviewWorkspace() {
                 <DomainStatusBadge status={domainOverview.status} />
               </div>
               <p className="mt-1 text-xs text-slate-300">
-                {domainOverview.last_updated_at
-                  ? `Thời điểm công bố Gold gần nhất: ${formatDateTime(domainOverview.last_updated_at)}`
+                {domainOverview.last_published_at
+                  ? `Thời điểm công bố Gold gần nhất: ${formatDateTime(domainOverview.last_published_at)}`
                   : 'Chưa có mốc công bố Gold'}
               </p>
             </div>
@@ -242,54 +250,53 @@ function ViewerOverviewWorkspace() {
                 <Database className="size-4 text-slate-400" />
               </div>
               <p className="mt-2 text-2xl font-bold tabular-nums tracking-tight text-slate-900 sm:text-3xl">
-                {numberFormat(
-                  currentDomain
-                    ? (overview.domains[currentDomain]?.datasets ?? 0)
-                    : overview.datasets
-                )}
+                {numberFormat(currentDomain ? domainSummary?.datasets : overview.summary.datasets)}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                {currentDomain ? `Phân hệ ${labelDomain(currentDomain)}` : 'Toàn bộ 3 phân hệ'}
+                {currentDomain
+                  ? `Phân hệ ${labelDomain(currentDomain)}`
+                  : `Toàn bộ ${overview.domains.length} phân hệ`}
               </p>
             </div>
 
             <div className="shadow-xs rounded-xl border border-slate-200/90 bg-white p-5 transition-shadow hover:shadow-sm">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Nguồn dữ liệu
+                  Nguồn theo phạm vi Gold
                 </p>
                 <Layers className="size-4 text-blue-500" />
               </div>
               <p className="mt-2 text-2xl font-bold tabular-nums tracking-tight text-blue-600 sm:text-3xl">
                 {numberFormat(
-                  currentDomain ? (overview.domains[currentDomain]?.sources ?? 0) : overview.sources
+                  currentDomain ? domainSummary?.sources.total : overview.summary.sources
                 )}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                {currentDomain ? 'Nguồn Gold thuộc phân hệ' : 'Đã kết nối qua pipeline'}
+                {currentDomain ? 'Phạm vi Gold của phân hệ' : 'Theo phạm vi xử lý Gold'}
               </p>
             </div>
 
             <div className="shadow-xs rounded-xl border border-slate-200/90 bg-white p-5 transition-shadow hover:shadow-sm">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  {currentDomain ? 'Trạng thái sẵn sàng' : 'Phân hệ sẵn sàng'}
+                  {currentDomain ? 'Trạng thái sẵn sàng' : 'Phân hệ đã công bố Gold'}
                 </p>
                 <CheckCircle2 className="size-4 text-emerald-500" />
               </div>
               {currentDomain ? (
                 <div className="mt-2 flex items-center">
-                  <DomainStatusBadge
-                    status={overview.domains[currentDomain]?.status ?? 'NO_DATA'}
-                  />
+                  {domainSummary && <DomainStatusBadge status={domainSummary.status} />}
                 </div>
               ) : (
                 <p className="mt-2 text-2xl font-bold tabular-nums tracking-tight text-emerald-600 sm:text-3xl">
-                  {overview.ready_domains} / 3
+                  {overview.domains.filter((item) => item.sources.current > 0).length} /{' '}
+                  {overview.domains.length}
                 </p>
               )}
               <p className="mt-1 text-xs text-slate-500">
-                {currentDomain ? `Phân hệ ${labelDomain(currentDomain)}` : 'Đạt trạng thái READY'}
+                {currentDomain
+                  ? `Phân hệ ${labelDomain(currentDomain)}`
+                  : `${overview.summary.ready_domains} phân hệ đã công bố đầy đủ`}
               </p>
             </div>
 
@@ -301,16 +308,16 @@ function ViewerOverviewWorkspace() {
                 <ShieldAlert className="size-4 text-amber-500" />
               </div>
               <p className="mt-2 text-2xl font-bold tabular-nums tracking-tight text-amber-600 sm:text-3xl">
-                {numberFormat(
-                  currentDomain ? (issuesQuery.data?.total ?? 0) : (quality?.quality?.total ?? 0)
-                )}
+                {numberFormat(qualityCount)}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                {currentDomain
-                  ? `Cần xử lý tại ${labelDomain(currentDomain)}`
-                  : quality
-                    ? `${quality.quality.assigned} đang xử lý`
-                    : 'Theo dõi chất lượng'}
+                {(currentDomain ? issuesQuery.isError : qualityQuery.isError)
+                  ? 'Không tải được số liệu'
+                  : currentDomain
+                    ? 'Theo bộ lọc yêu cầu'
+                    : quality
+                      ? `${quality.quality.assigned} đang xử lý`
+                      : 'Đang tải số liệu'}
               </p>
             </div>
           </div>
@@ -333,15 +340,10 @@ function ViewerOverviewWorkspace() {
             </div>
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-              {(['academic', 'hr', 'admissions'] as const).map((dom) => {
+              {overview.domains.map((info) => {
+                const dom = info.domain
                 const isSelected = currentDomain === dom
-                const info = overview.domains[dom] ?? {
-                  status: 'NO_DATA',
-                  datasets: 0,
-                  sources: 0,
-                  last_updated_at: null,
-                }
-                const freshness = quality?.freshness[dom] ?? info.last_updated_at
+                const freshness = info.last_published_at
 
                 return (
                   <div
@@ -372,13 +374,13 @@ function ViewerOverviewWorkspace() {
                         <div>
                           <p className="text-slate-500">Bộ dữ liệu</p>
                           <p className="mt-0.5 text-base font-semibold tabular-nums text-slate-800">
-                            {numberFormat(info.datasets ?? 0)}
+                            {numberFormat(info.datasets)}
                           </p>
                         </div>
                         <div>
-                          <p className="text-slate-500">Nguồn kết nối</p>
+                          <p className="text-slate-500">Nguồn Gold hiện hành</p>
                           <p className="mt-0.5 text-base font-semibold tabular-nums text-slate-800">
-                            {numberFormat(info.sources ?? 0)}
+                            {numberFormat(info.sources.current)}
                           </p>
                         </div>
                       </div>
@@ -421,115 +423,125 @@ function ViewerOverviewWorkspace() {
           </div>
 
           {/* Khối Chất lượng & Công bố Dữ liệu */}
-          {quality && (
-            <Card
-              title="Chất lượng dữ liệu & Mức độ công bố Gold"
-              subtitle="Tổng hợp từ toàn bộ các nguồn dữ liệu và yêu cầu xử lý chất lượng."
-            >
-              <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                {/* Cột 1: Tiến độ xử lý yêu cầu */}
-                <div className="space-y-4 rounded-xl border border-slate-100 bg-slate-50/60 p-4">
-                  <div className="flex items-center justify-between">
+          {qualityQuery.isError ? (
+            <ErrorState
+              message={getApiErrorMessage(
+                qualityQuery.error,
+                'Không thể tải số liệu chất lượng và công bố Gold.'
+              )}
+              onRetry={() => void qualityQuery.refetch()}
+            />
+          ) : (
+            quality && (
+              <Card
+                title="Chất lượng dữ liệu & Mức độ công bố Gold"
+                subtitle="Tổng hợp từ toàn bộ các nguồn dữ liệu và yêu cầu xử lý chất lượng."
+              >
+                <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                  {/* Cột 1: Tiến độ xử lý yêu cầu */}
+                  <div className="space-y-4 rounded-xl border border-slate-100 bg-slate-50/60 p-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-semibold text-slate-800">
+                        Yêu cầu theo trạng thái
+                      </span>
+                      <span className="text-xs text-slate-500">
+                        Tổng số: {numberFormat(quality.quality.total)}
+                      </span>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      <div>
+                        <div className="flex justify-between text-xs font-medium text-slate-600">
+                          <span>Cần xử lý (Assigned)</span>
+                          <span className="font-semibold tabular-nums text-amber-700">
+                            {quality.quality.assigned}
+                          </span>
+                        </div>
+                        <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-200">
+                          <div
+                            className="h-full bg-amber-500"
+                            style={{
+                              width: `${quality.quality.total > 0 ? (quality.quality.assigned / quality.quality.total) * 100 : 0}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="flex justify-between text-xs font-medium text-slate-600">
+                          <span>Chờ xác minh (Pending Verification)</span>
+                          <span className="font-semibold tabular-nums text-sky-700">
+                            {quality.quality.pending_verification}
+                          </span>
+                        </div>
+                        <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-200">
+                          <div
+                            className="h-full bg-sky-500"
+                            style={{
+                              width: `${quality.quality.total > 0 ? (quality.quality.pending_verification / quality.quality.total) * 100 : 0}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="flex justify-between text-xs font-medium text-slate-600">
+                          <span>Đã xác minh (Verified)</span>
+                          <span className="font-semibold tabular-nums text-emerald-700">
+                            {quality.quality.verified}
+                          </span>
+                        </div>
+                        <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-200">
+                          <div
+                            className="h-full bg-emerald-500"
+                            style={{
+                              width: `${quality.quality.total > 0 ? (quality.quality.verified / quality.quality.total) * 100 : 0}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Cột 2: Mức độ bao phủ & Sự cố Gold */}
+                  <div className="space-y-3 rounded-xl border border-slate-100 bg-slate-50/60 p-4">
                     <span className="text-sm font-semibold text-slate-800">
-                      Yêu cầu theo trạng thái
+                      Phạm vi xử lý & Sự cố đồng bộ Gold
                     </span>
-                    <span className="text-xs text-slate-500">
-                      Tổng số: {numberFormat(quality.quality.total)}
-                    </span>
-                  </div>
 
-                  <div className="space-y-2.5">
-                    <div>
-                      <div className="flex justify-between text-xs font-medium text-slate-600">
-                        <span>Cần xử lý (Assigned)</span>
-                        <span className="font-semibold tabular-nums text-amber-700">
-                          {quality.quality.assigned}
-                        </span>
+                    <div className="grid grid-cols-2 gap-3 text-xs">
+                      <div className="rounded-lg border border-slate-200/80 bg-white p-3">
+                        <p className="text-slate-500">Nguồn đạt Gold hiện hành</p>
+                        <p className="mt-1 text-lg font-bold tabular-nums text-emerald-600">
+                          {quality.publication.current} / {quality.publication.total}
+                        </p>
                       </div>
-                      <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-200">
-                        <div
-                          className="h-full bg-amber-500"
-                          style={{
-                            width: `${quality.quality.total > 0 ? (quality.quality.assigned / quality.quality.total) * 100 : 0}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
 
-                    <div>
-                      <div className="flex justify-between text-xs font-medium text-slate-600">
-                        <span>Chờ xác minh (Pending Verification)</span>
-                        <span className="font-semibold tabular-nums text-sky-700">
-                          {quality.quality.pending_verification}
-                        </span>
+                      <div className="rounded-lg border border-slate-200/80 bg-white p-3">
+                        <p className="text-slate-500">Bộ dữ liệu chưa có phạm vi Gold</p>
+                        <p className="mt-1 text-lg font-bold tabular-nums text-slate-800">
+                          {quality.publication.datasets_without_scope}
+                        </p>
                       </div>
-                      <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-200">
-                        <div
-                          className="h-full bg-sky-500"
-                          style={{
-                            width: `${quality.quality.total > 0 ? (quality.quality.pending_verification / quality.quality.total) * 100 : 0}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
 
-                    <div>
-                      <div className="flex justify-between text-xs font-medium text-slate-600">
-                        <span>Đã xác minh (Verified)</span>
-                        <span className="font-semibold tabular-nums text-emerald-700">
-                          {quality.quality.verified}
-                        </span>
+                      <div className="rounded-lg border border-slate-200/80 bg-white p-3">
+                        <p className="text-slate-500">Lượt tạo Gold thất bại</p>
+                        <p className="mt-1 text-lg font-bold tabular-nums text-rose-600">
+                          {quality.publication.gold_job_failed}
+                        </p>
                       </div>
-                      <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-200">
-                        <div
-                          className="h-full bg-emerald-500"
-                          style={{
-                            width: `${quality.quality.total > 0 ? (quality.quality.verified / quality.quality.total) * 100 : 0}%`,
-                          }}
-                        />
+
+                      <div className="rounded-lg border border-slate-200/80 bg-white p-3">
+                        <p className="text-slate-500">Sự cố đồng bộ bảng nghiệp vụ</p>
+                        <p className="mt-1 text-lg font-bold tabular-nums text-amber-600">
+                          {quality.publication.sync_failed}
+                        </p>
                       </div>
                     </div>
                   </div>
                 </div>
-
-                {/* Cột 2: Mức độ bao phủ & Sự cố Gold */}
-                <div className="space-y-3 rounded-xl border border-slate-100 bg-slate-50/60 p-4">
-                  <span className="text-sm font-semibold text-slate-800">
-                    Phạm vi xử lý & Sự cố đồng bộ Gold
-                  </span>
-
-                  <div className="grid grid-cols-2 gap-3 text-xs">
-                    <div className="rounded-lg border border-slate-200/80 bg-white p-3">
-                      <p className="text-slate-500">Nguồn đạt Gold hiện hành</p>
-                      <p className="mt-1 text-lg font-bold tabular-nums text-emerald-600">
-                        {quality.publication.gold_ready} / {quality.publication.total_sources}
-                      </p>
-                    </div>
-
-                    <div className="rounded-lg border border-slate-200/80 bg-white p-3">
-                      <p className="text-slate-500">Dataset chưa có phạm vi</p>
-                      <p className="mt-1 text-lg font-bold tabular-nums text-slate-800">
-                        {quality.publication.datasets_without_scope}
-                      </p>
-                    </div>
-
-                    <div className="rounded-lg border border-slate-200/80 bg-white p-3">
-                      <p className="text-slate-500">Lượt tạo Gold thất bại</p>
-                      <p className="mt-1 text-lg font-bold tabular-nums text-rose-600">
-                        {quality.publication.gold_job_failed}
-                      </p>
-                    </div>
-
-                    <div className="rounded-lg border border-slate-200/80 bg-white p-3">
-                      <p className="text-slate-500">Sự cố đồng bộ bảng nghiệp vụ</p>
-                      <p className="mt-1 text-lg font-bold tabular-nums text-amber-600">
-                        {quality.publication.sync_failed}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </Card>
+              </Card>
+            )
           )}
 
           {/* Danh sách Yêu cầu chất lượng dữ liệu */}
@@ -603,7 +615,9 @@ function ViewerOverviewWorkspace() {
                     >
                       <div className="space-y-1">
                         <div className="flex items-center gap-2">
-                          <span className="text-sm font-semibold text-slate-900">{item.title}</span>
+                          <span className="text-sm font-semibold text-slate-900">
+                            Bộ dữ liệu #{item.dataset_id}
+                          </span>
                           <span className="text-xs text-slate-400">({item.issue_id})</span>
                         </div>
                         <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
@@ -611,13 +625,6 @@ function ViewerOverviewWorkspace() {
                             {labelDomain(item.domain)}
                           </span>
                           <span>·</span>
-                          <span>{item.department_name ?? 'Chưa gán phòng'}</span>
-                          {item.dataset_name && (
-                            <>
-                              <span>·</span>
-                              <span>Dataset: {item.dataset_name}</span>
-                            </>
-                          )}
                           <span>·</span>
                           <span>{formatDateTime(item.created_at)}</span>
                         </div>

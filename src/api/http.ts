@@ -175,6 +175,8 @@ const API_ERROR_MESSAGES = new Map([
     'Câu hỏi chưa được hỗ trợ trong lĩnh vực của bạn. Hãy chọn một câu hỏi gợi ý.',
   ],
   ['INVALID_SQL', 'Chưa thể trả lời câu hỏi này. Bạn có thể thử hỏi theo cách khác.'],
+  ['DATASET_WORKFLOW_UNAVAILABLE', 'Bộ dữ liệu này chưa hỗ trợ nạp tệp lẻ.'],
+  ['DATASET_WORKFLOW_MISMATCH', 'Công việc đã chọn không phù hợp với bộ dữ liệu tiếp nhận.'],
   [
     'UPLOAD_DESTINATION_INVALID',
     'Vui lòng chọn bộ dữ liệu đã có hoặc nhập tên bộ dữ liệu mới, không gửi cả hai.',
@@ -186,6 +188,15 @@ const API_ERROR_MESSAGES = new Map([
   [
     'UPLOAD_DATASET_NAME_CONFLICT',
     'Tên bộ dữ liệu đã tồn tại trong lĩnh vực này. Hãy chọn bộ dữ liệu có sẵn để nạp tiếp hoặc đặt tên khác.',
+  ],
+  [
+    'IMPORT_CONFIGURATION_INVALID',
+    'Cấu hình ánh xạ chưa hợp lệ. Hãy kiểm tra tên cột và trường chuẩn.',
+  ],
+  ['IMPORT_CONFIGURATION_STALE', 'Cấu hình ánh xạ đã thay đổi. Hãy kiểm tra lại tệp.'],
+  [
+    'IMPORT_SHEET_LAYOUT_MISMATCH',
+    'Các sheet đã chọn cần cùng cấu trúc và phù hợp với công việc. Hãy chọn từng sheet hoặc kiểm tra lại nhóm.',
   ],
   ['UPLOAD_PARSER_INVALID', 'Cấu hình đọc tệp không hợp lệ. Vui lòng kiểm tra lại.'],
   [

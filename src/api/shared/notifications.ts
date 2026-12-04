@@ -2,9 +2,15 @@ import { http } from '@/api/http'
 import type { components } from '@/api/schema'
 import type { RoleWorkspace } from '@/types/roles'
 
-export type NotificationPage = components['schemas']['NotificationPage']
+export type NotificationPage = Omit<components['schemas']['NotificationPage'], 'items'> & {
+  items: Notification[]
+}
 export type NotificationWorkspace = 'ADMIN' | 'DATA_ADMIN' | 'MANAGER' | 'STAFF'
-export type Notification = components['schemas']['NotificationRead']
+export type Notification = Omit<components['schemas']['NotificationRead'], 'issue_id'> & {
+  issue_id: string | null
+  value_mapping_request_id?: number | null
+  href?: string | null
+}
 
 export async function API_ListNotifications(
   workspace: Exclude<RoleWorkspace, 'VIEWER'>,
@@ -16,8 +22,14 @@ export async function API_ListNotifications(
   return data
 }
 
-export async function API_MarkNotificationsRead(eventIds: number[]): Promise<void> {
-  await http.post('/notifications/read', { event_ids: eventIds })
+export async function API_MarkNotificationsRead(
+  eventIds: number[],
+  mappingRequestIds: number[] = []
+): Promise<void> {
+  await http.post('/notifications/read', {
+    event_ids: eventIds,
+    ...(mappingRequestIds.length ? { value_mapping_request_ids: mappingRequestIds } : {}),
+  })
 }
 
 export async function API_MarkStaffNotificationRead(notificationId: number): Promise<void> {

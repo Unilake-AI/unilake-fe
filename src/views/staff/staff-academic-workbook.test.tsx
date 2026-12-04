@@ -32,7 +32,14 @@ async function previewAndSubmit() {
   render(
     <QueryClientProvider client={client}>
       <StaffAcademicWorkbook
-        datasets={[{ dataset_id: 2, dataset_name: 'Đào tạo' } as DatasetItem]}
+        datasets={['student', 'class', 'enrollment'].map(
+          (kind, index) =>
+            ({
+              dataset_id: index + 2,
+              dataset_name: kind,
+              upload_import_types: [`academic_${kind}`],
+            }) as DatasetItem
+        )}
         onRunningChange={() => undefined}
       />
     </QueryClientProvider>
@@ -41,7 +48,9 @@ async function previewAndSubmit() {
     target: { files: [new File(['fixture'], 'academic.xlsx')] },
   })
   fireEvent.click(screen.getByRole('button', { name: 'Xem trước workbook' }))
-  fireEvent.change(await screen.findByLabelText('Bộ dữ liệu tiếp nhận'), { target: { value: '2' } })
+  expect(await screen.findByRole('combobox', { name: 'Bộ tiếp nhận cho student' })).toHaveValue('2')
+  expect(screen.getByRole('combobox', { name: 'Bộ tiếp nhận cho class' })).toHaveValue('3')
+  expect(screen.getByRole('combobox', { name: 'Bộ tiếp nhận cho enrollment' })).toHaveValue('4')
   fireEvent.click(screen.getByRole('button', { name: 'Xác nhận nạp workbook' }))
   return client
 }
@@ -51,8 +60,9 @@ describe('nạp workbook Đào tạo', () => {
     vi.clearAllMocks()
     const plan = {
       catalog: { to_create: [], unchanged: [], created: [], conflicts: [] },
-      steps: ['student', 'class', 'enrollment'].map((sheet) => ({
+      steps: ['student', 'class', 'enrollment'].map((sheet, index) => ({
         sheet,
+        dataset_id: index + 2,
         import_type: `academic_${sheet}`,
         label: sheet,
         rows: 1,
@@ -80,13 +90,25 @@ describe('nạp workbook Đào tạo', () => {
     const client = await previewAndSubmit()
     await waitFor(() => expect(API_GetStaffImportReport).toHaveBeenCalledWith(1))
     expect(API_UploadIngestion).toHaveBeenCalledTimes(1)
+    expect(API_ConfirmAcademicWorkbook).toHaveBeenCalledWith(expect.any(File), {
+      academic_student: 2,
+      academic_class: 3,
+      academic_enrollment: 4,
+    })
     commitFirst?.({ database_committed: true, database_status: 'SYNCED' })
     await waitFor(() => expect(screen.getAllByText('Đã ghi vào cơ sở dữ liệu')).toHaveLength(3))
     expect(
       vi
         .mocked(API_UploadIngestion)
-        .mock.calls.map(([request]) => request.importOptions?.import_type)
-    ).toEqual(['academic_student', 'academic_class', 'academic_enrollment'])
+        .mock.calls.map(([request]) => [
+          request.importOptions?.import_type,
+          request.mode === 'existing' && request.datasetId,
+        ])
+    ).toEqual([
+      ['academic_student', 2],
+      ['academic_class', 3],
+      ['academic_enrollment', 4],
+    ])
     client.clear()
   })
 

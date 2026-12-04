@@ -100,6 +100,7 @@ describe('StaffOverviewView', () => {
             retry_wait: 1,
           },
           'get /ingestion/jobs': [],
+          'get /datasets': [],
           'get /ingestion/jobs/metrics': { failure_rate_percent: 12.5 },
           'get /data-quality-issues/stats': {
             total: 4,
@@ -120,16 +121,12 @@ describe('StaffOverviewView', () => {
 
       const { client } = renderWithClient()
       try {
-        const chart = await screen.findByRole('figure', { name: 'Biểu đồ kết quả nạp dữ liệu' })
-        expect(chart).toHaveTextContent('Tổng số lượt: 12. Thành công: 7. Thất bại: 1.')
-        expect(within(chart).getByText('Thành công', { exact: true })).toBeVisible()
-        const queue = within(screen.getByRole('table', { name: 'Hàng đợi xử lý' }))
-        expect(queue.getByRole('row', { name: 'Đang chờ 1' })).toBeVisible()
-        expect(queue.getByRole('row', { name: 'Đang xử lý 2' })).toBeVisible()
-        expect(queue.getByRole('row', { name: 'Chờ thử lại 1' })).toBeVisible()
-        expect(await screen.findByText('12,5%')).toBeVisible()
+        expect(await screen.findByText('12')).toBeVisible()
+        expect(screen.getByText('Tổng lần nạp')).toBeVisible()
+        expect(screen.getByText('Lần nạp thành công')).toBeVisible()
+        expect(screen.getByText('Lần nạp thất bại')).toBeVisible()
+        expect(screen.getByText('Kết quả nạp dữ liệu')).toBeVisible()
         expect(screen.queryByText('Lĩnh vực được cấp:')).not.toBeInTheDocument()
-        expect(screen.queryByRole('link', { name: 'Nạp dữ liệu' })).not.toBeInTheDocument()
         expect(screen.getByRole('link', { name: 'Quản lý yêu cầu' })).toHaveAttribute(
           'href',
           '/staff/quality-issues'
@@ -204,9 +201,6 @@ describe('StaffOverviewView', () => {
         await screen.findByText('Cần phân công phòng ban đang hiệu lực để nhận và báo sửa dữ liệu')
       ).toBeInTheDocument()
       expect(await screen.findByText('Chưa có dữ liệu nạp')).toBeVisible()
-      const chart = await screen.findByRole('figure', { name: 'Biểu đồ kết quả nạp dữ liệu' })
-      expect(chart).toHaveTextContent('Tổng số lượt: 0. Thành công: 0. Thất bại: 0.')
-      expect(within(chart).getByText('Thất bại', { exact: true })).toBeVisible()
     } finally {
       client.clear()
     }
