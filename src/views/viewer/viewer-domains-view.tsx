@@ -98,9 +98,9 @@ export function ViewerDomainsView() {
 function ViewerDomainsWorkspace({ context: _context }: { context: ViewerContext }) {
   const { domain, setDomain } = useDomain()
   const searchParams = useSearchParams()
-  const initialDomain = (searchParams.get('domain') as DomainCode) || 'academic'
+  const initialDomain = searchParams.get('domain') as DomainCode | null
   const [selectedDomain, setSelectedDomain] = useState<DomainCode>(
-    ['academic', 'hr', 'admissions'].includes(initialDomain)
+    initialDomain && ['academic', 'hr', 'admissions'].includes(initialDomain)
       ? initialDomain
       : domain.code !== 'all' && ['academic', 'hr', 'admissions'].includes(domain.code)
         ? domain.code
@@ -110,7 +110,7 @@ function ViewerDomainsWorkspace({ context: _context }: { context: ViewerContext 
   const cfg = DOMAIN_CONFIG[selectedDomain]
 
   // Filter states for analytics
-  const [selectedEntity, setSelectedEntity] = useState<string>(cfg.entities[0]?.entity ?? '')
+  const [selectedEntity, setSelectedEntity] = useState<string>('')
   const [selectedMetric, setSelectedMetric] = useState<string>('record_count')
   const [dimensionValue, setDimensionValue] = useState<string>('')
   const [analyticsPage, setAnalyticsPage] = useState<number>(0)
@@ -128,8 +128,7 @@ function ViewerDomainsWorkspace({ context: _context }: { context: ViewerContext 
       if (updateGlobal) {
         setDomain(newDomain)
       }
-      const nextCfg = DOMAIN_CONFIG[newDomain]
-      setSelectedEntity(nextCfg.entities[0]?.entity ?? '')
+      setSelectedEntity('')
       setSelectedMetric('record_count')
       setDimensionValue('')
       setAnalyticsPage(0)
@@ -200,6 +199,13 @@ function ViewerDomainsWorkspace({ context: _context }: { context: ViewerContext 
   })
 
   const domainOverview = domainOverviewQuery.data
+  const metrics = [...new Set(['record_count', ...(domainOverview?.published_metrics ?? [])])].map(
+    (id) => ({ id, label: cfg.metrics.find((entry) => entry.id === id)?.label ?? id })
+  )
+  const entities = (domainOverview?.published_entities ?? []).map((entity) => ({
+    entity,
+    label: cfg.entities.find((entry) => entry.entity === entity)?.label ?? entity,
+  }))
 
   return (
     <div className="space-y-6">
@@ -254,8 +260,8 @@ function ViewerDomainsWorkspace({ context: _context }: { context: ViewerContext 
               <div className="flex items-center gap-2 text-xs text-slate-500">
                 <Clock className="size-3.5 text-slate-400" />
                 <span>
-                  {domainOverview.last_updated_at
-                    ? `Công bố Gold gần nhất: ${formatDateTime(domainOverview.last_updated_at)}`
+                  {domainOverview.last_published_at
+                    ? `Công bố Gold gần nhất: ${formatDateTime(domainOverview.last_published_at)}`
                     : 'Chưa có mốc công bố Gold'}
                 </span>
               </div>
@@ -271,9 +277,7 @@ function ViewerDomainsWorkspace({ context: _context }: { context: ViewerContext 
                   </p>
                   <p className="text-xl font-bold tabular-nums text-emerald-900">
                     {numberFormat(domainOverview.highlight_metric.value)}{' '}
-                    <span className="text-xs font-normal text-emerald-700">
-                      {domainOverview.highlight_metric.unit}
-                    </span>
+                    <span className="text-xs font-normal text-emerald-700">bản ghi</span>
                   </p>
                 </div>
               </div>
@@ -314,7 +318,7 @@ function ViewerDomainsWorkspace({ context: _context }: { context: ViewerContext 
                 }}
               >
                 <option value="">Tất cả thực thể</option>
-                {cfg.entities.map((item) => (
+                {entities.map((item) => (
                   <option key={item.entity} value={item.entity}>
                     {item.label}
                   </option>
@@ -333,7 +337,7 @@ function ViewerDomainsWorkspace({ context: _context }: { context: ViewerContext 
                   setAnalyticsPage(0)
                 }}
               >
-                {cfg.metrics.map((item) => (
+                {metrics.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.label}
                   </option>
@@ -370,8 +374,16 @@ function ViewerDomainsWorkspace({ context: _context }: { context: ViewerContext 
           />
         ) : !analyticsQuery.data?.items.length ? (
           <EmptyState
-            title="Chưa có dữ liệu thống kê"
-            description="Không tìm thấy chỉ số Gold nào phù hợp với bộ lọc này."
+            title={
+              domainOverview && domainOverview.sources.current === 0
+                ? 'Chưa công bố dữ liệu Gold'
+                : 'Không có chỉ số phù hợp'
+            }
+            description={
+              domainOverview && domainOverview.sources.current === 0
+                ? 'Chỉ số sẽ xuất hiện sau khi phân hệ công bố dữ liệu.'
+                : 'Hãy xem lại bộ lọc thực thể và chỉ số.'
+            }
           />
         ) : (
           <div className="space-y-6">
@@ -482,14 +494,16 @@ function ViewerDomainsWorkspace({ context: _context }: { context: ViewerContext 
                 >
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-bold text-slate-900">{ds.name}</span>
-                      <Tag tone={ds.status === 'ACTIVE' ? 'emerald' : 'slate'}>{ds.status}</Tag>
+                      <span className="text-sm font-bold text-slate-900">{ds.dataset_name}</span>
+                      <Tag tone={ds.last_published_at ? 'emerald' : 'slate'}>
+                        {ds.last_published_at ? 'Đã công bố Gold' : 'Chưa công bố Gold'}
+                      </Tag>
                     </div>
                     <p className="text-xs text-slate-600">
                       {ds.description || 'Chưa có mô tả chi tiết cho bộ dữ liệu này.'}
                     </p>
                     <div className="flex items-center gap-2 text-xs text-slate-400">
-                      <span>Phòng sở hữu: {ds.department_name ?? 'Toàn trường'}</span>
+                      <span>Tầng dữ liệu: {ds.layer}</span>
                       {ds.updated_at && (
                         <>
                           <span>·</span>
@@ -524,7 +538,7 @@ function ViewerDomainsWorkspace({ context: _context }: { context: ViewerContext 
       <DetailDrawer
         open={inspectDatasetId !== null}
         onClose={() => setInspectDatasetId(null)}
-        title={datasetDetailQuery.data?.name ?? 'Chi tiết cấu trúc bộ dữ liệu'}
+        title={datasetDetailQuery.data?.dataset_name ?? 'Chi tiết cấu trúc bộ dữ liệu'}
       >
         {datasetDetailQuery.isPending ? (
           <LoadingState label="Đang đọc cấu trúc bảng và cột…" />
@@ -541,15 +555,15 @@ function ViewerDomainsWorkspace({ context: _context }: { context: ViewerContext 
             <div className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
               <p>
                 <span className="font-semibold text-slate-600">Mã bộ dữ liệu:</span>{' '}
-                {datasetDetailQuery.data.dataset_id}
+                {datasetDetailQuery.data.dataset_code}
               </p>
               <p>
                 <span className="font-semibold text-slate-600">Phân hệ:</span>{' '}
                 {labelDomain(datasetDetailQuery.data.domain)}
               </p>
               <p>
-                <span className="font-semibold text-slate-600">Phòng sở hữu:</span>{' '}
-                {datasetDetailQuery.data.department_name ?? 'Toàn trường'}
+                <span className="font-semibold text-slate-600">Tầng dữ liệu:</span>{' '}
+                {datasetDetailQuery.data.layer}
               </p>
               {datasetDetailQuery.data.description && (
                 <p>
@@ -568,12 +582,12 @@ function ViewerDomainsWorkspace({ context: _context }: { context: ViewerContext 
                 <div className="space-y-4">
                   {datasetDetailQuery.data.tables.map((table) => (
                     <div
-                      key={table.table_name}
+                      key={table.name}
                       className="shadow-2xs overflow-hidden rounded-lg border border-slate-200 bg-white"
                     >
                       <div className="border-b border-slate-100 bg-slate-50 px-3.5 py-2">
                         <span className="font-mono text-xs font-semibold text-slate-800">
-                          {table.table_name}
+                          {table.name}
                         </span>
                       </div>
                       <div className="divide-y divide-slate-100">
@@ -592,7 +606,7 @@ function ViewerDomainsWorkspace({ context: _context }: { context: ViewerContext 
                             </div>
                             <div className="flex items-center gap-2">
                               <span className="text-2xs rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-600">
-                                {col.type}
+                                {col.data_type}
                               </span>
                               {col.nullable && (
                                 <span className="text-2xs text-slate-400">nullable</span>

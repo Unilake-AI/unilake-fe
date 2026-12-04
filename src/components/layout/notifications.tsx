@@ -15,6 +15,7 @@ import {
   API_MarkNotificationsRead,
   API_MarkStaffNotificationRead,
 } from '@/api/shared/notifications'
+import type { Notification } from '@/api/shared/notifications'
 import {
   Dialog,
   DialogClose,
@@ -87,16 +88,22 @@ export function WorkspaceNotifications({
   })
   const page = offset === 0 ? summary : laterPage
   const markRead = useMutation({
-    mutationFn: (ids: number[]) =>
-      workspace === 'STAFF' && ids.length === 1
-        ? API_MarkStaffNotificationRead(ids[0]!)
-        : API_MarkNotificationsRead(ids),
+    mutationFn: (items: Notification[]) => {
+      if (workspace === 'STAFF' && items.length === 1) {
+        const item = items[0]!
+        return API_MarkStaffNotificationRead(item.notification_id ?? item.event_id)
+      }
+      return API_MarkNotificationsRead(
+        items.filter((item) => item.value_mapping_request_id == null).map((item) => item.event_id),
+        items.flatMap((item) =>
+          item.value_mapping_request_id == null ? [] : [item.value_mapping_request_id]
+        )
+      )
+    },
     onSuccess: () => queryClient.invalidateQueries({ queryKey }),
   })
   const items = page.data?.items ?? []
-  const unreadIds = items
-    .filter((item) => !(item.is_read ?? item.read_at))
-    .map((item) => item.event_id)
+  const unreadItems = items.filter((item) => !(item.is_read ?? item.read_at))
 
   return (
     <>
@@ -108,6 +115,7 @@ export function WorkspaceNotifications({
           markRead.reset()
           setOffset(0)
           setOpen(true)
+          void summary.refetch()
         }}
       />
       <Dialog open={open} onOpenChange={setOpen}>
@@ -161,9 +169,19 @@ export function WorkspaceNotifications({
               <ul className="space-y-1">
                 {items.map((item) => {
                   const isRead = item.is_read ?? Boolean(item.read_at)
+                  const href =
+                    item.value_mapping_request_id != null
+                      ? item.href
+                      : workspace === 'STAFF' && item.issue_id
+                        ? `/staff/quality-issues/${encodeURIComponent(item.issue_id)}`
+                        : undefined
                   return (
                     <li
-                      key={item.event_id}
+                      key={
+                        item.value_mapping_request_id != null
+                          ? `mapping-${item.value_mapping_request_id}`
+                          : `issue-${item.event_id}`
+                      }
                       className={`flex items-start gap-3 rounded-xl p-3 ${isRead ? '' : 'bg-slate-50'}`}
                     >
                       <ClipboardList
@@ -171,10 +189,12 @@ export function WorkspaceNotifications({
                         aria-hidden="true"
                       />
                       <div className="min-w-0 flex-1">
-                        {workspace === 'STAFF' ? (
+                        {href ? (
                           <Link
-                            href={`/staff/quality-issues/${encodeURIComponent(item.issue_id)}`}
+                            href={href}
                             onNavigate={() => {
+                              if (!isRead && item.value_mapping_request_id != null)
+                                markRead.mutate([item])
                               setOpen(false)
                               onNavigate?.()
                             }}
@@ -201,7 +221,7 @@ export function WorkspaceNotifications({
                           <button
                             type="button"
                             disabled={markRead.isPending}
-                            onClick={() => markRead.mutate([item.notification_id ?? item.event_id])}
+                            onClick={() => markRead.mutate([item])}
                             className="mt-2 text-xs font-semibold text-rose-700 hover:underline disabled:opacity-50"
                           >
                             Đánh dấu đã đọc
@@ -247,8 +267,8 @@ export function WorkspaceNotifications({
               ) : null}
               <button
                 type="button"
-                disabled={unreadIds.length === 0 || markRead.isPending}
-                onClick={() => markRead.mutate(unreadIds)}
+                disabled={unreadItems.length === 0 || markRead.isPending}
+                onClick={() => markRead.mutate(unreadItems)}
                 className="w-full rounded-lg px-3 py-2 font-semibold text-rose-700 enabled:hover:bg-rose-50 disabled:text-slate-400"
               >
                 Đánh dấu đã đọc trên trang này

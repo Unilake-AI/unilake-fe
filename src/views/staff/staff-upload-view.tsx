@@ -1,20 +1,24 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
 import { CheckCircle2, CircleAlert, Clock, FileUp, History, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
 
-import { getApiErrorMessage, getErrorMessageForCode } from '@/api/http'
+import { getApiErrorCode, getApiErrorMessage, getErrorMessageForCode } from '@/api/http'
 import { API_ListDatasets } from '@/api/shared/datasets'
 import { API_GetIngestionJob } from '@/api/shared/ingestion'
 import {
   API_AnalyzeStaffImport,
+  API_ConfirmImportProfile,
+  API_DiscoverWorkbook,
+  importMappingPath,
   API_ListStaffImportTypes,
   API_ReadUploadFileLayout,
   API_UploadIngestion,
@@ -39,6 +43,7 @@ import type { StaffContext } from '@/types/staff-context'
 import type {
   StaffImportDateFormat,
   StaffImportLayout,
+  StaffImportIssue,
   StaffImportOptions,
   UploadDomain,
   UploadFileLayout,
@@ -48,7 +53,9 @@ import { StaffAcademicWorkbook } from './staff-academic-workbook'
 import {
   AdmissionsUpdateDownload,
   ImportLayoutReview,
+  ImportReferenceReview,
   StaffBusinessImportStatus,
+  formatIssueMessage,
   ignoreSourceColumn,
 } from './staff-business-import'
 import { StaffAccessDeniedState, StaffContextGate } from './staff-context-gate'
@@ -58,6 +65,7 @@ import {
   CSV_ENCODING_OPTIONS,
   CSV_QUOTE_CHAR_OPTIONS,
   INGESTION_POLL_INTERVAL_MS,
+  datasetAllowsWorkflow,
   domainLabel,
   extractSafeValidationDetails,
   formatBytes,
@@ -67,6 +75,8 @@ import {
   isIngestionJobActive,
   isValidUploadFilename,
 } from './staff-helpers'
+import { StaffValueIssues } from './staff-value-issues'
+import { StaffWorkbookPlan } from './staff-workbook-plan'
 
 const DATASET_PAGE_SIZE = 100
 const uploadDialogTiming =
@@ -77,6 +87,7 @@ const inputClass =
 
 type CheckedUpload = {
   file: File
+  datasetId: number
   parserKey: string
   optionsKey: string
   layout: UploadFileLayout
@@ -101,24 +112,25 @@ function JobTrackerCard({ jobId, initialJob }: { jobId: number; initialJob: Inge
 
   return (
     <Card
-      title={`Theo dõi lần nạp #${job.ingestion_job_id}`}
-      subtitle={`Tệp: ${job.source_table ?? '—'} · Bộ dữ liệu #${job.dataset_id}`}
-      right={<Tag tone={statusTone(status)}>{statusLabel(status)}</Tag>}
+      title="Theo dõi lần nạp"
+      subtitle={`Tệp: ${job.source_table ?? '—'}`}
+      right={
+        <Tag tone={statusTone(status)}>
+          {status === 'SUCCESS' && job.import_type ? 'Đã tiếp nhận tệp' : statusLabel(status)}
+        </Tag>
+      }
     >
-      <div className="space-y-3 text-xs">
+      <div className="space-y-3 text-sm">
         {status === 'QUEUED' && (
           <div
             role="status"
-            className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-amber-900"
+            className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900"
           >
             <Clock className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden="true" />
             <div>
-              <p className="font-semibold">
-                Đã tiếp nhận yêu cầu (Job #{job.ingestion_job_id}) — Đang chờ xử lý (QUEUED)
-              </p>
-              <p className="mt-0.5 text-amber-800">
-                Hệ thống đã ghi nhận tệp vào hàng đợi kiểm tra. Dữ liệu chưa được lưu vào Bronze ở
-                bước này.
+              <p className="font-semibold">Đã tiếp nhận yêu cầu — Đang chờ xử lý</p>
+              <p className="mt-0.5 text-xs text-amber-800">
+                Hệ thống đã ghi nhận tệp vào hàng đợi kiểm tra và sẽ xử lý trong giây lát.
               </p>
             </div>
           </div>
@@ -127,13 +139,13 @@ function JobTrackerCard({ jobId, initialJob }: { jobId: number; initialJob: Inge
         {status === 'RUNNING' && (
           <div
             role="status"
-            className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-amber-900"
+            className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900"
           >
             <Skeleton className="mt-1 size-3 shrink-0 bg-amber-200" aria-hidden="true" />
             <div>
-              <p className="font-semibold">Đang xử lý tệp dữ liệu (RUNNING)</p>
-              <p className="mt-0.5 text-amber-800">
-                Worker đang kiểm tra cấu trúc và lưu dữ liệu gốc vào tầng Bronze…
+              <p className="font-semibold">Đang xử lý tệp dữ liệu</p>
+              <p className="mt-0.5 text-xs text-amber-800">
+                Hệ thống đang kiểm tra cấu trúc và lưu dữ liệu…
               </p>
             </div>
           </div>
@@ -162,7 +174,11 @@ function JobTrackerCard({ jobId, initialJob }: { jobId: number; initialJob: Inge
             <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden="true" />
             <div>
               <p className="font-semibold">
-                {job.import_type ? 'Đã lưu tệp vào Bronze' : BRONZE_SUCCESS_MESSAGE}
+                {job.bronze_only
+                  ? 'Chỉ lưu Bronze · chưa đồng bộ nghiệp vụ'
+                  : job.import_type
+                    ? 'Đã lưu tệp vào Bronze'
+                    : BRONZE_SUCCESS_MESSAGE}
               </p>
               <p className="mt-0.5 text-emerald-800">
                 Đã đọc {formatNumber(job.rows_read)} dòng · Đã ghi {formatNumber(job.rows_written)}{' '}
@@ -204,8 +220,10 @@ function JobTrackerCard({ jobId, initialJob }: { jobId: number; initialJob: Inge
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-[11px] text-slate-500">
           <span>
             Giai đoạn:{' '}
-            <strong className="text-slate-700">{statusLabel(job.stage ?? status)}</strong> · Tạo
-            lúc: {formatDateTime(job.created_at)}
+            <strong className="text-slate-700">
+              {status === 'SUCCESS' ? 'Đã tiếp nhận tệp' : statusLabel(job.stage ?? status)}
+            </strong>{' '}
+            · Tạo lúc: {formatDateTime(job.created_at)}
             {active && ' · Tự động cập nhật mỗi 4 giây'}
           </span>
           <Link
@@ -236,10 +254,7 @@ function UploadContent({
   context: StaffContext
   onRunningChange: (running: boolean) => void
 }) {
-  const [workbookMode, setWorkbookMode] = useState(false)
   const [workbookRunning, setWorkbookRunning] = useState(false)
-  const supportsWorkbook =
-    context.can_upload && context.domains.some((item) => item.domain === 'academic')
   const queryClient = useQueryClient()
   const hasMultipleDomains = context.domains.length > 1 || context.default_domain == null
   const datasetDomain = hasMultipleDomains ? undefined : (context.default_domain as UploadDomain)
@@ -247,16 +262,21 @@ function UploadContent({
   const [selectedWorkflow, setSelectedWorkflow] = useState('')
   const [dateFormat, setDateFormat] = useState<StaffImportDateFormat>('%Y-%m-%d')
   const [columnChoices, setColumnChoices] = useState<Record<string, string>>({})
+  const [uploadValidationIssues, setUploadValidationIssues] = useState<StaffImportIssue[]>([])
   const [checkedUpload, setCheckedUpload] = useState<CheckedUpload | null>(null)
 
   // File & parser options
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [fileSelection, setFileSelection] = useState(0)
+  const discoveryScope = useId()
+  const lastDefaultDiscovery = useRef<unknown>(null)
   const [customizeParser, setCustomizeParser] = useState(false)
   const [csvEncoding, setCsvEncoding] = useState('utf-8')
   const [csvDelimiter, setCsvDelimiter] = useState(',')
   const [csvQuoteChar, setCsvQuoteChar] = useState('"')
   const [excelSheetName, setExcelSheetName] = useState('')
+  const [excelSheetGroup, setExcelSheetGroup] = useState<string[]>([])
   const [excelHeaderRow, setExcelHeaderRow] = useState('1')
   const [skipRows, setSkipRows] = useState('0')
 
@@ -284,50 +304,158 @@ function UploadContent({
   const workflowsQuery = useQuery({
     queryKey: ['staff-import-types', context.user_id],
     queryFn: API_ListStaffImportTypes,
-    enabled: context.can_upload && Boolean(selectedDatasetId),
+    enabled: context.can_upload && Boolean(selectedDatasetId || selectedFile),
   })
+
+  const workbookParser = customizeParser
+    ? { header_row: Number(excelHeaderRow), skip_rows: Number(skipRows) }
+    : {}
+  const discoveryIsCsv = Boolean(selectedFile && isCsvFilename(selectedFile.name))
+  const discoveryParser = discoveryIsCsv
+    ? customizeParser
+      ? {
+          delimiter: csvDelimiter,
+          encoding: csvEncoding.trim(),
+          quote_char: csvQuoteChar,
+          skip_rows: Number(skipRows),
+        }
+      : {}
+    : workbookParser
+  const discoveryQuery = useQuery({
+    queryKey: [
+      'import-workbook-plan',
+      discoveryScope,
+      fileSelection,
+      selectedDatasetId,
+      discoveryParser,
+    ],
+    queryFn: () => API_DiscoverWorkbook(selectedFile!, discoveryParser, Number(selectedDatasetId)),
+    enabled:
+      context.can_upload &&
+      !!selectedFile &&
+      (isExcelFilename(selectedFile.name) || discoveryIsCsv) &&
+      (!customizeParser ||
+        (Number.isInteger(Number(skipRows)) &&
+          Number(skipRows) >= 0 &&
+          (discoveryIsCsv
+            ? Boolean(csvEncoding.trim()) && csvDelimiter.length === 1 && csvQuoteChar.length === 1
+            : Number.isInteger(Number(excelHeaderRow)) && Number(excelHeaderRow) > 0))),
+    retry: false,
+    refetchOnWindowFocus: false,
+  })
+  const discovery = discoveryQuery.data?.sheets ? discoveryQuery.data : undefined
+  const foreignOnly = Boolean(
+    discovery?.sheets.some((sheet) => sheet.status === 'forbidden_domain') &&
+    !discovery.sheets.some((sheet) => sheet.candidates.length > 0)
+  )
+  const isMixedWorkbook =
+    discovery?.kind === 'mixed' ||
+    (discovery?.kind === 'needs_review' &&
+      discovery.sheets.length > 1 &&
+      discovery.sheets.some((sheet) => sheet.candidates.length > 0))
+
+  useEffect(() => {
+    if (
+      !discovery ||
+      (discoveryIsCsv && Boolean(selectedDatasetId)) ||
+      !datasetsQuery.data ||
+      !workflowsQuery.data ||
+      lastDefaultDiscovery.current === discovery ||
+      (discovery.kind !== 'single' && discovery.kind !== 'same')
+    )
+      return
+    lastDefaultDiscovery.current = discovery
+    const recognized = discovery.sheets.filter((sheet) => sheet.status === 'recognized')
+    const first = recognized[0]
+    const id = first?.candidates[0]
+    if (!first || !id) return
+    const contract = workflowsQuery.data.find((item) => item.enabled && item.import_type === id)
+    if (!contract) return
+    const destinations = datasetsQuery.data.filter((dataset) =>
+      datasetAllowsWorkflow(dataset, contract)
+    )
+    const explicit = destinations.filter((dataset) => dataset.upload_import_types?.includes(id))
+    const suggestions = explicit.length ? explicit : destinations
+    const [destination] = suggestions
+    if (!selectedDatasetId && suggestions.length === 1 && destination) {
+      setSelectedDatasetId(String(destination.dataset_id))
+    } else if (
+      selectedDatasetId &&
+      !destinations.some((dataset) => String(dataset.dataset_id) === selectedDatasetId)
+    ) {
+      return
+    }
+    setSelectedWorkflow((current) => current || id)
+    const [group] = discovery.groups
+    if (discovery.groups.length === 1 && group?.length === recognized.length) {
+      setExcelSheetGroup((current) => (current.length ? current : group))
+    } else if (discovery.sheets.length > 1 && recognized.length === 1) {
+      setExcelSheetName((current) => current || first.name)
+    }
+  }, [discovery, discoveryIsCsv, datasetsQuery.data, workflowsQuery.data, selectedDatasetId])
 
   const checkMutation = useMutation({
     mutationFn: async ({
       file,
       domain,
+      datasetId,
       options,
       parserOptions,
-      cachedLayout,
     }: {
       file: File
       domain: UploadDomain
+      datasetId: number
       options: StaffImportOptions
       parserOptions?: Record<string, unknown>
-      cachedLayout?: UploadFileLayout
     }): Promise<CheckedUpload> => {
-      const layout = cachedLayout ?? (await API_ReadUploadFileLayout(file, domain, parserOptions))
-      if (
-        options.import_type === 'academic_enrollment' &&
-        layout.sheet_name &&
-        ['program_id', 'program_code', 'program_name'].every((column) =>
-          layout.columns.includes(column)
-        ) &&
-        !layout.columns.includes('student_code') &&
-        !layout.columns.includes('class_code')
-      ) {
-        throw new Error(
-          `Sheet ${layout.sheet_name} là danh mục chương trình. Hãy chọn sheet đăng ký hoặc dùng Nạp workbook nhiều sheet.`
-        )
-      }
+      const sourceType = isExcelFilename(file.name) ? 'EXCEL' : 'CSV'
+      const layout = await API_ReadUploadFileLayout(file, domain, parserOptions, {
+        options,
+        datasetId,
+      })
       const analysis =
         layout.columns.length > 0
-          ? await API_AnalyzeStaffImport(domain, layout.columns, options)
+          ? await API_AnalyzeStaffImport(
+              domain,
+              layout.columns,
+              options,
+              datasetId,
+              sourceType,
+              layout.column_kinds
+            )
           : null
       return {
         file,
+        datasetId,
         layout,
         analysis,
         parserKey: JSON.stringify(parserOptions ?? {}),
         optionsKey: JSON.stringify(options),
       }
     },
-    onSuccess: setCheckedUpload,
+    onSuccess: (result) => {
+      setUploadValidationIssues([])
+      setCheckedUpload(result)
+    },
+  })
+
+  const profileMutation = useMutation({
+    mutationFn: confirmImportProfileForLayout,
+    onSuccess: ({ revision }) => {
+      setCheckedUpload((previous) =>
+        previous?.analysis
+          ? {
+              ...previous,
+              analysis: { ...previous.analysis, mapping_revision: revision },
+            }
+          : previous
+      )
+      toast.success('Đã lưu ánh xạ cho lần nạp sau.')
+    },
+    onError: (error) => {
+      setCheckedUpload(null)
+      toast.error(getApiErrorMessage(error, 'Không lưu được ánh xạ. Hãy kiểm tra lại tệp.'))
+    },
   })
 
   const uploadMutation = useMutation({
@@ -337,7 +465,9 @@ function UploadContent({
       setSelectedFile(null)
       setCheckedUpload(null)
       setColumnChoices({})
+      setUploadValidationIssues([])
       setExcelSheetName('')
+      setExcelSheetGroup([])
       if (fileInputRef.current) {
         fileInputRef.current.value = ''
       }
@@ -347,8 +477,20 @@ function UploadContent({
       void queryClient.invalidateQueries({ queryKey: ['ingestion-jobs'] })
       void queryClient.invalidateQueries({ queryKey: ['datasets'] })
     },
-    onError: () => {
+    onError: (error) => {
       setUploadProgress(null)
+      if (
+        isAxiosError<{ error?: { details?: { issues?: StaffImportIssue[] } } }>(error) &&
+        ['IMPORT_REFERENCE_VALIDATION_FAILED', 'IMPORT_VALUE_VALIDATION_FAILED'].includes(
+          getApiErrorCode(error) ?? ''
+        )
+      ) {
+        setUploadValidationIssues(error.response?.data.error?.details?.issues ?? [])
+      }
+      if (getApiErrorCode(error) === 'IMPORT_CONFIGURATION_STALE') {
+        setCheckedUpload(null)
+        setValidationError('Cấu hình ánh xạ đã thay đổi. Hãy kiểm tra lại tệp.')
+      }
     },
   })
 
@@ -389,8 +531,12 @@ function UploadContent({
 
   function buildParserOptions(): { options?: Record<string, unknown>; error?: string } {
     if (!selectedFile) return {}
-    if (!customizeParser)
-      return isExcel && excelSheetName ? { options: { sheet_name: excelSheetName } } : {}
+    const sheet = excelSheetGroup.length
+      ? { sheet_names: excelSheetGroup }
+      : excelSheetName
+        ? { sheet_name: excelSheetName }
+        : {}
+    if (!customizeParser) return isExcel && Object.keys(sheet).length ? { options: sheet } : {}
     const parsedSkip = Number(skipRows)
     if (!Number.isInteger(parsedSkip) || parsedSkip < 0) {
       return { error: 'Số dòng bỏ qua (skip_rows) phải là số nguyên lớn hơn hoặc bằng 0.' }
@@ -425,8 +571,7 @@ function UploadContent({
         header_row: parsedHeaderRow,
         skip_rows: parsedSkip,
       }
-      if (excelSheetName) options.sheet_name = excelSheetName
-      return { options }
+      return { options: { ...options, ...sheet } }
     }
 
     return {}
@@ -436,10 +581,34 @@ function UploadContent({
   const selectedDataset = datasets.find(
     (dataset) => String(dataset.dataset_id) === selectedDatasetId
   )
-  const workflows = (workflowsQuery.data ?? []).filter(
-    (item) => item.enabled && item.domain === selectedDataset?.domain
+  const allowedWorkflows = selectedDataset?.upload_import_types
+  const registry = workflowsQuery.data ?? []
+  const workflows = selectedDataset
+    ? registry.filter((item) => datasetAllowsWorkflow(selectedDataset, item))
+    : []
+  const proposedWorkflows = new Set(discovery?.sheets.flatMap((sheet) => sheet.candidates))
+  const suggestions =
+    selectedFile && !selectedDatasetId && !isMixedWorkbook
+      ? datasets.filter((dataset) =>
+          registry.some(
+            (item) =>
+              proposedWorkflows.has(item.import_type) && datasetAllowsWorkflow(dataset, item)
+          )
+        )
+      : []
+  const explicitSuggestions = suggestions.filter((dataset) => dataset.upload_import_types != null)
+  const suggestedIds = new Set(
+    (explicitSuggestions.length ? explicitSuggestions : suggestions).map(
+      (dataset) => dataset.dataset_id
+    )
   )
-  const workflow = workflows.find((item) => item.import_type === selectedWorkflow)
+  const uploadUnavailable =
+    Boolean(selectedDataset) &&
+    (allowedWorkflows?.length === 0 || (workflowsQuery.isSuccess && workflows.length === 0))
+  const isSingleWorkflow = workflows.length === 1
+  const workflow = isSingleWorkflow
+    ? workflows[0]
+    : workflows.find((item) => item.import_type === selectedWorkflow)
   const admissionsUpdate =
     workflow?.import_type === 'admissions_results'
       ? 'results'
@@ -459,22 +628,76 @@ function UploadContent({
       (column) => columnChoices[column] === ignoreSourceColumn
     ),
     date_format: dateFormat,
+    unmapped_policy: 'bronze',
   }
-  const fileLayout = checkedUpload?.file === selectedFile ? checkedUpload?.layout : undefined
+  const verifiedLayout =
+    checkedUpload?.file === selectedFile && checkedUpload?.datasetId === selectedDataset?.dataset_id
+      ? checkedUpload.layout
+      : undefined
+  const fileLayout = discovery
+    ? {
+        sheet_name: verifiedLayout?.sheet_name ?? null,
+        sheet_names: discovery.sheets.map((item) => item.name),
+        sheet_groups:
+          verifiedLayout?.sheet_groups ??
+          discovery.groups.filter((group) =>
+            group.every((name) =>
+              discovery.sheets.some(
+                (sheet) => sheet.name === name && sheet.candidates[0] === workflow?.import_type
+              )
+            )
+          ),
+      }
+    : verifiedLayout
   const currentCheck =
     !parserError &&
     checkedUpload?.file === selectedFile &&
+    checkedUpload?.datasetId === selectedDataset?.dataset_id &&
     checkedUpload?.parserKey === JSON.stringify(parserOptions ?? {})
       ? checkedUpload
       : undefined
+  const isValueIssue = (item: StaffImportIssue) =>
+    [
+      'IMPORT_VALUE_INVALID',
+      'IMPORT_VALUE_REQUIRED',
+      'IMPORT_CONTEXT_MISMATCH',
+      'IMPORT_FIXED_VALUE_CONFLICT',
+      'IMPORT_FACULTY_SYSTEM_CODE',
+    ].includes(item.code)
+  const referenceIssues = uploadValidationIssues.length
+    ? uploadValidationIssues.filter((item) => !isValueIssue(item))
+    : (currentCheck?.layout.reference_issues ?? [])
+  const valueIssues = uploadValidationIssues.length
+    ? uploadValidationIssues.filter(isValueIssue)
+    : (currentCheck?.layout.value_issues ?? [])
   const canSubmit = Boolean(
+    referenceIssues.length === 0 &&
+    valueIssues.length === 0 &&
     currentCheck?.analysis?.status === 'MAPPED' &&
     currentCheck.optionsKey === JSON.stringify(importOptions)
   )
-  const pending = uploadMutation.isPending || checkMutation.isPending
+  const pending =
+    uploadMutation.isPending ||
+    checkMutation.isPending ||
+    profileMutation.isPending ||
+    workbookRunning
+
+  function confirmImportProfileForLayout() {
+    if (!selectedDataset || !currentCheck || !importOptions || !canSubmit) {
+      throw new Error('Hãy xác nhận ánh xạ của tệp trước khi lưu.')
+    }
+    return API_ConfirmImportProfile(
+      selectedDataset.dataset_id,
+      isExcel ? 'EXCEL' : 'CSV',
+      currentCheck.layout.columns,
+      importOptions,
+      currentCheck.analysis?.mapping_revision ?? 0
+    )
+  }
 
   function clearMapping() {
     setColumnChoices({})
+    setUploadValidationIssues([])
     setValidationError(null)
     checkMutation.reset()
     uploadMutation.reset()
@@ -482,7 +705,12 @@ function UploadContent({
 
   function handleUploadSubmit(event: FormEvent) {
     event.preventDefault()
-    if (pending) return
+    if (isMixedWorkbook || discovery?.legacy_relational) return
+    submitFile()
+  }
+
+  function submitFile(bronzeOnly = false) {
+    if (pending || uploadUnavailable || foreignOnly) return
 
     setValidationError(null)
     uploadMutation.reset()
@@ -507,17 +735,22 @@ function UploadContent({
       setValidationError(parserError)
       return
     }
-    if (isExcel && (fileLayout?.sheet_names.length ?? 0) > 1 && !excelSheetName) {
+    if (
+      isExcel &&
+      (fileLayout?.sheet_names.length ?? 0) > 1 &&
+      !excelSheetName &&
+      !excelSheetGroup.length
+    ) {
       setValidationError('Vui lòng chọn sheet cần nạp.')
       return
     }
-    if (!canSubmit) {
+    if (!canSubmit && !bronzeOnly) {
       checkMutation.mutate({
         file,
         domain: workflow.domain,
+        datasetId: selectedDataset.dataset_id,
         options: importOptions,
         parserOptions,
-        cachedLayout: currentCheck?.layout,
       })
       return
     }
@@ -528,132 +761,25 @@ function UploadContent({
       file,
       datasetId: selectedDataset.dataset_id,
       parserOptions,
-      importOptions,
+      importOptions: {
+        ...importOptions,
+        ...(bronzeOnly ? { processing_mode: 'bronze_only' as const } : {}),
+        ...(currentCheck?.analysis && Object.hasOwn(currentCheck.analysis, 'mapping_revision')
+          ? { mapping_revision: currentCheck.analysis.mapping_revision ?? 0 }
+          : {}),
+      },
       onUploadProgress: (percent) => setUploadProgress(percent),
     })
   }
 
-  const switchMode = supportsWorkbook && (
-    <Button
-      type="button"
-      variant="outline"
-      disabled={pending || workbookRunning}
-      onClick={() => setWorkbookMode(!workbookMode)}
-    >
-      {workbookMode ? 'Nạp từng tệp hoặc sheet' : 'Nạp workbook nhiều sheet'}
-    </Button>
-  )
-  if (workbookMode)
-    return (
-      <div className="space-y-4">
-        {switchMode}
-        <StaffAcademicWorkbook
-          datasets={datasets.filter((item) => item.domain === 'academic')}
-          onRunningChange={(value) => {
-            setWorkbookRunning(value)
-            onRunningChange(value)
-          }}
-        />
-      </div>
-    )
-
   return (
     <div className="space-y-4">
-      {switchMode}
       <form
         aria-label="Tải tệp dữ liệu"
         className="grid grid-cols-1 gap-3"
         onSubmit={handleUploadSubmit}
         noValidate
       >
-        <div className="min-w-0 space-y-1.5">
-          <label htmlFor="upload-dataset" className="block text-xs font-semibold text-slate-700">
-            Bộ dữ liệu tiếp nhận *
-          </label>
-          <select
-            id="upload-dataset"
-            className={inputClass}
-            disabled={datasets.length === 0 || pending}
-            required
-            value={selectedDataset ? selectedDatasetId : ''}
-            onChange={(event) => {
-              setSelectedDatasetId(event.target.value)
-              setSelectedWorkflow('')
-              setDateFormat('%Y-%m-%d')
-              setCheckedUpload(null)
-              clearMapping()
-            }}
-          >
-            <option value="" disabled>
-              {datasetsQuery.isPending
-                ? 'Đang tải bộ dữ liệu…'
-                : datasetsQuery.isError && datasets.length === 0
-                  ? 'Không tải được bộ dữ liệu'
-                  : datasets.length === 0
-                    ? 'Chưa có bộ dữ liệu tiếp nhận'
-                    : 'Chọn bộ dữ liệu'}
-            </option>
-            {datasets.map((dataset) => (
-              <option key={dataset.dataset_id} value={dataset.dataset_id}>
-                {hasMultipleDomains
-                  ? `${dataset.dataset_name} · ${domainLabel(dataset.domain, context.domains)}`
-                  : dataset.dataset_name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {selectedDataset && (
-          <div className="min-w-0 space-y-1.5">
-            <label htmlFor="upload-workflow" className="block text-xs font-semibold text-slate-700">
-              Công việc cần thực hiện *
-            </label>
-            <select
-              id="upload-workflow"
-              className={inputClass}
-              disabled={workflows.length === 0 || pending}
-              value={workflow?.import_type ?? ''}
-              onChange={(event) => {
-                setSelectedWorkflow(event.target.value)
-                setDateFormat('%Y-%m-%d')
-                setCheckedUpload(null)
-                clearMapping()
-              }}
-            >
-              <option value="" disabled>
-                {workflowsQuery.isPending ? 'Đang tải danh sách công việc…' : 'Chọn công việc'}
-              </option>
-              {workflows.map((item) => (
-                <option key={item.import_type} value={item.import_type}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-            {workflowsQuery.isError && (
-              <ErrorState
-                message={getApiErrorMessage(
-                  workflowsQuery.error,
-                  'Không tải được danh sách công việc.'
-                )}
-                retrying={workflowsQuery.isFetching}
-                onRetry={() => void workflowsQuery.refetch()}
-              />
-            )}
-            {workflowsQuery.isSuccess && workflows.length === 0 && (
-              <p className="text-xs text-slate-600">
-                Bộ dữ liệu này chưa có công việc nạp được hỗ trợ.
-              </p>
-            )}
-            {admissionsUpdate && (
-              <AdmissionsUpdateDownload
-                key={`${selectedDataset.dataset_id}-${admissionsUpdate}`}
-                datasetId={selectedDataset.dataset_id}
-                workflow={admissionsUpdate}
-              />
-            )}
-          </div>
-        )}
-
         <div className="min-w-0 space-y-1.5">
           <p id="upload-file-label" className="text-xs font-semibold text-slate-700">
             Tệp dữ liệu *
@@ -685,6 +811,7 @@ function UploadContent({
                   setSelectedFile(null)
                   setCheckedUpload(null)
                   setExcelSheetName('')
+                  setExcelSheetGroup([])
                   clearMapping()
                   if (fileInputRef.current) {
                     fileInputRef.current.value = ''
@@ -705,8 +832,10 @@ function UploadContent({
             onChange={(event) => {
               const file = event.target.files?.[0] ?? null
               setSelectedFile(file)
+              setFileSelection((value) => value + 1)
               setCheckedUpload(null)
               setExcelSheetName('')
+              setExcelSheetGroup([])
               clearMapping()
               setValidationError(file ? validateFile(file) : null)
               setUploadProgress(null)
@@ -714,27 +843,252 @@ function UploadContent({
           />
         </div>
 
-        {isExcel && (fileLayout?.sheet_names.length ?? 0) > 1 && (
-          <label className="grid gap-1.5 text-xs font-semibold text-slate-700">
-            Sheet cần nạp *
+        {!isMixedWorkbook && !discovery?.legacy_relational && (
+          <div className="min-w-0 space-y-1.5">
+            <label htmlFor="upload-dataset" className="block text-xs font-semibold text-slate-700">
+              Bộ dữ liệu tiếp nhận *
+            </label>
             <select
+              id="upload-dataset"
               className={inputClass}
-              value={excelSheetName}
-              disabled={pending}
+              disabled={datasets.length === 0 || pending}
+              required
+              value={selectedDataset ? selectedDatasetId : ''}
               onChange={(event) => {
-                setExcelSheetName(event.target.value)
+                setSelectedDatasetId(event.target.value)
+                setSelectedWorkflow('')
+                setExcelSheetName('')
+                setExcelSheetGroup([])
+                setCheckedUpload(null)
+                setDateFormat('%Y-%m-%d')
                 clearMapping()
               }}
             >
-              <option value="">Chọn sheet</option>
-              {fileLayout?.sheet_names.map((sheet) => (
-                <option key={sheet} value={sheet}>
-                  {sheet}
-                </option>
-              ))}
+              <option value="">
+                {datasetsQuery.isPending
+                  ? 'Đang tải bộ dữ liệu…'
+                  : datasetsQuery.isError && datasets.length === 0
+                    ? 'Không tải được bộ dữ liệu'
+                    : datasets.length === 0
+                      ? 'Chưa có bộ dữ liệu tiếp nhận'
+                      : 'Chọn bộ dữ liệu hoặc để hệ thống đề xuất'}
+              </option>
+              {[...datasets]
+                .sort(
+                  (a, b) =>
+                    Number(suggestedIds.has(b.dataset_id)) - Number(suggestedIds.has(a.dataset_id))
+                )
+                .map((dataset) => (
+                  <option key={dataset.dataset_id} value={dataset.dataset_id}>
+                    {hasMultipleDomains
+                      ? `${dataset.dataset_name} · ${domainLabel(dataset.domain, context.domains)}`
+                      : dataset.dataset_name}
+                    {suggestedIds.has(dataset.dataset_id) ? ' · Đề xuất' : ''}
+                  </option>
+                ))}
             </select>
-          </label>
+          </div>
         )}
+
+        {!isMixedWorkbook && !discovery?.legacy_relational && selectedDataset && (
+          <div className="min-w-0 space-y-1.5">
+            {workflows.length > 1 && (
+              <>
+                <label
+                  htmlFor="upload-workflow"
+                  className="block text-xs font-semibold text-slate-700"
+                >
+                  Công việc cần thực hiện *
+                </label>
+                <select
+                  id="upload-workflow"
+                  className={inputClass}
+                  disabled={workflows.length === 0 || pending}
+                  value={workflow?.import_type ?? ''}
+                  onChange={(event) => {
+                    setSelectedWorkflow(event.target.value)
+                    setExcelSheetGroup([])
+                    setCheckedUpload(null)
+                    setDateFormat('%Y-%m-%d')
+                    setCheckedUpload(null)
+                    clearMapping()
+                  }}
+                >
+                  <option value="" disabled>
+                    {workflowsQuery.isPending
+                      ? 'Đang tải danh sách công việc…'
+                      : uploadUnavailable
+                        ? 'Chưa có quy trình nạp tệp'
+                        : 'Chọn công việc'}
+                  </option>
+                  {workflows.map((item) => (
+                    <option key={item.import_type} value={item.import_type}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
+            {workflowsQuery.isPending && <p role="status">Đang tải danh sách công việc…</p>}
+            {workflowsQuery.isError && (
+              <ErrorState
+                message={getApiErrorMessage(
+                  workflowsQuery.error,
+                  'Không tải được danh sách công việc.'
+                )}
+                retrying={workflowsQuery.isFetching}
+                onRetry={() => void workflowsQuery.refetch()}
+              />
+            )}
+            {uploadUnavailable && (
+              <p
+                role="status"
+                className="rounded-md border border-slate-200 p-3 text-sm text-slate-700"
+              >
+                {selectedDataset.dataset_name} hiện chưa hỗ trợ nạp tệp trực tiếp.
+              </p>
+            )}
+            {admissionsUpdate && (
+              <AdmissionsUpdateDownload
+                key={`${selectedDataset.dataset_id}-${admissionsUpdate}`}
+                datasetId={selectedDataset.dataset_id}
+                workflow={admissionsUpdate}
+              />
+            )}
+          </div>
+        )}
+
+        {discoveryQuery.isFetching && <p role="status">Đang nhận diện tệp…</p>}
+        {selectedFile && discoveryQuery.isError && (
+          <p role="alert">
+            {getApiErrorMessage(
+              discoveryQuery.error,
+              'Chưa nhận diện được tệp. Bạn có thể chọn bộ dữ liệu và kiểm tra lại.'
+            )}
+          </p>
+        )}
+        {discovery && (
+          <section aria-label="Nhận diện tệp" className="space-y-2 rounded-md border p-3 text-sm">
+            <p className="font-semibold">
+              {discoveryIsCsv
+                ? 'Nhận diện tệp CSV'
+                : discovery.kind === 'single'
+                  ? 'Workbook một sheet'
+                  : discovery.kind === 'same'
+                    ? 'Nhiều sheet cùng công việc'
+                    : discovery.kind === 'mixed'
+                      ? 'Nhiều sheet khác công việc'
+                      : 'Workbook cần xác nhận công việc'}
+            </p>
+            <ul className="space-y-1">
+              {discovery.sheets.map((item) => (
+                <li key={item.name}>
+                  {item.name} ·{' '}
+                  {item.status === 'recognized'
+                    ? 'Đã nhận diện'
+                    : item.status === 'confirm'
+                      ? 'Cần xác nhận'
+                      : item.status === 'forbidden_domain'
+                        ? 'Dữ liệu thuộc lĩnh vực khác. Tài khoản của bạn không có quyền nạp.'
+                        : 'Chưa nhận diện được nghiệp vụ hỗ trợ'}
+                  {(item.candidates.length > 0 || item.unsupported_workflows.length > 0) && (
+                    <>
+                      {' '}
+                      ·{' '}
+                      {[...item.candidates, ...item.unsupported_workflows]
+                        .map(
+                          (id) =>
+                            workflowsQuery.data?.find((entry) => entry.import_type === id)?.label ??
+                            id
+                        )
+                        .join(', ')}
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {isExcel &&
+          !isMixedWorkbook &&
+          !discovery?.legacy_relational &&
+          (fileLayout?.sheet_names.length ?? 0) > 1 &&
+          (() => {
+            const allSheets = fileLayout?.sheet_names ?? []
+            const selectedSheets = excelSheetGroup.length
+              ? excelSheetGroup
+              : excelSheetName
+                ? [excelSheetName]
+                : []
+            const allSelected =
+              allSheets.length > 0 && allSheets.every((s) => selectedSheets.includes(s))
+
+            const applySelection = (next: string[]) => {
+              if (next.length > 1) {
+                setExcelSheetGroup(next)
+                setExcelSheetName('')
+              } else if (next.length === 1) {
+                setExcelSheetGroup([])
+                setExcelSheetName(next[0] ?? '')
+              } else {
+                setExcelSheetGroup([])
+                setExcelSheetName('')
+              }
+              clearMapping()
+            }
+
+            return (
+              <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-800">
+                    Sheet cần nạp * ({selectedSheets.length}/{allSheets.length} sheet)
+                  </span>
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-primary">
+                    <input
+                      type="checkbox"
+                      checked={allSelected}
+                      disabled={pending}
+                      onChange={(e) => applySelection(e.target.checked ? [...allSheets] : [])}
+                      className="size-3.5 rounded border-slate-300"
+                    />
+                    Chọn tất cả
+                  </label>
+                </div>
+                <div className="grid max-h-40 grid-cols-1 gap-1.5 overflow-auto sm:grid-cols-2">
+                  {allSheets.map((sheet) => {
+                    const checked = selectedSheets.includes(sheet)
+                    return (
+                      <label
+                        key={sheet}
+                        className={`flex cursor-pointer items-center gap-2 rounded border px-2.5 py-1.5 ${
+                          checked
+                            ? 'border-primary/30 bg-white text-slate-900'
+                            : 'border-slate-200 bg-white/60 text-slate-600'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={pending}
+                          onChange={(e) => {
+                            const next = e.target.checked
+                              ? [...selectedSheets, sheet]
+                              : selectedSheets.filter((s) => s !== sheet)
+                            applySelection(next)
+                          }}
+                          className="size-3.5 shrink-0 rounded border-slate-300"
+                        />
+                        <span className="truncate font-medium" title={sheet}>
+                          {sheet}
+                        </span>
+                      </label>
+                    )
+                  })}
+                </div>
+              </div>
+            )
+          })()}
 
         {workflow && currentCheck?.analysis && (
           <ImportLayoutReview
@@ -743,10 +1097,81 @@ function UploadContent({
             analysis={currentCheck.analysis}
             choices={columnChoices}
             disabled={pending}
-            onChoose={(column, field) =>
+            onChoose={(column, field) => {
+              setUploadValidationIssues([])
               setColumnChoices((previous) => ({ ...previous, [column]: field }))
-            }
+            }}
           />
+        )}
+
+        {workflow && selectedDataset && currentCheck && referenceIssues.length > 0 && (
+          <ImportReferenceReview
+            workflow={workflow}
+            datasetId={selectedDataset.dataset_id}
+            datasetName={selectedDataset.dataset_name}
+            sourceType={isExcel ? 'EXCEL' : 'CSV'}
+            issues={referenceIssues}
+          />
+        )}
+
+        {currentCheck &&
+        !uploadValidationIssues.length &&
+        workflow &&
+        selectedDataset &&
+        !!currentCheck.layout.value_issue_groups?.length ? (
+          <StaffValueIssues
+            groups={currentCheck.layout.value_issue_groups}
+            truncated={currentCheck.layout.value_issue_groups_truncated}
+            path={importMappingPath(
+              selectedDataset.dataset_id,
+              isExcel ? 'EXCEL' : 'CSV',
+              workflow.import_type
+            )}
+          />
+        ) : (
+          currentCheck &&
+          valueIssues.length > 0 && (
+            <section
+              aria-label="Lỗi giá trị"
+              className="space-y-2 rounded-md border border-rose-200 p-3 text-sm"
+            >
+              <p role="alert" className="font-semibold">
+                Cần kiểm tra các giá trị sau
+              </p>
+              <ul className="max-h-48 list-disc space-y-1 overflow-auto pl-4">
+                {valueIssues.map((item, index) => (
+                  <li key={index}>
+                    <span>
+                      {item.sheet ? `Sheet ${item.sheet} · ` : ''}Dòng {item.row_number ?? '—'}
+                    </span>
+                    <p>
+                      <strong>{item.column || item.field_label || 'Dữ liệu trong tệp'}</strong>
+                      {item.value !== undefined && <> “{item.value}”</>}
+                      {' · '}
+                      {formatIssueMessage(item.code, item.message)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )
+        )}
+
+        {currentCheck?.analysis && !canSubmit && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending}
+            onClick={() => submitFile(true)}
+          >
+            Chỉ lưu Bronze
+          </Button>
+        )}
+
+        {canSubmit && Object.values(columnChoices).some(Boolean) && (
+          <Button type="button" disabled={pending} onClick={() => profileMutation.mutate()}>
+            Lưu ánh xạ cho các lần nạp sau
+          </Button>
         )}
 
         {datasetsQuery.isError && (
@@ -955,22 +1380,55 @@ function UploadContent({
           </p>
         )}
 
-        <Button
-          loading={pending}
-          type="submit"
-          variant={canSubmit || uploadMutation.isPending ? 'positive' : 'primary'}
-          className="h-10 justify-self-end"
-          icon={<Upload className="size-3.5" aria-hidden="true" />}
-        >
-          {uploadMutation.isPending
-            ? 'Đang tải lên…'
-            : checkMutation.isPending
-              ? 'Đang kiểm tra tệp…'
-              : canSubmit
-                ? 'Tải lên'
-                : 'Kiểm tra tệp'}
-        </Button>
+        {!isMixedWorkbook && !discovery?.legacy_relational && (
+          <Button
+            disabled={uploadUnavailable || foreignOnly}
+            loading={pending}
+            type="submit"
+            variant={canSubmit || uploadMutation.isPending ? 'positive' : 'primary'}
+            className="h-10 justify-self-end"
+            icon={<Upload className="size-3.5" aria-hidden="true" />}
+          >
+            {uploadMutation.isPending
+              ? 'Đang tải lên…'
+              : checkMutation.isPending
+                ? 'Đang kiểm tra tệp…'
+                : canSubmit
+                  ? 'Tải lên'
+                  : referenceIssues.length
+                    ? 'Kiểm tra lại tham chiếu'
+                    : valueIssues.length
+                      ? 'Kiểm tra lại giá trị'
+                      : 'Kiểm tra tệp'}
+          </Button>
+        )}
       </form>
+      {selectedFile &&
+        discovery &&
+        (discovery.legacy_relational ? (
+          <StaffAcademicWorkbook
+            key={fileSelection}
+            originalFile={selectedFile}
+            datasets={datasets.filter((item) => item.domain === 'academic')}
+            onRunningChange={(value) => {
+              setWorkbookRunning(value)
+              onRunningChange(value)
+            }}
+          />
+        ) : isMixedWorkbook ? (
+          <StaffWorkbookPlan
+            key={`${fileSelection}:${JSON.stringify(workbookParser)}`}
+            file={selectedFile}
+            discovery={discovery}
+            datasets={datasets}
+            workflows={workflowsQuery.data ?? []}
+            parser={workbookParser}
+            onRunningChange={(value) => {
+              setWorkbookRunning(value)
+              onRunningChange(value)
+            }}
+          />
+        ) : null)}
       {submittedJob && (
         <JobTrackerCard jobId={submittedJob.ingestion_job_id} initialJob={submittedJob} />
       )}
@@ -1003,7 +1461,7 @@ export function StaffUploadDialog() {
       </div>
       <DialogContent
         aria-describedby={undefined}
-        className={`max-h-[90dvh] max-w-lg overflow-y-auto ${uploadDialogTiming}`}
+        className={`max-h-[90dvh] max-w-2xl overflow-y-auto ${uploadDialogTiming}`}
         overlayClassName={uploadDialogTiming}
       >
         <DialogTitle className="pr-8">Nạp dữ liệu</DialogTitle>

@@ -45,11 +45,11 @@ import {
 const PAGE_SIZE = 20
 
 const JOB_STATUS_OPTIONS = [
-  { value: '', label: 'Tất cả trạng thái' },
+  { value: '', label: 'Tất cả trạng thái Bronze' },
   { value: 'QUEUED', label: 'Đang chờ (QUEUED)' },
   { value: 'RUNNING', label: 'Đang chạy (RUNNING)' },
   { value: 'RETRY_WAIT', label: 'Chờ thử lại (RETRY_WAIT)' },
-  { value: 'SUCCESS', label: 'Thành công (SUCCESS)' },
+  { value: 'SUCCESS', label: 'Đã lưu Bronze (SUCCESS)' },
   { value: 'FAILED', label: 'Không thành công (FAILED)' },
   { value: 'REJECTED', label: 'Bị từ chối (REJECTED)' },
 ] as const
@@ -71,7 +71,7 @@ function JobDetailSection({
   })
 
   if (jobQuery.isPending) {
-    return <LoadingState label={`Đang tải chi tiết lần nạp #${jobId}…`} />
+    return <LoadingState label="Đang tải chi tiết lần nạp…" />
   }
 
   if (jobQuery.isError) {
@@ -90,49 +90,51 @@ function JobDetailSection({
   const validationDetails = extractSafeValidationDetails(job.validation_report)
 
   return (
-    <div className="space-y-4 text-xs" id={`staff-ingestion-job-${jobId}`}>
+    <div className="space-y-4 text-sm" id={`staff-ingestion-job-${jobId}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="font-semibold text-slate-900">Chi tiết lần nạp #{job.ingestion_job_id}</p>
-          <p className="text-slate-500">
-            Bộ dữ liệu: {datasetName ? `${datasetName} (#${job.dataset_id})` : `#${job.dataset_id}`}{' '}
-            · Tệp nguồn: <span className="font-mono text-slate-700">{job.source_table ?? '—'}</span>
+          <p className="font-semibold text-slate-900">Chi tiết lần nạp</p>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Bộ dữ liệu: {datasetName ?? `Bộ dữ liệu ${job.dataset_id}`} · Tệp nguồn:{' '}
+            <span className="font-medium text-slate-700">{job.source_table ?? '—'}</span>
           </p>
         </div>
-        <Tag tone={statusTone(status)}>{statusLabel(status)}</Tag>
+        <Tag tone={statusTone(status)}>
+          {status === 'SUCCESS' ? 'Đã lưu Bronze' : statusLabel(status)}
+        </Tag>
       </div>
 
-      <dl className="grid grid-cols-2 gap-3 rounded-md border border-slate-200 bg-white p-3 sm:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-4">
         <div>
-          <dt className="text-slate-500">Giai đoạn hiện tại</dt>
+          <dt className="text-xs text-slate-500">Giai đoạn Bronze</dt>
           <dd className="mt-0.5 font-medium text-slate-900">
             {job.stage ? statusLabel(job.stage) : '—'}
           </dd>
         </div>
         <div>
-          <dt className="text-slate-500">Số dòng đọc / ghi / loại</dt>
-          <dd className="mt-0.5 font-mono text-slate-900">
+          <dt className="text-xs text-slate-500">Số dòng đọc / ghi / loại</dt>
+          <dd className="mt-0.5 font-medium tabular-nums text-slate-900">
             {formatNumber(job.rows_read)} / {formatNumber(job.rows_written)} /{' '}
             {formatNumber(job.rows_rejected)}
           </dd>
         </div>
         <div>
-          <dt className="text-slate-500">Bắt đầu</dt>
-          <dd className="mt-0.5 text-slate-900">{formatDateTime(job.started_at)}</dd>
+          <dt className="text-xs text-slate-500">Bắt đầu</dt>
+          <dd className="mt-0.5 tabular-nums text-slate-900">{formatDateTime(job.started_at)}</dd>
         </div>
         <div>
-          <dt className="text-slate-500">Kết thúc</dt>
-          <dd className="mt-0.5 text-slate-900">{formatDateTime(job.finished_at)}</dd>
+          <dt className="text-xs text-slate-500">Kết thúc</dt>
+          <dd className="mt-0.5 tabular-nums text-slate-900">{formatDateTime(job.finished_at)}</dd>
         </div>
       </dl>
 
       {status === 'SUCCESS' && (
         <div
           role="status"
-          className="flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-900"
+          className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-emerald-900"
         >
           <CheckCircle2 className="size-4 shrink-0 text-emerald-600" aria-hidden="true" />
-          <span>{job.import_type ? 'Đã lưu tệp vào Bronze' : BRONZE_SUCCESS_MESSAGE}</span>
+          <span>{BRONZE_SUCCESS_MESSAGE}</span>
         </div>
       )}
 
@@ -258,7 +260,7 @@ function IngestionContent({ initialJobId }: { initialJobId?: number }) {
           tone="amber"
         />
         <KpiCard
-          label="Thành công"
+          label="Đã lưu Bronze"
           value={statsQuery.data ? formatNumber(statsQuery.data.success) : '—'}
           tone="emerald"
         />
@@ -342,20 +344,20 @@ function IngestionContent({ initialJobId }: { initialJobId?: number }) {
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[780px] text-left text-xs">
-                <thead className="bg-slate-50 font-mono text-[10px] uppercase tracking-wider text-slate-500">
+              <table className="w-full min-w-[780px] text-left text-sm">
+                <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                   <tr>
                     {[
-                      'Job ID',
+                      'Mã lần nạp',
                       'Ngày tạo',
                       'Tệp / Nguồn',
                       'Bộ dữ liệu',
                       'Loại',
-                      'Giai đoạn',
-                      'Trạng thái',
+                      'Giai đoạn Bronze',
+                      'Trạng thái Bronze',
                       'Đọc / Ghi / Loại',
                     ].map((heading) => (
-                      <th key={heading} scope="col" className="px-3 py-2 font-medium">
+                      <th key={heading} scope="col" className="px-3.5 py-2.5 font-semibold">
                         {heading}
                       </th>
                     ))}
@@ -368,37 +370,40 @@ function IngestionContent({ initialJobId }: { initialJobId?: number }) {
                     return (
                       <Fragment key={job.ingestion_job_id}>
                         <tr className={isSelected ? 'bg-[#fff3f5]/60' : 'hover:bg-slate-50'}>
-                          <td className="px-3 py-2.5">
+                          <td className="px-3.5 py-3">
                             <button
                               type="button"
                               aria-expanded={isSelected}
+                              aria-label={`${isSelected ? 'Thu gọn' : 'Xem chi tiết'} #${job.ingestion_job_id}`}
                               onClick={() =>
                                 setSelectedJobId(isSelected ? null : job.ingestion_job_id)
                               }
-                              className="font-mono font-semibold text-[#b91830] hover:underline"
+                              className="font-semibold text-[#b91830] hover:underline"
                             >
-                              Chi tiết #{job.ingestion_job_id}
+                              {isSelected ? 'Thu gọn' : 'Xem chi tiết'}
                             </button>
                           </td>
-                          <td className="px-3 py-2.5 text-slate-600">
+                          <td className="px-3.5 py-3 tabular-nums text-slate-600">
                             {formatDateTime(job.created_at)}
                           </td>
-                          <td className="max-w-[180px] break-words px-3 py-2.5 font-mono text-slate-900">
+                          <td className="max-w-[200px] break-words px-3.5 py-3 font-medium text-slate-900">
                             {job.source_table ?? '—'}
                           </td>
-                          <td className="max-w-[180px] break-words px-3 py-2.5 text-slate-700">
-                            {dsName ?? `#${job.dataset_id}`}
+                          <td className="max-w-[180px] break-words px-3.5 py-3 text-slate-700">
+                            {dsName ?? `Bộ dữ liệu ${job.dataset_id}`}
                           </td>
-                          <td className="px-3 py-2.5 text-slate-600">
+                          <td className="px-3.5 py-3 text-slate-600">
                             {jobTypeLabel(job.job_type)}
                           </td>
-                          <td className="px-3 py-2.5 text-slate-600">
+                          <td className="px-3.5 py-3 text-slate-600">
                             {job.stage ? statusLabel(job.stage) : '—'}
                           </td>
-                          <td className="px-3 py-2.5">
-                            <Tag tone={statusTone(job.status)}>{statusLabel(job.status)}</Tag>
+                          <td className="px-3.5 py-3">
+                            <Tag tone={statusTone(job.status)}>
+                              {job.status === 'SUCCESS' ? 'Đã lưu Bronze' : statusLabel(job.status)}
+                            </Tag>
                           </td>
-                          <td className="px-3 py-2.5 font-mono text-slate-700">
+                          <td className="px-3.5 py-3 tabular-nums text-slate-700">
                             {formatNumber(job.rows_read)} / {formatNumber(job.rows_written)} /{' '}
                             {formatNumber(job.rows_rejected)}
                           </td>

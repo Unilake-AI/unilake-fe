@@ -1,6 +1,8 @@
 import type { components, paths } from '@/api/schema'
 
-export type DatasetItem = components['schemas']['DatasetRead']
+export type DatasetItem = components['schemas']['DatasetRead'] & {
+  upload_import_types?: string[] | null
+}
 
 export type DatasetFilters = paths['/api/v1/datasets']['get']['parameters']['query']
 

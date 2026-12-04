@@ -44,9 +44,10 @@ export function WorkersView() {
       <div className="flex items-start gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
         <Info className="mt-0.5 size-4 shrink-0 text-[#b91830]" aria-hidden="true" />
         <p>
-          <strong>Lưu ý trạng thái:</strong> Worker <strong>HEALTHY</strong> nhưng không có job hiện
-          tại nghĩa là <strong>đang rảnh (Idle)</strong> và sẵn sàng nhận việc, khác với{' '}
-          <strong>OFFLINE</strong> (mất tín hiệu heartbeat).
+          <strong>Lưu ý trạng thái:</strong> Máy xử lý đang ở trạng thái{' '}
+          <strong>Hoạt động bình thường</strong> nhưng chưa có tác vụ nghĩa là{' '}
+          <strong>đang rảnh</strong> và sẵn sàng nhận việc mới, khác với{' '}
+          <strong>Ngừng kết nối</strong> (mất tín hiệu phản hồi).
         </p>
       </div>
 

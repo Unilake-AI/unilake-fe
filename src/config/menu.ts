@@ -25,48 +25,58 @@ export const ROLE_MENUS: Record<RoleWorkspace, MenuGroup[]> = {
       groupTitle: 'Quản lý dữ liệu',
       items: [
         { title: 'Nguồn dữ liệu', href: '/data/sources', iconName: 'Database' },
-        { title: 'Bộ dữ liệu (Datasets)', href: '/data/datasets', iconName: 'Layers' },
-        { title: 'Lịch sử nạp Bronze', href: '/data/ingestion', iconName: 'History' },
-        { title: 'Giám sát Worker', href: '/data/workers', iconName: 'HardDrive' },
+        { title: 'Bộ dữ liệu', href: '/data/datasets', iconName: 'Layers' },
+        { title: 'Lịch sử nạp dữ liệu', href: '/data/ingestion', iconName: 'History' },
+        { title: 'Trạng thái máy xử lý', href: '/data/workers', iconName: 'HardDrive' },
       ],
     },
     {
       groupTitle: 'Xử lý & Chất lượng',
       items: [
-        { title: 'Cấu hình Silver (Profiles)', href: '/data/profiles', iconName: 'Settings' },
-        { title: 'Giám sát pipeline', href: '/data/auto-pipeline', iconName: 'GitBranch' },
+        { title: 'Quy tắc kiểm tra dữ liệu', href: '/data/profiles', iconName: 'Settings' },
+        { title: 'Tiến trình xử lý tự động', href: '/data/auto-pipeline', iconName: 'GitBranch' },
         { title: 'Làm sạch & Kiểm tra', href: '/data/cleaning', iconName: 'Play' },
-        { title: 'Hồ sơ cách ly (Quarantine)', href: '/data/quarantine', iconName: 'FileWarning' },
+        { title: 'Dữ liệu cần xem lại', href: '/data/quarantine', iconName: 'FileWarning' },
         { title: 'Yêu cầu xử lý dữ liệu lỗi', href: '/data/quality', iconName: 'ShieldCheck' },
-        { title: 'Phiên bản Silver (Snapshots)', href: '/data/silver', iconName: 'CheckCircle2' },
-        { title: 'Tổng hợp & Báo cáo Gold', href: '/data/gold', iconName: 'BarChart3' },
+        { title: 'Lịch sử phiên bản dữ liệu', href: '/data/silver', iconName: 'CheckCircle2' },
+        { title: 'Tổng hợp & Báo cáo', href: '/data/gold', iconName: 'BarChart3' },
       ],
     },
     {
       groupTitle: 'Quản trị siêu dữ liệu',
       items: [
-        { title: 'Data Catalog', href: '/data/catalog', iconName: 'BookOpen' },
-        { title: 'Data Lineage', href: '/data/lineage', iconName: 'Workflow' },
+        { title: 'Danh mục dữ liệu', href: '/data/catalog', iconName: 'BookOpen' },
+        { title: 'Nguồn gốc dữ liệu', href: '/data/lineage', iconName: 'Workflow' },
       ],
     },
   ],
 
   STAFF: [
     {
-      groupTitle: 'Vận hành dữ liệu',
+      groupTitle: 'TỔNG QUAN',
+      items: [{ title: 'Tổng quan', href: '/staff', iconName: 'LayoutDashboard' }],
+    },
+    {
+      groupTitle: 'QUẢN LÝ DỮ LIỆU',
+      items: [{ title: 'Lịch sử nạp dữ liệu', href: '/staff/ingestion', iconName: 'History' }],
+    },
+    {
+      groupTitle: 'CHẤT LƯỢNG DỮ LIỆU',
       items: [
-        { title: 'Tổng quan', href: '/staff', iconName: 'LayoutDashboard' },
-        { title: 'Lịch sử nạp dữ liệu', href: '/staff/ingestion', iconName: 'History' },
         {
-          title: 'Yêu cầu xử lý dữ liệu lỗi',
+          title: 'Yêu cầu xử lý',
           href: '/staff/quality-issues',
           iconName: 'ShieldCheck',
         },
       ],
     },
     {
-      groupTitle: 'Hỗ trợ phân tích',
+      groupTitle: 'HỖ TRỢ PHÂN TÍCH',
       items: [{ title: 'Hỏi AI', href: '/staff/ask', iconName: 'Bot' }],
+    },
+    {
+      groupTitle: 'CÁ NHÂN',
+      items: [{ title: 'Tài khoản cá nhân', href: '/staff/profile', iconName: 'Settings' }],
     },
   ],
 

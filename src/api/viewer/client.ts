@@ -10,18 +10,18 @@ export interface ViewerContext {
   domains: { domain: string; name: string }[]
 }
 
-export interface DomainOverviewInfo {
-  status: DomainStatus
-  datasets?: number
-  sources?: number
-  last_updated_at?: string | null
+export interface PublicationStats {
+  total: number
+  current: number
+  not_current: number
+  datasets_without_scope: number
+  gold_job_failed: number
+  sync_failed: number
 }
 
 export interface ViewerOverview {
-  datasets: number
-  sources: number
-  ready_domains: number
-  domains: Record<string, DomainOverviewInfo>
+  summary: { datasets: number; sources: number; ready_domains: number }
+  domains: ViewerDomainOverview[]
 }
 
 export interface HighlightMetric {
@@ -33,9 +33,14 @@ export interface HighlightMetric {
 }
 
 export interface ViewerDomainOverview {
-  domain: string
+  domain: 'hr' | 'academic' | 'admissions'
   status: DomainStatus
-  last_updated_at: string | null
+  name: string
+  datasets: number
+  sources: PublicationStats
+  published_entities: string[]
+  published_metrics: string[]
+  last_published_at: string | null
   highlight_metric?: HighlightMetric | null
   message?: string | null
 }
@@ -78,30 +83,29 @@ export interface ViewerDatasetFilters {
 
 export interface ViewerDatasetMetadata {
   dataset_id: number
-  name: string
+  dataset_code: string
+  dataset_name: string
   domain: string
-  department_name?: string | null
-  department_id?: number | null
-  description?: string | null
-  status: string
-  created_at?: string
-  updated_at?: string
+  layer: string
+  description: string | null
+  updated_at: string | null
+  last_published_at: string | null
 }
 
 export interface ViewerColumn {
   name: string
-  type: string
-  nullable?: boolean
-  description?: string | null
+  data_type: string
+  nullable: boolean
+  description: string
 }
 
 export interface ViewerTable {
-  table_name: string
+  name: string
   columns: ViewerColumn[]
 }
 
 export interface ViewerDatasetDetail extends ViewerDatasetMetadata {
-  tables?: ViewerTable[]
+  tables: ViewerTable[]
 }
 
 export interface ViewerQualityOverview {
@@ -111,13 +115,7 @@ export interface ViewerQualityOverview {
     pending_verification: number
     verified: number
   }
-  publication: {
-    total_sources?: number
-    gold_ready?: number
-    datasets_without_scope: number
-    gold_job_failed: number
-    sync_failed: number
-  }
+  publication: PublicationStats
   freshness: Record<string, string | null>
 }
 
@@ -132,12 +130,8 @@ export interface ViewerIssueFilters {
 export interface ViewerIssueItem {
   issue_id: string
   dataset_id: number
-  dataset_name?: string
-  department_id?: number
-  department_name?: string
+  department_id: number
   domain: string
-  title: string
-  description?: string
   status: 'ASSIGNED' | 'PENDING_VERIFICATION' | 'VERIFIED'
   created_at: string
   updated_at: string
