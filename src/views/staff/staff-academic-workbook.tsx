@@ -43,7 +43,7 @@ function failedReport(report: StaffImportReport) {
   ].some((status) => status && failedStages.has(status))
 }
 
-async function waitForCommit(job: number, signal: AbortSignal) {
+export async function waitForCommit(job: number, signal: AbortSignal) {
   const deadline = Date.now() + 5 * 60 * 1000
   while (!signal.aborted && Date.now() < deadline) {
     const report = await API_GetStaffImportReport(job)
@@ -74,13 +74,16 @@ const statuses: Record<Progress['status'], string> = {
 export function StaffAcademicWorkbook({
   datasets,
   onRunningChange,
+  originalFile,
 }: {
   datasets: DatasetItem[]
+  originalFile?: File
   onRunningChange: (running: boolean) => void
 }) {
   const queryClient = useQueryClient()
-  const [file, setFile] = useState<File>()
-  const [datasetId, setDatasetId] = useState('')
+  const [selectedFile, setFile] = useState<File>()
+  const file = originalFile ?? selectedFile
+  const [choices, setChoices] = useState<Record<string, number>>({})
   const [progress, setProgress] = useState<Progress[]>()
   const [catalogErrors, setCatalogErrors] = useState<string[]>([])
   const [catalogCommitted, setCatalogCommitted] = useState<{ created: number; unchanged: number }>()
@@ -88,6 +91,22 @@ export function StaffAcademicWorkbook({
   useEffect(() => () => running.current?.abort(), [])
   const preview = useMutation({ mutationFn: API_PreviewAcademicWorkbook })
   const plan = preview.data
+  const choicesFor = (workflow: string) =>
+    datasets.filter((dataset) => dataset.upload_import_types?.includes(workflow))
+  const destinations = Object.fromEntries(
+    (plan?.steps ?? []).map((step) => {
+      const options = choicesFor(step.import_type)
+      const selected = choices[step.import_type]
+      const id =
+        options.find((dataset) => dataset.dataset_id === selected)?.dataset_id ??
+        options[0]?.dataset_id
+      return [step.import_type, id]
+    })
+  )
+  const ready =
+    !!plan &&
+    plan.steps.every((step) => destinations[step.import_type] !== undefined) &&
+    new Set(Object.values(destinations)).size === plan.steps.length
 
   async function submit() {
     if (
@@ -97,7 +116,7 @@ export function StaffAcademicWorkbook({
       !plan ||
       plan.catalog.conflicts.length ||
       catalogErrors.length ||
-      !datasetId
+      !ready
     )
       return
     const controller = new AbortController()
@@ -108,7 +127,12 @@ export function StaffAcademicWorkbook({
       setProgress((current) => current?.map((step, n) => (n === index ? state : step)))
     }
     try {
-      const confirmed = await API_ConfirmAcademicWorkbook(file, Number(datasetId))
+      const confirmed = await API_ConfirmAcademicWorkbook(
+        file,
+        Object.fromEntries(
+          plan.steps.map((step) => [step.import_type, destinations[step.import_type]!])
+        )
+      )
       if (controller.signal.aborted) return
       setCatalogCommitted({
         created: confirmed.catalog.created.length,
@@ -122,7 +146,7 @@ export function StaffAcademicWorkbook({
           const sourceName = file.name.replace(/\.[^.]+$/, '').slice(0, 120)
           const result = await API_UploadIngestion({
             mode: 'existing',
-            datasetId: Number(datasetId),
+            datasetId: step.dataset_id,
             file: new File([step.csv], `${sourceName}-${step.import_type}.csv`, {
               type: 'text/csv',
             }),
@@ -169,22 +193,25 @@ export function StaffAcademicWorkbook({
 
   return (
     <div className="space-y-4">
-      <label className="block space-y-1 text-sm font-medium">
-        <span>Workbook Đào tạo</span>
-        <input
-          type="file"
-          accept=".xlsx,.xlsm"
-          className="block w-full text-sm"
-          disabled={!!running.current || preview.isPending}
-          onChange={(event) => {
-            setFile(event.target.files?.[0])
-            preview.reset()
-            setProgress(undefined)
-            setCatalogErrors([])
-            setCatalogCommitted(undefined)
-          }}
-        />
-      </label>
+      {!originalFile && (
+        <label className="block space-y-1 text-sm font-medium">
+          <span>Workbook Đào tạo</span>
+          <input
+            type="file"
+            accept=".xlsx,.xlsm"
+            className="block w-full text-sm"
+            disabled={!!running.current || preview.isPending}
+            onChange={(event) => {
+              setFile(event.target.files?.[0])
+              preview.reset()
+              setProgress(undefined)
+              setChoices({})
+              setCatalogErrors([])
+              setCatalogCommitted(undefined)
+            }}
+          />
+        </label>
+      )}
       <Button
         type="button"
         disabled={!file || preview.isPending || !!running.current || !!progress}
@@ -218,6 +245,27 @@ export function StaffAcademicWorkbook({
                   <p>
                     Sheet {step.sheet} · {step.rows} dòng
                   </p>
+                  <label className="mt-2 block text-sm font-medium">
+                    Bộ tiếp nhận cho {step.label}
+                    <select
+                      className="mt-1 block h-10 w-full rounded-md border bg-white px-2"
+                      value={destinations[step.import_type] ?? ''}
+                      disabled={!!progress}
+                      onChange={(event) => {
+                        const id = Number(event.target.value)
+                        setChoices((current) => ({ ...current, [step.import_type]: id }))
+                      }}
+                    >
+                      {choicesFor(step.import_type).length === 0 && (
+                        <option value="">Chưa có bộ tiếp nhận phù hợp</option>
+                      )}
+                      {choicesFor(step.import_type).map((dataset) => (
+                        <option key={dataset.dataset_id} value={dataset.dataset_id}>
+                          {dataset.dataset_name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                   {result && <p role="status">{statuses[result.status]}</p>}
                   {result?.job && (
                     <Link
@@ -271,30 +319,14 @@ export function StaffAcademicWorkbook({
               </ul>
             )}
           </section>
-          <label className="block text-sm font-medium">
-            Bộ dữ liệu tiếp nhận
-            <select
-              className="mt-1 block h-10 w-full rounded-md border bg-white px-2"
-              value={datasetId}
-              disabled={!!progress}
-              onChange={(event) => setDatasetId(event.target.value)}
-            >
-              <option value="">Chọn bộ dữ liệu Đào tạo</option>
-              {datasets.map((dataset) => (
-                <option key={dataset.dataset_id} value={dataset.dataset_id}>
-                  {dataset.dataset_name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {!progress && datasets.length === 0 && (
-            <p className="text-sm">Chưa có bộ dữ liệu Đào tạo để tiếp nhận.</p>
+          {!progress && !ready && (
+            <p className="text-sm">Cần có bộ dữ liệu tiếp nhận phù hợp và riêng cho từng bước.</p>
           )}
           {!progress && (
             <Button
               variant="positive"
               type="button"
-              disabled={!datasetId || !!(plan.catalog.conflicts.length || catalogErrors.length)}
+              disabled={!ready || !!(plan.catalog.conflicts.length || catalogErrors.length)}
               onClick={() => void submit()}
             >
               Xác nhận nạp workbook

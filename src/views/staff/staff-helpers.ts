@@ -1,4 +1,7 @@
+import type { DatasetItem } from '@/types/datasets'
 import type { StaffDomainChoice } from '@/types/staff-context'
+import type { StaffImportType } from '@/types/staff-upload'
+
 
 export const ACTIVE_INGESTION_STATUSES = new Set(['QUEUED', 'RUNNING', 'RETRY_WAIT'])
 export const INGESTION_POLL_INTERVAL_MS = 4000
@@ -104,4 +107,13 @@ export function extractSafeValidationDetails(
     }
   }
   return items
+}
+
+export function datasetAllowsWorkflow(dataset: DatasetItem, workflow: StaffImportType) {
+  return (
+    workflow.enabled &&
+    dataset.domain === workflow.domain &&
+    (dataset.upload_import_types == null ||
+      dataset.upload_import_types.includes(workflow.import_type))
+  )
 }

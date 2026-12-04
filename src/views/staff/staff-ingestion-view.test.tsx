@@ -170,7 +170,8 @@ describe('StaffIngestionView', () => {
     try {
       const user = userEvent.setup()
 
-      const detailBtn = await screen.findByRole('button', { name: 'Chi tiết #101' })
+      const detailBtn = await screen.findByRole('button', { name: 'Xem chi tiết #101' })
+      expect(screen.getByRole('columnheader', { name: 'Trạng thái Bronze' })).toBeVisible()
       expect(screen.getByText('Không thành công')).toBeInTheDocument()
       expect(screen.getAllByText('Chờ thử lại').length).toBeGreaterThanOrEqual(2)
 

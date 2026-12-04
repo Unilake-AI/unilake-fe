@@ -72,6 +72,294 @@ describe('StaffUploadDialog', () => {
     vi.restoreAllMocks()
   })
 
+  it.each([
+    { kind: 'single', title: 'Workbook một sheet', entries: [['Một', 'academic_major']] },
+    {
+      kind: 'same',
+      title: 'Nhiều sheet cùng công việc',
+      entries: [
+        ['Một', 'academic_major'],
+        ['Hai', 'academic_major'],
+      ],
+    },
+    {
+      kind: 'mixed',
+      title: 'Nhiều sheet khác công việc',
+      entries: [
+        ['Một', 'academic_major'],
+        ['Khoa', 'academic_faculty'],
+      ],
+    },
+  ])('nhận diện Excel khi vừa chọn tệp ($kind)', async ({ kind, title, entries }) => {
+    const file = new File(['original workbook'], 'danh_muc.xlsx')
+    const discoveryCalls: FormData[] = []
+    const planCalls: FormData[] = []
+    const steps = [
+      {
+        step_id: 1,
+        import_type: 'academic_faculty',
+        dataset_id: 10,
+        sheets: ['Khoa'],
+        mapping_revision: 1,
+        write_mode: 'INSERT',
+        depends_on: [],
+        issue_count: 0,
+        issues: [],
+        reference_counts: { existing: 0, planned: 0, missing: 0, ambiguous: 0 },
+      },
+      {
+        step_id: 2,
+        import_type: 'academic_major',
+        dataset_id: 11,
+        sheets: ['Một'],
+        mapping_revision: 3,
+        write_mode: 'UPSERT',
+        depends_on: [1],
+        issue_count: 0,
+        issues: [],
+        reference_counts: { existing: 0, planned: 1, missing: 0, ambiguous: 0 },
+      },
+    ]
+    const batch = {
+      batch_id: 'd2bcb838-2b63-4dd1-99e5-cbd8aa376d86',
+      source_filename: file.name,
+      status: 'RUNNING',
+      steps: [
+        { ...steps[0], status: 'PROCESSING', job_id: 41 },
+        { ...steps[1], status: 'WAITING', job_id: 42 },
+      ],
+    }
+    const confirms: FormData[] = []
+    http.defaults.adapter = (config) => {
+      let data: unknown
+      switch (`${config.method} ${config.url}`) {
+        case 'get /staff/context':
+          data = {
+            ...singleDomainContext,
+            roles: ['ACADEMIC_STAFF'],
+            default_domain: 'academic',
+            domains: [{ domain: 'academic', name: 'Đào tạo' }],
+          }
+          break
+        case 'get /datasets':
+          data = [
+            {
+              dataset_id: 11,
+              dataset_name: 'Ngành đào tạo',
+              domain: 'academic',
+              upload_import_types: ['academic_major'],
+            },
+            {
+              dataset_id: 10,
+              dataset_name: 'Danh mục Khoa',
+              domain: 'academic',
+              upload_import_types: ['academic_faculty'],
+            },
+            {
+              dataset_id: 12,
+              dataset_name: 'Danh mục Khoa bổ sung',
+              domain: 'academic',
+              upload_import_types: ['academic_faculty'],
+            },
+          ]
+          break
+        case 'get /ingestion/import-types':
+          data = [
+            { import_type: 'academic_major', label: 'Ngành đào tạo' },
+            { import_type: 'academic_faculty', label: 'Danh mục Khoa' },
+          ].map((workflow) => ({
+            ...workflow,
+            domain: 'academic',
+            version: '1',
+            enabled: true,
+            fields: [],
+          }))
+          break
+        case 'post /ingestion/imports/workbook-plan': {
+          const form = config.data as FormData
+          if (form.has('batch_id')) {
+            confirms.push(form)
+            data = batch
+            break
+          }
+          if (form.has('selections')) {
+            planCalls.push(form)
+            data =
+              planCalls.length > 1
+                ? { steps, plan_digest: 'f'.repeat(64), can_confirm: true }
+                : {
+                    can_confirm: false,
+                    steps: [
+                      steps[0],
+                      {
+                        ...steps[1],
+                        blocked_by: [1],
+                        issue_count: 2,
+                        missing_reference_rows: 2,
+                        reference_counts: { existing: 0, planned: 1, missing: 2, ambiguous: 0 },
+                        reference_problems: [
+                          {
+                            catalog: 'lecturer',
+                            code: 'IMPORT_REFERENCE_SAMPLE_MISSING',
+                            unique_values: 1,
+                            occurrences: 2,
+                            affected_rows: 2,
+                            values: [
+                              {
+                                value: 'GV001',
+                                occurrences: 2,
+                                affected_rows: 2,
+                                locations: [
+                                  { locator: 'sheet:Một:row:2', sheet: 'Một', row_number: 2 },
+                                ],
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                    ],
+                  }
+            break
+          }
+          discoveryCalls.push(form)
+          data = {
+            kind,
+            legacy_relational: false,
+            sheets: entries.map(([name, workflow]) => ({
+              name,
+              status: 'recognized',
+              candidates: [workflow],
+              unsupported_workflows: [],
+            })),
+            groups: kind === 'same' ? [['Một', 'Hai']] : [],
+          }
+          break
+        }
+        case 'get /ingestion/imports/workbook-batches/d2bcb838-2b63-4dd1-99e5-cbd8aa376d86':
+          data = batch
+          break
+        default:
+          throw new Error(`Unexpected ${config.method} ${config.url}`)
+      }
+      return Promise.resolve({ data, status: 200, statusText: 'OK', headers: {}, config })
+    }
+    const { client } = renderUpload()
+    try {
+      const user = userEvent.setup()
+      await user.click(screen.getByRole('button', { name: 'Nạp dữ liệu' }))
+      await user.upload(screen.getByLabelText(/Tệp dữ liệu/), file)
+      expect(await screen.findByText(title)).toBeVisible()
+      expect(discoveryCalls[0]?.get('file')).toBe(file)
+      expect(
+        screen.queryByRole('button', { name: 'Nạp workbook nhiều sheet' })
+      ).not.toBeInTheDocument()
+      if (kind === 'same') {
+        await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Một' })).toBeChecked())
+      }
+      if (kind === 'mixed') {
+        const check = await screen.findByRole('button', { name: 'Kiểm tra kế hoạch' })
+        expect(check).toBeDisabled()
+        const facultySheet = screen.getByRole('combobox', { name: /Sheet: Khoa/ })
+        await user.selectOptions(facultySheet, JSON.stringify(['academic_faculty', 10]))
+        await user.click(check)
+        expect(
+          await screen.findByText('1 mã còn thiếu · 2 lượt tham chiếu thiếu · 2 dòng bị ảnh hưởng')
+        ).toBeVisible()
+        expect(screen.getByText('Chờ bước trước')).toBeVisible()
+        expect(screen.getByText('Thiếu tham chiếu')).toBeVisible()
+        const catalog = screen.getByText('Giảng viên', { exact: false, selector: 'summary' })
+        const reference = screen.getByText(/GV001 · 2 lượt/, { selector: 'summary' })
+        expect(catalog.closest('details')).not.toHaveAttribute('open')
+        expect(reference.closest('details')).not.toHaveAttribute('open')
+        const submitted = planCalls[0]?.get('selections')
+        expect(JSON.parse(typeof submitted === 'string' ? submitted : '[]')).toHaveLength(2)
+        await user.click(check)
+        expect(await screen.findByText('Chờ bước 1 đồng bộ')).toBeVisible()
+        expect(screen.getByText(/Tạo từ workbook 1/)).toBeVisible()
+        await user.click(screen.getByRole('button', { name: 'Xác nhận và nạp theo kế hoạch' }))
+        expect(await screen.findByText(/Chờ bước tiền nhiệm đồng bộ/)).toBeVisible()
+        expect(confirms[0]?.get('plan_digest')).toBe('f'.repeat(64))
+        expect(
+          screen
+            .getAllByRole('link', { name: 'Xem chi tiết' })
+            .some((link) => link.getAttribute('href') === '/staff/ingestion?jobId=42')
+        ).toBe(true)
+      }
+    } finally {
+      client.clear()
+    }
+  })
+
+  it('đề xuất bộ tiếp nhận từ CSV và dọn công việc khi thay đổi bộ hồ sơ Nhân sự', async () => {
+    const file = new File(['Mã NV,Là giảng viên\nNV01,Có'], 'giang_vien.csv')
+    http.defaults.adapter = (config) => {
+      const workflows = [
+        { import_type: 'hr_employee', label: 'Hồ sơ nhân viên kèm giảng viên' },
+        { import_type: 'hr_assignment', label: 'Phân công công tác' },
+        { import_type: 'hr_qualification', label: 'Bằng cấp nhân viên' },
+      ].map((workflow) => ({ ...workflow, domain: 'hr', enabled: true, version: '1', fields: [] }))
+      const responses: Record<string, unknown> = {
+        '/staff/context': singleDomainContext,
+        '/datasets': [
+          {
+            dataset_id: 7,
+            dataset_name: 'Hồ sơ giảng viên',
+            domain: 'hr',
+            upload_import_types: ['hr_employee'],
+          },
+          {
+            dataset_id: 8,
+            dataset_name: 'Tổng hợp Nhân sự',
+            domain: 'hr',
+            upload_import_types: ['hr_employee', 'hr_assignment'],
+          },
+          { dataset_id: 9, dataset_name: 'Danh mục cũ', domain: 'hr' },
+        ],
+        '/ingestion/import-types': workflows,
+        '/ingestion/imports/workbook-plan': {
+          kind: 'single',
+          sheets: [
+            {
+              name: 'CSV',
+              status: 'recognized',
+              candidates: ['hr_employee'],
+              unsupported_workflows: [],
+            },
+          ],
+          groups: [],
+          legacy_relational: false,
+        },
+      }
+      return Promise.resolve({
+        data: responses[config.url ?? ''],
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      })
+    }
+    const { client } = renderUpload()
+    try {
+      const user = userEvent.setup()
+      await user.click(screen.getByRole('button', { name: 'Nạp dữ liệu' }))
+      await user.upload(await screen.findByLabelText(/Tệp dữ liệu/), file)
+      const suggestion = await screen.findByRole('option', { name: 'Hồ sơ giảng viên · Đề xuất' })
+      const dataset = screen.getByRole('combobox', { name: /Bộ dữ liệu tiếp nhận/ })
+      await user.selectOptions(dataset, suggestion)
+      expect(screen.queryByLabelText(/Công việc cần thực hiện/)).not.toBeInTheDocument()
+      await user.selectOptions(dataset, '8')
+      const workflow = screen.getByLabelText(/Công việc cần thực hiện/)
+      expect(screen.queryByRole('option', { name: 'Bằng cấp nhân viên' })).not.toBeInTheDocument()
+      await user.selectOptions(workflow, 'hr_assignment')
+      await user.selectOptions(dataset, '7')
+      expect(screen.queryByLabelText(/Công việc cần thực hiện/)).not.toBeInTheDocument()
+      await user.selectOptions(dataset, '8')
+      expect(screen.getByLabelText(/Công việc cần thực hiện/)).toHaveValue('')
+    } finally {
+      client.clear()
+    }
+  })
+
   it('ẩn nút nạp dữ liệu trên trang Hỏi AI của Staff', () => {
     vi.mocked(usePathname).mockReturnValueOnce('/staff/ask')
     const { client } = renderUpload()
@@ -266,10 +554,7 @@ describe('StaffUploadDialog', () => {
         const datasetSelect = screen.getByRole('combobox', { name: /Bộ dữ liệu tiếp nhận/ })
         expect(datasetSelect).toHaveValue('')
         await user.selectOptions(datasetSelect, option)
-        await user.selectOptions(
-          screen.getByLabelText(/Công việc cần thực hiện/),
-          await screen.findByRole('option', { name: label })
-        )
+        expect(screen.queryByLabelText(/Công việc cần thực hiện/)).not.toBeInTheDocument()
         expect(
           screen.queryByRole('option', { name: 'Nghiệp vụ phòng khác' })
         ).not.toBeInTheDocument()
@@ -313,7 +598,11 @@ describe('StaffUploadDialog', () => {
         })
 
         // Kiểm tra UI theo dõi job 202 -> QUEUED -> RUNNING -> SUCCESS
-        expect(await screen.findByText(/Theo dõi lần nạp #88/)).toBeInTheDocument()
+        expect(await screen.findByText('Theo dõi lần nạp')).toBeInTheDocument()
+        expect(screen.getByRole('link', { name: 'Xem trong lịch sử nạp dữ liệu' })).toHaveAttribute(
+          'href',
+          '/staff/ingestion?jobId=88'
+        )
 
         // Chờ lần refetch thủ công hoặc query chuyển sang SUCCESS
         await waitFor(
@@ -342,6 +631,18 @@ describe('StaffUploadDialog', () => {
       if (key === 'get /staff/context') {
         return Promise.resolve({
           data: singleDomainContext,
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+        })
+      }
+      if (key === 'get /ingestion/import-types') {
+        return Promise.resolve({ data: [], status: 200, statusText: 'OK', headers: {}, config })
+      }
+      if (key === 'post /ingestion/imports/workbook-plan') {
+        return Promise.resolve({
+          data: { kind: 'single', groups: [], sheets: [], legacy_relational: false },
           status: 200,
           statusText: 'OK',
           headers: {},
@@ -392,6 +693,9 @@ describe('StaffUploadDialog', () => {
       import_type: results.import_type,
     }
     const uploads: FormData[] = []
+    const confirmedProfiles: unknown[] = []
+    let referenceAvailable = false
+    let valueAvailable = false
     http.defaults.adapter = (config) => {
       const reply = (data: unknown, status = 200) => ({
         data,
@@ -438,6 +742,9 @@ describe('StaffUploadDialog', () => {
           )
         case 'post /ingestion/imports/file-layout': {
           const form = config.data as FormData
+          const options = JSON.parse(form.get('import_options') as string) as {
+            import_type: string
+          }
           const sheet = form.has('parser_options') ? 'Kết quả' : null
           if (sheet) expect(form.get('parser_options')).toBe('{"sheet_name":"Kết quả"}')
           return Promise.resolve(
@@ -445,6 +752,40 @@ describe('StaffUploadDialog', () => {
               sheet_names: ['Hướng dẫn', 'Kết quả'],
               sheet_name: sheet,
               columns: sheet ? columns : [],
+              value_issues:
+                sheet && options.import_type === results.import_type && !valueAvailable
+                  ? [
+                      {
+                        code: 'IMPORT_VALUE_INVALID',
+                        field: 'admission_score',
+                        column: 'Điểm tổng',
+                        value: 'Sai định dạng',
+                        sheet: 'Kết quả',
+                        row_number: 129,
+                      },
+                      {
+                        code: 'IMPORT_VALUE_REQUIRED',
+                        field: 'department_type',
+                        field_label: 'Loại đơn vị',
+                        sheet: 'Kết quả',
+                        row_number: 130,
+                      },
+                    ]
+                  : [],
+              reference_issues:
+                sheet && options.import_type === results.import_type && !referenceAvailable
+                  ? [
+                      {
+                        code: 'IMPORT_REFERENCE_SAMPLE_MISSING',
+                        field: 'applicant_code',
+                        column: 'Mã thí sinh',
+                        value: 'TS09',
+                        catalog: 'applicant',
+                        sheet: 'Kết quả',
+                        row_number: 128,
+                      },
+                    ]
+                  : [],
             })
           )
         }
@@ -461,8 +802,17 @@ describe('StaffUploadDialog', () => {
               issues: [{ code: 'IMPORT_MAPPING_REQUIRED', column: 'Điểm tổng' }],
             })
           }
-          return Promise.resolve(reply({ status: 'MAPPED', field_mapping: options.field_mapping }))
+          return Promise.resolve(
+            reply({
+              status: 'MAPPED',
+              field_mapping: options.field_mapping,
+              mapping_revision: 0,
+            })
+          )
         }
+        case 'post /ingestion/mapping/5/EXCEL/admissions_results/profiles':
+          confirmedProfiles.push(JSON.parse(config.data as string))
+          return Promise.resolve(reply({ revision: 1 }))
         case 'post /ingestion/uploads':
           uploads.push(config.data as FormData)
           return Promise.resolve(reply(job, 202))
@@ -471,17 +821,19 @@ describe('StaffUploadDialog', () => {
         case 'get /ingestion/jobs/27/business-import':
           return Promise.resolve(
             reply({
+              bronze_status: 'SUCCESS',
               silver_status: 'SUCCESS',
               gold_status: 'SUCCEEDED',
               database_status: 'BLOCKED',
               database_committed: false,
               error_report: {
-                code: 'IMPORT_REFERENCE_MISSING',
+                code: 'IMPORT_REQUIRED_FIELD',
                 issues: [
                   {
-                    code: 'IMPORT_REFERENCE_MISSING',
+                    code: 'IMPORT_REQUIRED_FIELD',
                     locator: 'sheet:Kết quả:row:128',
-                    column: 'Mã thí sinh',
+                    field: 'department_type',
+                    field_label: 'Loại đơn vị',
                   },
                 ],
               },
@@ -507,7 +859,7 @@ describe('StaffUploadDialog', () => {
       )
       await user.upload(screen.getByLabelText(/Tệp dữ liệu/), file)
       await user.click(screen.getByRole('button', { name: 'Kiểm tra tệp' }))
-      await user.selectOptions(await screen.findByLabelText(/Sheet cần nạp/), 'Kết quả')
+      await user.click(await screen.findByRole('checkbox', { name: 'Kết quả' }))
       await user.click(screen.getByRole('button', { name: 'Kiểm tra tệp' }))
       expect(await screen.findByText(/Tệp phù hợp với công việc/)).toBeVisible()
       expect(uploads).toHaveLength(0)
@@ -515,15 +867,119 @@ describe('StaffUploadDialog', () => {
       await user.selectOptions(workflow, results.import_type)
       await user.click(screen.getByRole('button', { name: 'Kiểm tra tệp' }))
       await user.selectOptions(await screen.findByLabelText('Cột Điểm tổng'), 'admission_score')
-      await user.click(screen.getByRole('button', { name: 'Kiểm tra tệp' }))
+      await user.click(screen.getByRole('button', { name: 'Kiểm tra lại tham chiếu' }))
+      expect(await screen.findByText('TS09')).toBeVisible()
+      expect(screen.queryByRole('button', { name: 'Tải lên' })).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Chỉ lưu Bronze' })).toBeEnabled()
+      referenceAvailable = true
+      await user.click(screen.getByRole('button', { name: 'Kiểm tra lại tham chiếu' }))
+      const valueIssue = await screen.findByText(/Sai định dạng/)
+      expect(valueIssue.closest('li')).toHaveTextContent('Sheet Kết quả · Dòng 129')
+      const required = screen.getByText('Loại đơn vị', { exact: true })
+      expect(required.closest('li')).toHaveTextContent('Thiếu giá trị bắt buộc')
+      expect(screen.queryByText('department_type')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Tải lên' })).not.toBeInTheDocument()
+      valueAvailable = true
+      await user.click(await screen.findByRole('button', { name: 'Kiểm tra lại giá trị' }))
+      await user.click(
+        await screen.findByRole('button', { name: 'Lưu ánh xạ cho các lần nạp sau' })
+      )
+      await waitFor(() => expect(confirmedProfiles).toHaveLength(1))
+      expect(confirmedProfiles[0]).toMatchObject({
+        revision: 0,
+        columns,
+        options: { field_mapping: { admission_score: 'Điểm tổng' } },
+      })
       await user.click(await screen.findByRole('button', { name: 'Tải lên' }))
       expect(await screen.findByText('Chưa lưu được dữ liệu')).toBeVisible()
+      expect(screen.getByText('Đã lưu tệp vào Bronze')).toBeVisible()
+      expect(screen.getByText('Đã xuất bản')).toBeVisible()
+      expect(screen.getByText('Cần xử lý lỗi')).toBeVisible()
+      expect(screen.queryByText('Thành công', { exact: true })).not.toBeInTheDocument()
       expect(screen.getByText('Sheet Kết quả · Dòng 128')).toBeVisible()
-      expect(screen.getByText('Mã thí sinh')).toBeVisible()
+      expect(screen.getByText('Loại đơn vị', { exact: true })).toBeVisible()
+      expect(screen.getByText(/Thiếu thông tin “Loại đơn vị”/)).toBeVisible()
+      expect(screen.queryByText('department_type')).not.toBeInTheDocument()
       expect(screen.queryByText('Đã lưu vào hệ thống')).not.toBeInTheDocument()
       expect(uploads).toHaveLength(1)
       expect(uploads[0]?.get('import_options')).toContain('"admission_score":"Điểm tổng"')
+      expect(uploads[0]?.get('import_options')).toContain('"mapping_revision":1')
+      expect(uploads[0]?.get('import_options')).not.toContain('reference_confirmations')
       expect(uploads[0]?.get('parser_options')).toBe('{"sheet_name":"Kết quả"}')
+    } finally {
+      client.clear()
+    }
+  })
+
+  it('áp dụng quy trình do Backend cấu hình cho bộ dữ liệu Đào tạo', async () => {
+    http.defaults.adapter = (config) => {
+      const mockData: Record<string, unknown> = {
+        '/staff/context': multiDomainContext,
+        '/datasets': [
+          {
+            dataset_id: 1,
+            dataset_code: 'PDT_SINH_VIEN',
+            upload_import_types: ['academic_student'],
+            dataset_name: 'Sinh viên',
+            domain: 'academic',
+          },
+          {
+            dataset_id: 2,
+            dataset_code: 'PDT_NGANH_DAO_TAO',
+            upload_import_types: [],
+            dataset_name: 'Ngành đào tạo',
+            domain: 'academic',
+          },
+        ],
+        '/ingestion/import-types': [
+          { import_type: 'academic_student', label: 'Hồ sơ sinh viên' },
+          { import_type: 'academic_class', label: 'Danh sách lớp học phần' },
+        ].map((workflow) => ({
+          ...workflow,
+          domain: 'academic',
+          enabled: true,
+          version: '1',
+          fields: [],
+        })),
+      }
+      return Promise.resolve({
+        data: mockData[config.url ?? ''],
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      })
+    }
+
+    const { client } = renderUpload()
+    try {
+      const user = userEvent.setup()
+      await user.click(screen.getByRole('button', { name: 'Nạp dữ liệu' }))
+      await screen.findByRole('option', { name: 'Sinh viên · Đào tạo' })
+      const dataset = screen.getByRole('combobox', { name: /Bộ dữ liệu tiếp nhận/ })
+
+      await user.selectOptions(dataset, '1')
+      expect(
+        screen.queryByRole('combobox', { name: /Công việc cần thực hiện/ })
+      ).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Chọn tệp' })).toBeEnabled()
+
+      await user.selectOptions(dataset, '2')
+      expect(await screen.findByRole('status')).toHaveTextContent(
+        'Ngành đào tạo hiện chưa hỗ trợ nạp tệp trực tiếp.'
+      )
+      expect(
+        screen.queryByRole('combobox', { name: /Công việc cần thực hiện/ })
+      ).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Chọn tệp' })).toBeEnabled()
+      expect(screen.getByRole('button', { name: 'Kiểm tra tệp' })).toBeDisabled()
+
+      await user.selectOptions(dataset, '1')
+      expect(
+        screen.queryByRole('combobox', { name: /Công việc cần thực hiện/ })
+      ).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Chọn tệp' })).toBeEnabled()
+      expect(screen.getByRole('button', { name: 'Kiểm tra tệp' })).toBeEnabled()
     } finally {
       client.clear()
     }

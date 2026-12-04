@@ -5,7 +5,11 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 
-import { API_ListNotifications, API_MarkStaffNotificationRead } from '@/api/shared/notifications'
+import {
+  API_ListNotifications,
+  API_MarkStaffNotificationRead,
+  API_MarkNotificationsRead,
+} from '@/api/shared/notifications'
 
 import { WorkspaceNotifications } from './notifications'
 
@@ -72,4 +76,47 @@ it('mở đúng yêu cầu xử lý và cập nhật số chưa đọc từ API 
   })
   await user.click(screen.getByRole('button', { name: 'Đóng thông báo' }))
   expect(screen.getByRole('button', { name: 'Thông báo' })).toBeInTheDocument()
+})
+
+it('hiển thị đề xuất và đánh dấu riêng với thông báo yêu cầu sửa dữ liệu', async () => {
+  const href =
+    '/data/profiles?dataset_id=4&source_type=EXCEL&workflow=hr_position_catalog#value-mapping-requests'
+  vi.mocked(API_ListNotifications).mockResolvedValue({
+    items: [
+      {
+        event_id: 1,
+        issue_id: null,
+        value_mapping_request_id: 1,
+        href,
+        title: 'Đề xuất ánh xạ giá trị',
+        domain: 'hr',
+        department_name: 'Danh mục chức vụ',
+        event_type: 'VALUE_MAPPING_REQUESTED',
+        to_status: 'PENDING',
+        actor_id: 14,
+        created_at: '2026-12-04T12:00:00Z',
+        read_at: null,
+      },
+    ],
+    total: 1,
+    unread_count: 1,
+    limit: 20,
+    offset: 0,
+  })
+  vi.mocked(API_MarkNotificationsRead).mockResolvedValue()
+  const client = new QueryClient()
+  const user = userEvent.setup()
+  render(
+    <QueryClientProvider client={client}>
+      <WorkspaceNotifications
+        workspace="DATA_ADMIN"
+        fallbackFocus={createRef<HTMLButtonElement>()}
+      />
+    </QueryClientProvider>
+  )
+  await user.click(await screen.findByRole('button', { name: 'Thông báo, 1 chưa đọc' }))
+  expect(screen.getByRole('link', { name: 'Đề xuất ánh xạ giá trị' })).toHaveAttribute('href', href)
+  await user.click(screen.getByRole('button', { name: 'Đánh dấu đã đọc' }))
+  expect(API_MarkNotificationsRead).toHaveBeenCalledWith([], [1])
+  client.clear()
 })
