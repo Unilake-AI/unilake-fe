@@ -118,10 +118,12 @@ export type MappingRevision = {
 }
 
 export type WorkbookDiscovery = {
-  kind: 'single' | 'same' | 'mixed' | 'needs_review'
+  kind: 'single' | 'same' | 'mixed' | 'needs_review' | 'none'
+  summary?: { recognized: number; skipped: number; requires_confirmation: number }
   sheets: {
     name: string
-    status: 'recognized' | 'confirm' | 'unsupported' | 'forbidden_domain'
+    status: 'recognized' | 'confirm' | 'unsupported' | 'forbidden_domain' | 'skipped' | 'manual'
+    reason?: string
     candidates: string[]
     unsupported_workflows: string[]
   }[]
@@ -171,6 +173,7 @@ export type WorkbookReferenceProblem = {
 }
 
 export type WorkbookPlan = {
+  kind?: 'single' | 'same' | 'mixed'
   steps: WorkbookStep[]
   plan_digest: string
   can_confirm: boolean
@@ -205,6 +208,7 @@ export type ValueIssueGroup = {
 }
 
 export type ValueMappingRequest = {
+  kind?: 'VALUE' | 'HEADER'
   request_id: number
   field: string
   source_value: string

@@ -97,13 +97,7 @@ function KpiTile({
   )
 }
 
-function IngestionResultDonut({
-  stats,
-  loading,
-}: {
-  stats?: IngestionJobStats
-  loading: boolean
-}) {
+function IngestionResultDonut({ stats, loading }: { stats?: IngestionJobStats; loading: boolean }) {
   const metrics = useQuery({
     queryKey: ['ingestion-jobs', 'metrics'],
     queryFn: API_GetIngestionMetrics,
@@ -203,7 +197,10 @@ function QualityIssueSummary() {
   })
 
   return (
-    <section className="flex flex-col rounded-xl border bg-card" aria-labelledby="staff-issue-stats">
+    <section
+      className="flex flex-col rounded-xl border bg-card"
+      aria-labelledby="staff-issue-stats"
+    >
       <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b p-4 sm:px-5">
         <div className="flex items-center gap-3">
           <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
@@ -257,22 +254,26 @@ function OverviewContent({ context }: { context: StaffContext }) {
   const jobStats = useQuery({
     queryKey: ['ingestion-jobs', 'stats'],
     queryFn: API_GetIngestionStats,
+    refetchInterval: ({ state }) => {
+      const d = state.data
+      return d && d.queued + d.running + d.retry_wait > 0 ? 3000 : false
+    },
   })
   const datasetsQuery = useQuery({
     queryKey: ['datasets', 'staff-overview'],
     queryFn: () => API_ListDatasets({ limit: 50, offset: 0 }),
   })
+  const stats = jobStats.data
+  const activeCount = (stats?.queued ?? 0) + (stats?.running ?? 0) + (stats?.retry_wait ?? 0)
   const recentJobsQuery = useQuery({
     queryKey: ['ingestion-jobs', 'staff-overview-recent'],
     queryFn: () => API_ListIngestionJobs({ limit: 5, offset: 0 }),
+    refetchInterval: activeCount > 0 ? 3000 : false,
   })
   const issueStats = useQuery({
     queryKey: ['quality-issues', 'stats', 'mine'],
     queryFn: () => API_GetQualityIssueStats({ mine_only: true }),
   })
-
-  const stats = jobStats.data
-  const activeCount = (stats?.queued ?? 0) + (stats?.running ?? 0) + (stats?.retry_wait ?? 0)
   const pendingIssues =
     (issueStats.data?.assigned ?? 0) + (issueStats.data?.pending_verification ?? 0)
   const datasets = datasetsQuery.data ?? []
@@ -347,7 +348,10 @@ function OverviewContent({ context }: { context: StaffContext }) {
         <Card
           title="Tình trạng bộ dữ liệu"
           right={
-            <Link href="/staff/ingestion" className="text-xs font-medium text-primary hover:underline">
+            <Link
+              href="/staff/ingestion"
+              className="text-xs font-medium text-primary hover:underline"
+            >
               Nạp dữ liệu
             </Link>
           }
@@ -373,7 +377,7 @@ function OverviewContent({ context }: { context: StaffContext }) {
                 <thead className="border-b border-border bg-muted/50 text-xs uppercase text-muted-foreground">
                   <tr>
                     <th className="px-4 py-2.5 font-semibold">Bộ dữ liệu</th>
-                    <th className="px-4 py-2.5 font-semibold text-right">Thao tác</th>
+                    <th className="px-4 py-2.5 text-right font-semibold">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -399,7 +403,10 @@ function OverviewContent({ context }: { context: StaffContext }) {
         <Card
           title="Lịch sử nạp gần đây"
           right={
-            <Link href="/staff/ingestion" className="text-xs font-medium text-primary hover:underline">
+            <Link
+              href="/staff/ingestion"
+              className="text-xs font-medium text-primary hover:underline"
+            >
               Xem toàn bộ lịch sử
             </Link>
           }

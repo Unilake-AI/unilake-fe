@@ -364,7 +364,7 @@ function ValueMappingRequests({ path, workflow }: { path: string; workflow: Staf
   return (
     <section className="space-y-2 border-t pt-4 text-sm">
       <div className="flex flex-wrap justify-between gap-2">
-        <h3 className="font-medium">Đề xuất ánh xạ giá trị</h3>
+        <h3 className="font-medium">Đề xuất ánh xạ tên cột và giá trị</h3>
         <Button type="button" onClick={() => void pending.refetch()} disabled={pending.isFetching}>
           Kiểm tra đề xuất mới
         </Button>
@@ -390,7 +390,7 @@ function ValueMappingRequests({ path, workflow }: { path: string; workflow: Staf
           className="flex flex-wrap items-center justify-between gap-2 rounded border p-2"
         >
           <p>
-            #{item.request_id} ·{' '}
+            #{item.request_id} · {item.kind === 'HEADER' ? 'Tên cột' : 'Giá trị'} ·{' '}
             {workflow.fields.find(({ name }) => name === item.field)?.aliases[0] ?? item.field} · “
             {item.source_value}” → {item.target_value} · Tài khoản {item.requested_by}
           </p>

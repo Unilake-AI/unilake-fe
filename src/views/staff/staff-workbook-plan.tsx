@@ -1,10 +1,11 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import Link from 'next/link'
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { AlertCircle, CheckCircle2, Loader2 } from 'lucide-react'
 
 import { getApiErrorMessage } from '@/api/http'
 import {
@@ -52,12 +53,23 @@ export function WorkbookBatchTracker({
   batchId: string
   initial?: WorkbookBatch
 }) {
+  const queryClient = useQueryClient()
   const result = useQuery({
     queryKey: ['workbook-batch', batchId],
     queryFn: () => API_GetWorkbookBatch(batchId),
     initialData: initial,
-    refetchInterval: ({ state }) => (state.data?.status === 'SYNCED' ? false : 4000),
+    refetchInterval: ({ state }) =>
+      state.data?.status === 'SYNCED' || state.data?.status === 'BLOCKED' ? false : 3000,
   })
+  const stepSignature = result.data?.steps.map((step) => `${step.step_id}:${step.status}`).join('|')
+  const prevSignature = useRef(stepSignature)
+  useEffect(() => {
+    if (stepSignature && stepSignature !== prevSignature.current) {
+      prevSignature.current = stepSignature
+      void queryClient.invalidateQueries({ queryKey: ['ingestion-jobs'] })
+      void queryClient.invalidateQueries({ queryKey: ['datasets'] })
+    }
+  }, [stepSignature, queryClient])
   if (result.isPending) return <LoadingState label="Đang tải tiến độ workbook…" />
   if (result.isError)
     return (
@@ -67,43 +79,117 @@ export function WorkbookBatchTracker({
       />
     )
 
+  const steps = result.data.steps
+  const totalSteps = steps.length
+  const syncedSteps = steps.filter((step) => step.status === 'SYNCED').length
+  const hasError = steps.some((step) => step.status === 'FAILED' || step.status === 'BLOCKED')
+  const isRunning = steps.some(
+    (step) => step.status === 'QUEUED' || step.status === 'PROCESSING' || step.status === 'WAITING'
+  )
+  const overallPercent = totalSteps > 0 ? Math.round((syncedSteps / totalSteps) * 100) : 0
+
   return (
     <section
       aria-label="Tiến độ workbook"
       className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-semibold text-slate-900">{result.data.source_filename}</h3>
+        <div className="flex items-center gap-2">
+          {isRunning && <Loader2 className="text-primary size-4 animate-spin" aria-hidden="true" />}
+          {!isRunning && totalSteps > 0 && syncedSteps === totalSteps && (
+            <CheckCircle2 className="size-4 text-emerald-600" aria-hidden="true" />
+          )}
+          {!isRunning && hasError && (
+            <AlertCircle className="size-4 text-rose-600" aria-hidden="true" />
+          )}
+          <h3 className="font-semibold text-slate-900">{result.data.source_filename}</h3>
+        </div>
         <Link
-          className="text-xs font-medium text-primary hover:underline"
+          className="text-primary text-xs font-medium hover:underline"
           href={`/staff/ingestion/workbooks/${batchId}`}
         >
           Xem tiến độ chi tiết
         </Link>
       </div>
+
+      <div className="space-y-1">
+        <div className="flex items-center justify-between text-xs text-slate-600">
+          <span>
+            {syncedSteps}/{totalSteps} bước đã đồng bộ
+          </span>
+          <span className="font-mono font-medium">{overallPercent}%</span>
+        </div>
+        <div
+          role="progressbar"
+          aria-label="Tiến độ đồng bộ workbook"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={overallPercent}
+          className="h-2 w-full overflow-hidden rounded-full bg-slate-100"
+        >
+          <div
+            className={`h-full rounded-full transition-all duration-500 ${
+              hasError
+                ? 'bg-rose-500'
+                : syncedSteps === totalSteps && totalSteps > 0
+                  ? 'bg-emerald-500'
+                  : 'bg-primary animate-pulse'
+            }`}
+            style={{ width: `${Math.max(overallPercent, isRunning ? 12 : 0)}%` }}
+          />
+        </div>
+      </div>
+
       <ol className="space-y-2">
-        {result.data.steps.map((step, index) => (
-          <li
-            key={step.step_id}
-            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2"
-          >
-            <div className="min-w-0">
-              <p className="font-medium text-slate-900">
-                {index + 1}. {step.sheets.join(', ')}
-              </p>
-              <p className="text-xs text-slate-600">{statuses[step.status]}</p>
-              {step.error_code && (
-                <p className="mt-1 text-xs text-rose-700">{formatIssueMessage(step.error_code)}</p>
-              )}
-            </div>
-            <Link
-              className="shrink-0 text-xs font-medium text-primary hover:underline"
-              href={`/staff/ingestion?jobId=${step.job_id}`}
+        {steps.map((step, index) => {
+          const stepBarClass =
+            step.status === 'SYNCED'
+              ? 'w-full bg-emerald-500'
+              : step.status === 'FAILED'
+                ? 'w-full bg-rose-500'
+                : step.status === 'BLOCKED'
+                  ? 'w-full bg-amber-500'
+                  : step.status === 'PROCESSING'
+                    ? 'w-2/3 animate-pulse bg-primary'
+                    : 'w-1/4 animate-pulse bg-slate-300'
+
+          return (
+            <li
+              key={step.step_id}
+              className="space-y-2 rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2"
             >
-              Xem chi tiết
-            </Link>
-          </li>
-        ))}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-medium text-slate-900">
+                    {index + 1}. {step.sheets.join(', ')}
+                  </p>
+                  <p className="flex items-center gap-1.5 text-xs text-slate-600">
+                    {step.status === 'PROCESSING' && (
+                      <Loader2 className="text-primary size-3 animate-spin" aria-hidden="true" />
+                    )}
+                    {statuses[step.status]}
+                  </p>
+                  {step.error_code && (
+                    <p className="mt-1 text-xs text-rose-700">
+                      {formatIssueMessage(step.error_code)}
+                    </p>
+                  )}
+                </div>
+                <Link
+                  className="text-primary shrink-0 text-xs font-medium hover:underline"
+                  href={`/staff/ingestion?jobId=${step.job_id}`}
+                >
+                  Xem chi tiết
+                </Link>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80">
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ${stepBarClass}`}
+                />
+              </div>
+            </li>
+          )
+        })}
       </ol>
     </section>
   )
@@ -217,6 +303,7 @@ export function StaffWorkbookPlan({
   datasets,
   workflows,
   parser,
+  onManualSheet,
   onRunningChange,
 }: {
   file: File
@@ -224,6 +311,7 @@ export function StaffWorkbookPlan({
   datasets: DatasetItem[]
   workflows: StaffImportType[]
   parser: Record<string, unknown>
+  onManualSheet: (name: string) => void
   onRunningChange: (running: boolean) => void
 }) {
   const queryClient = useQueryClient()
@@ -238,16 +326,23 @@ export function StaffWorkbookPlan({
         .filter((dataset) => datasetAllowsWorkflow(dataset, workflow))
         .map((dataset) => ({
           key: JSON.stringify([id, dataset.dataset_id]),
-          label: `${workflow.label} · ${dataset.dataset_name}`,
+          label:
+            workflow.label.trim().toLowerCase() === dataset.dataset_name.trim().toLowerCase()
+              ? workflow.label
+              : `${workflow.label} · ${dataset.dataset_name}`,
           selection: { sheet: sheet.name, dataset_id: dataset.dataset_id, import_type: id },
           workflow,
         }))
     })
-    const value = choices[sheet.name] ?? (options.length === 1 ? (options[0]?.key ?? '') : '')
+    const value =
+      choices[sheet.name] ??
+      (sheet.status === 'recognized' && options.length === 1 ? (options[0]?.key ?? '') : '')
     const selected = options.find((item) => item.key === value)
     return { sheet, value, options, selected }
   })
-  const undecided = entries.filter(({ options, value }) => options.length > 0 && !value)
+  const undecided = entries.filter(
+    ({ sheet, options, value }) => sheet.status === 'recognized' && options.length > 0 && !value
+  )
   const selections = entries.flatMap(({ sheet, selected }) =>
     selected ? [{ ...selected.selection, write_mode: writeModes[sheet.name] }] : []
   )
@@ -283,13 +378,32 @@ export function StaffWorkbookPlan({
             {discovery.sheets.length} sheet · Đã chọn {selections.length} sheet
             {prepare.data ? ` · ${prepare.data.steps.length} bước thực hiện` : ''}
           </p>
+          {prepare.data?.kind && (
+            <p className="text-xs text-slate-600">
+              {prepare.data.kind === 'single'
+                ? 'Một sheet nghiệp vụ'
+                : prepare.data.kind === 'same'
+                  ? 'Các sheet đã chọn cùng công việc'
+                  : 'Các sheet đã chọn thuộc nhiều công việc'}
+            </p>
+          )}
         </div>
       </div>
 
       <div className="space-y-4 p-4">
         <div className="space-y-2.5">
           {entries.map(({ sheet, options, value, selected }) =>
-            options.length ? (
+            sheet.status === 'manual' ? (
+              <Button
+                key={sheet.name}
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => onManualSheet(sheet.name)}
+              >
+                Ánh xạ riêng sheet {sheet.name}
+              </Button>
+            ) : options.length ? (
               <div
                 key={sheet.name}
                 className="grid gap-3 rounded-lg border border-slate-200 bg-slate-50/60 p-3 sm:grid-cols-2"

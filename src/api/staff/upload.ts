@@ -367,6 +367,7 @@ export async function API_ProposeValueMapping(
     field: string
     source_value: string
     target_value: string
+    kind?: 'VALUE' | 'HEADER'
   }
 ) {
   return (await http.post<ValueMappingRequest>(`${path}/value-requests`, proposal)).data
