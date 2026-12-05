@@ -128,7 +128,8 @@ export function ImportLayoutReview({
   onChoose: (column: string, field: string) => void
 }) {
   const optional = analysis.bronze_only ?? []
-  if (analysis.status === 'MAPPED' && !optional.length) return null
+  const approvedExtensions = analysis.extensions ?? []
+  if (analysis.status === 'MAPPED' && !optional.length && !approvedExtensions.length) return null
 
   const issues = analysis.issues ?? []
   const reviewColumns = new Set(
@@ -138,6 +139,13 @@ export function ImportLayoutReview({
     ])
   )
   const usedColumns = new Set(Object.values(analysis.field_mapping))
+  const missingFields = [
+    ...new Set(
+      issues.flatMap((issue) =>
+        issue.code === 'IMPORT_COLUMN_REQUIRED' && issue.field ? [issue.field] : []
+      )
+    ),
+  ]
   const columnsToReview = columns.filter((column) =>
     analysis.status === 'MAPPED'
       ? optional.includes(column) || Object.hasOwn(choices, column)
@@ -193,6 +201,39 @@ export function ImportLayoutReview({
           ))}
         </ul>
       )}
+      {approvedExtensions.length > 0 && (
+        <p className="text-slate-600">Cột mở rộng đã cấu hình · {approvedExtensions.join(', ')}</p>
+      )}
+      {!analysis.suggested_workflow &&
+        missingFields.map((field) => {
+          const selected = Object.keys(choices).find((column) => choices[column] === field)
+          const score = (column: string) =>
+            analysis.suggestions?.[column]?.find((item) => item.field === field)?.score ?? 0
+          const available = columns
+            .filter((column) => column === selected || (!usedColumns.has(column) && !choices[column]))
+            .sort((a, b) => score(b) - score(a))
+          return (
+            <label className="grid gap-1" key={field}>
+              <span className="font-medium">Cột nguồn cho {fieldLabel(workflow, field)}</span>
+              <select
+                className="min-w-0 rounded border border-amber-300 bg-white px-2 py-1.5"
+                value={selected ?? ''}
+                disabled={disabled}
+                onChange={(event) => {
+                  if (selected) onChoose(selected, '')
+                  if (event.target.value) onChoose(event.target.value, field)
+                }}
+              >
+                <option value="">Chọn cột nguồn</option>
+                {available.map((column) => (
+                  <option key={column} value={column}>
+                    {column}{score(column) > 0 ? ' (gợi ý)' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )
+        })}
       {!analysis.suggested_workflow &&
         requiredColumns.map((column) => (
           <label className="grid gap-1" key={column}>
