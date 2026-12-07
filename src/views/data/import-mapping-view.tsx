@@ -18,6 +18,7 @@ import {
   importMappingPath,
 } from '@/api/staff/upload'
 import { Button, Card, ErrorState, formatDateTime } from '@/components/page/page-parts'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { MappingRevision, MappingSourceType, StaffImportType } from '@/types/staff-upload'
 
 const fieldClass = 'rounded-md border border-slate-300 px-2 py-1.5 text-sm'
@@ -105,10 +106,12 @@ function MappingEditor({
   path,
   workflow,
   current,
+  valuesOnly = false,
 }: {
   path: string
   workflow: StaffImportType
   current?: MappingRevision
+  valuesOnly?: boolean
 }) {
   const configuration = current?.configuration ?? {}
   const dictionaryFields = workflow.fields.filter(
@@ -174,44 +177,46 @@ function MappingEditor({
   const profiles = Object.entries(configuration.profiles ?? {})
   return (
     <form onSubmit={submit} className="grid gap-3">
-      <details>
-        <summary className="cursor-pointer text-sm font-medium">Trường chuẩn</summary>
-        <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-          {workflow.fields.map(({ name }) => (
-            <li key={name}>
-              <code>{name}</code>
-            </li>
-          ))}
-        </ul>
-      </details>
-      <label className="grid gap-1 text-sm">
-        Alias (mỗi dòng tên cột = trường chuẩn)
-        <textarea
-          className={fieldClass}
-          rows={4}
-          value={aliases}
-          onChange={(event) => setAliases(event.target.value)}
-        />
-      </label>
-      <label className="grid gap-1 text-sm">
-        Từ đồng nghĩa theo nghiệp vụ (mỗi dòng tên cột = trường chuẩn)
-        <textarea
-          className={fieldClass}
-          rows={3}
-          value={synonyms}
-          onChange={(event) => setSynonyms(event.target.value)}
-        />
-      </label>
-      <label className="grid gap-1 text-sm">
-        Cột mở rộng lưu tại Silver (mỗi dòng một tên cột)
-        <textarea
-          className={fieldClass}
-          rows={3}
-          value={extensions}
-          onChange={(event) => setExtensions(event.target.value)}
-        />
-      </label>
-      <details className="rounded border p-3">
+      <div hidden={valuesOnly} className="space-y-3">
+        <details>
+          <summary className="cursor-pointer text-sm font-medium">Trường chuẩn</summary>
+          <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            {workflow.fields.map(({ name }) => (
+              <li key={name}>
+                <code>{name}</code>
+              </li>
+            ))}
+          </ul>
+        </details>
+        <label className="grid gap-1 text-sm">
+          Tên cột thay thế (mỗi dòng tên cột = trường chuẩn)
+          <textarea
+            className={fieldClass}
+            rows={4}
+            value={aliases}
+            onChange={(event) => setAliases(event.target.value)}
+          />
+        </label>
+        <label className="grid gap-1 text-sm">
+          Từ đồng nghĩa theo nghiệp vụ (mỗi dòng tên cột = trường chuẩn)
+          <textarea
+            className={fieldClass}
+            rows={3}
+            value={synonyms}
+            onChange={(event) => setSynonyms(event.target.value)}
+          />
+        </label>
+        <label className="grid gap-1 text-sm">
+          Cột bổ sung lưu sau khi làm sạch (mỗi dòng một tên cột)
+          <textarea
+            className={fieldClass}
+            rows={3}
+            value={extensions}
+            onChange={(event) => setExtensions(event.target.value)}
+          />
+        </label>
+      </div>
+      <details open={valuesOnly} hidden={!valuesOnly} className="rounded border p-3">
         <summary className="cursor-pointer font-medium">Từ điển giá trị</summary>
         <div className="mt-3 grid gap-3">
           {dictionaryFields.map((field) => (
@@ -239,9 +244,9 @@ function MappingEditor({
           )}
         </div>
       </details>
-      {profiles.length > 0 && (
+      {!valuesOnly && profiles.length > 0 && (
         <fieldset className="grid gap-2 text-sm">
-          <legend className="font-medium">Mapping Profile đã xác nhận</legend>
+          <legend className="font-medium">Mẫu ánh xạ đã xác nhận</legend>
           {profiles.map(([key, profile]) => (
             <details className="rounded border p-2" key={key}>
               <summary className="cursor-pointer">{profile.columns.join(', ')}</summary>
@@ -450,43 +455,69 @@ function MappingConfiguration({ path, workflow }: { path: string; workflow: Staf
   if (!current.data) return <p aria-live="polite">Đang tải cấu hình…</p>
   return (
     <div className="space-y-6">
-      <ValueMappingRequests key={path} path={path} workflow={workflow} />
-      <MappingEditor key={latest?.revision ?? 0} path={path} current={latest} workflow={workflow} />
-      <section className="space-y-2 border-t pt-4 text-sm">
-        <h3 className="font-medium">Lịch sử thay đổi</h3>
-        {history.isError && <p role="alert">Không tải được trang lịch sử.</p>}
-        {history.data?.length === 0 && <p>Chưa có phiên bản trong trang này.</p>}
-        {history.data?.map((item) => (
-          <details key={item.revision} className="rounded border p-2">
-            <summary className="cursor-pointer">
-              Phiên bản {item.revision} · {formatDateTime(item.changed_at)} · tài khoản{' '}
-              {item.changed_by}
-            </summary>
-            <p>
-              {item.change_reason === 'PROFILE_CONFIRMED'
-                ? 'Xác nhận Mapping Profile'
-                : item.change_reason}
-            </p>
-            <pre className="mt-2 overflow-auto whitespace-pre-wrap">
-              {JSON.stringify(item.configuration, null, 2)}
-            </pre>
-          </details>
-        ))}
-        {(offset > 0 || history.data?.length === 20) && (
-          <div className="flex gap-2">
-            <Button type="button" disabled={offset === 0} onClick={() => setOffset(offset - 20)}>
-              Trang trước
-            </Button>
-            <Button
-              type="button"
-              disabled={history.data?.length !== 20}
-              onClick={() => setOffset(offset + 20)}
-            >
-              Trang sau
-            </Button>
-          </div>
-        )}
-      </section>
+      <Tabs defaultValue="columns">
+        <TabsList className="h-auto flex-wrap justify-start">
+          <TabsTrigger value="columns">Ánh xạ tên cột</TabsTrigger>
+          <TabsTrigger value="values">Ánh xạ giá trị</TabsTrigger>
+          <TabsTrigger value="history">Lịch sử phiên bản</TabsTrigger>
+        </TabsList>
+        <TabsContent value="columns">
+          <ValueMappingRequests key={path} path={path} workflow={workflow} />
+          <MappingEditor
+            key={latest?.revision ?? 0}
+            path={path}
+            current={latest}
+            workflow={workflow}
+          />
+        </TabsContent>
+        <TabsContent value="values">
+          <ValueMappingRequests key={path} path={path} workflow={workflow} />
+          <MappingEditor
+            valuesOnly
+            key={latest?.revision ?? 0}
+            path={path}
+            current={latest}
+            workflow={workflow}
+          />
+        </TabsContent>
+        <TabsContent value="history" className="space-y-2 border-t pt-4 text-sm">
+          <h3 className="font-medium">Lịch sử thay đổi</h3>
+          {history.isError && <p role="alert">Không tải được trang lịch sử.</p>}
+          {history.data?.length === 0 && <p>Chưa có phiên bản trong trang này.</p>}
+          {history.data?.map((item) => (
+            <details key={item.revision} className="rounded border p-2">
+              <summary className="cursor-pointer">
+                Phiên bản {item.revision} · {formatDateTime(item.changed_at)}
+              </summary>
+              <p>
+                {item.change_reason === 'PROFILE_CONFIRMED'
+                  ? 'Xác nhận Mapping Profile'
+                  : item.change_reason}
+              </p>
+              <details className="mt-2">
+                <summary className="cursor-pointer">Chi tiết kỹ thuật</summary>
+                <pre className="overflow-auto whitespace-pre-wrap">
+                  {JSON.stringify(item.configuration, null, 2)}
+                </pre>
+              </details>
+            </details>
+          ))}
+          {(offset > 0 || history.data?.length === 20) && (
+            <div className="flex gap-2">
+              <Button type="button" disabled={offset === 0} onClick={() => setOffset(offset - 20)}>
+                Trang trước
+              </Button>
+              <Button
+                type="button"
+                disabled={history.data?.length !== 20}
+                onClick={() => setOffset(offset + 20)}
+              >
+                Trang sau
+              </Button>
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }

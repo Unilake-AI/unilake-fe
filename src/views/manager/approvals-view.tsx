@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ClipboardCheck, History } from 'lucide-react'
@@ -10,6 +10,7 @@ import {
   API_ApproveProfile,
   API_ProfileRevisions,
   API_ReviewQueue,
+  API_ReviewHistory,
   API_RevokeApproval,
 } from '@/api/manager/reviews'
 import type { ReviewProfile } from '@/api/manager/reviews'
@@ -20,6 +21,7 @@ import {
   LoadingState,
   formatDateTime,
 } from '@/components/page/page-parts'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
 
 import { ManagerGate, label } from './report-parts'
@@ -33,19 +35,50 @@ export function ManagerApprovalsView() {
 }
 
 function ReviewList({ userId }: { userId: number }) {
+  const [tab, setTab] = useState('pending')
   const query = useQuery({
     queryKey: ['manager', 'reviews', userId],
     queryFn: API_ReviewQueue,
     refetchInterval: 15_000,
   })
 
+  const history = useQuery({
+    queryKey: ['manager', 'reviews', userId, 'history'],
+    queryFn: API_ReviewHistory,
+    enabled: tab === 'history' && Boolean(query.data?.grants.length) && !query.isError,
+    refetchInterval: 15_000,
+  })
+  const pending = query.data?.items.filter((profile) => profile.status === 'PENDING') ?? []
+  const completed =
+    history.data?.items.filter(
+      (profile) => profile.status === 'APPROVED' || profile.status === 'REVOKED'
+    ) ?? []
+  function cards(items: ReviewProfile[]) {
+    return items.map((profile) => {
+      const grant = query.data?.grants.find((item) => item.domain === profile.definition.domain)
+      return grant ? (
+        <ReviewItem
+          key={JSON.stringify([
+            profile.profile_id,
+            profile.revision,
+            profile.status,
+            profile.can_approve,
+            profile.can_revoke,
+          ])}
+          profile={profile}
+          grantId={grant.grant_id}
+        />
+      ) : null
+    })
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
         icon={<ClipboardCheck />}
-        breadcrumb={['Quản lý đơn vị', 'Phê duyệt nguồn']}
+        breadcrumb={['Quản lý đơn vị', 'Phê duyệt dữ liệu']}
         title="Phê duyệt quy tắc chuẩn hóa dữ liệu"
-        description="Xem các quy tắc chuẩn hóa dữ liệu do Data Admin đề xuất, tra cứu lịch sử phiên bản và phê duyệt hoặc thu hồi trong phạm vi Domain Owner."
+        description="Xem thay đổi trong quy tắc kiểm tra dữ liệu và quyết định trong phạm vi được giao."
       />
 
       {query.isPending ? (
@@ -57,34 +90,45 @@ function ReviewList({ userId }: { userId: number }) {
         />
       ) : !query.data.grants.length ? (
         <EmptyState
-          title="Bạn chưa được cấp quyền phê duyệt nguồn"
-          description="ADMIN cần cấp grant cho lĩnh vực tương ứng."
+          title="Bạn chưa được cấp quyền phê duyệt"
+          description="Liên hệ quản trị viên để kiểm tra quyền phê duyệt của phòng ban."
         />
-      ) : !query.data.items.length ? (
-        <EmptyState title="Chưa có cấu hình nguồn cần xem" />
       ) : (
-        query.data.items.map((profile) => (
-          <ReviewItem
-            key={JSON.stringify([
-              profile.profile_id,
-              profile.revision,
-              profile.status,
-              profile.can_approve,
-              profile.can_revoke,
-            ])}
-            profile={profile}
-            grantId={
-              query.data.grants.find((grant) => grant.domain === profile.definition.domain)!
-                .grant_id
-            }
-          />
-        ))
+        <Tabs value={tab} onValueChange={setTab}>
+          <TabsList>
+            <TabsTrigger value="pending">Chờ phê duyệt</TabsTrigger>
+            <TabsTrigger value="history">Lịch sử phê duyệt</TabsTrigger>
+          </TabsList>
+          <TabsContent value="pending" className="space-y-3">
+            {pending.length ? (
+              cards(pending)
+            ) : (
+              <EmptyState title="Không có yêu cầu chờ phê duyệt" />
+            )}
+          </TabsContent>
+          <TabsContent value="history" className="space-y-3">
+            {history.isPending ? (
+              <LoadingState />
+            ) : history.isError ? (
+              <ErrorState
+                message="Không thể tải lịch sử phê duyệt."
+                onRetry={() => void history.refetch()}
+              />
+            ) : completed.length ? (
+              cards(completed)
+            ) : (
+              <EmptyState title="Chưa có quyết định phê duyệt" />
+            )}
+          </TabsContent>
+        </Tabs>
       )}
     </div>
   )
 }
 
 function ReviewItem({ profile, grantId }: { profile: ReviewProfile; grantId: string }) {
+  const evidenceId = useId()
+  const partialId = useId()
   const [evidence, setEvidence] = useState('')
   const [partial, setPartial] = useState('')
   const [showRevisions, setShowRevisions] = useState(false)
@@ -93,7 +137,7 @@ function ReviewItem({ profile, grantId }: { profile: ReviewProfile; grantId: str
   const revisionsQuery = useQuery({
     queryKey: ['manager', 'reviews', 'revisions', profile.profile_id],
     queryFn: () => API_ProfileRevisions(profile.profile_id),
-    enabled: showRevisions,
+    staleTime: 15_000,
   })
 
   const mutation = useMutation({
@@ -116,30 +160,24 @@ function ReviewItem({ profile, grantId }: { profile: ReviewProfile; grantId: str
   const isApproved = profile.status === 'APPROVED'
   const isRevoked = profile.status === 'REVOKED'
 
-  const dataSourceName =
-    definition.domain === 'academic'
-      ? 'Danh sách học phần Academic'
-      : definition.domain === 'hr'
-        ? 'Danh sách nhân sự & vị trí PNS'
-        : 'Danh sách hồ sơ tuyển sinh PTS'
-
-  const profileDisplay = profile.profile_id
-
-  const changesDescription =
-    Object.keys(definition.field_mapping).length > 0
-      ? `Chuẩn hóa ${Object.keys(definition.field_mapping).join(', ')} và trạng thái`
-      : 'Chuẩn hóa mã học phần, tín chỉ và trạng thái'
-
-  const excludedDataRule = definition.collapse_exact_duplicates
-    ? 'Bản ghi thiếu mã môn, mã trùng hoặc tín chỉ sai (gộp bản ghi trùng hoàn toàn)'
-    : 'Bản ghi thiếu mã môn, mã trùng hoặc tín chỉ sai'
-
+  const datasetName = profile.dataset_name || label(definition.entity)
+  const previous = revisionsQuery.data?.find(
+    (entry) => Number(entry.revision) === profile.revision - 1
+  )?.definition
+  const fieldNames = new Set([
+    ...Object.keys(previous?.field_mapping ?? {}),
+    ...Object.keys(definition.field_mapping),
+  ])
+  const changes = [...fieldNames].filter(
+    (field) => previous?.field_mapping[field] !== definition.field_mapping[field]
+  )
+  const approval = revisionsQuery.data?.find((item) => Number(item.revision) === profile.revision)
   return (
     <div className="shadow-xs space-y-6 rounded-xl border border-slate-200/90 bg-white p-6">
       {/* Header status */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
         <div>
-          <h2 className="text-base font-semibold text-slate-900">{profile.profile_id}</h2>
+          <h2 className="text-base font-semibold text-slate-900">{datasetName}</h2>
           <p className="mt-0.5 text-xs text-slate-500">
             {label(definition.domain)} · {label(definition.entity)} · Phiên bản {profile.revision}
           </p>
@@ -159,55 +197,84 @@ function ReviewItem({ profile, grantId }: { profile: ReviewProfile; grantId: str
         </span>
       </div>
 
-      {/* Structured Business View (Image 5 in Light Theme) */}
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
-        <table className="w-full text-left text-xs">
-          <thead className="border-b border-slate-200 bg-slate-50 text-slate-700">
-            <tr>
-              <th className="w-1/3 px-4 py-3 font-semibold">Nội dung</th>
-              <th className="w-2/3 px-4 py-3 font-semibold">Hiển thị cho Manager</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 text-slate-700">
-            <tr className="hover:bg-slate-50/50">
-              <td className="px-4 py-3 font-medium text-slate-500">Nguồn dữ liệu</td>
-              <td className="px-4 py-3 font-semibold text-slate-900">{dataSourceName}</td>
-            </tr>
-            <tr className="hover:bg-slate-50/50">
-              <td className="px-4 py-3 font-medium text-slate-500">Profile</td>
-              <td className="px-4 py-3">
-                <code className="rounded border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-xs text-slate-800">
-                  {profileDisplay}
-                </code>
-              </td>
-            </tr>
-            <tr className="hover:bg-slate-50/50">
-              <td className="px-4 py-3 font-medium text-slate-500">Người đề xuất</td>
-              <td className="px-4 py-3 font-semibold text-slate-900">DATA_ADMIN</td>
-            </tr>
-            <tr className="hover:bg-slate-50/50">
-              <td className="px-4 py-3 font-medium text-slate-500">Những gì thay đổi</td>
-              <td className="px-4 py-3">{changesDescription}</td>
-            </tr>
-            <tr className="hover:bg-slate-50/50">
-              <td className="px-4 py-3 font-medium text-slate-500">Dữ liệu có thể bị loại</td>
-              <td className="px-4 py-3 font-medium text-amber-700">{excludedDataRule}</td>
-            </tr>
-            <tr className="hover:bg-slate-50/50">
-              <td className="px-4 py-3 font-medium text-slate-500">Bằng chứng</td>
-              <td className="px-4 py-3 text-slate-800">
-                {evidence || 'Kết quả preview/test nếu có'}
-              </td>
-            </tr>
-            <tr className="hover:bg-slate-50/50">
-              <td className="px-4 py-3 font-medium text-slate-500">Quyết định</td>
-              <td className="px-4 py-3 font-semibold text-slate-900">
-                Phê duyệt hoặc yêu cầu chỉnh sửa
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <dl className="grid gap-3 rounded-lg border p-4 text-sm sm:grid-cols-2">
+        {profile.proposed_by && (
+          <div>
+            <dt className="text-muted-foreground">Người đề xuất</dt>
+            <dd>{profile.proposed_by}</dd>
+          </div>
+        )}
+        {profile.proposed_at && (
+          <div>
+            <dt className="text-muted-foreground">Ngày đề xuất</dt>
+            <dd>{formatDateTime(profile.proposed_at)}</dd>
+          </div>
+        )}
+        {profile.decided_at && (
+          <div>
+            <dt className="text-muted-foreground">Ngày quyết định</dt>
+            <dd>{formatDateTime(profile.decided_at)}</dd>
+          </div>
+        )}
+        <div>
+          <dt className="text-muted-foreground">Bộ dữ liệu</dt>
+          <dd>{datasetName}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Phạm vi ảnh hưởng</dt>
+          <dd>
+            {label(definition.domain)} · {label(definition.entity)}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Có hiệu lực từ</dt>
+          <dd>{formatDateTime(definition.effective_at)}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Dòng trùng hoàn toàn</dt>
+          <dd>
+            {definition.collapse_exact_duplicates
+              ? 'Gộp thành một dòng'
+              : 'Giữ theo quy tắc của bộ dữ liệu'}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Kết quả kiểm tra</dt>
+          <dd>Chưa có kết quả kiểm thử đính kèm.</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Lý do đề xuất</dt>
+          <dd>{approval?.note || 'Chưa có lý do đề xuất đính kèm.'}</dd>
+        </div>
+        {approval?.evidence && (
+          <div>
+            <dt className="text-muted-foreground">Căn cứ quyết định</dt>
+            <dd>{approval.evidence}</dd>
+          </div>
+        )}
+      </dl>
+      <section className="space-y-2 rounded-lg border p-4 text-sm">
+        <h3 className="font-semibold">
+          {previous ? 'Cột thay đổi so với phiên bản trước' : 'Cột nguồn được sử dụng'}
+        </h3>
+        {changes.length ? (
+          <ul className="space-y-1">
+            {changes.map((field) => (
+              <li key={field}>
+                {label(field)} ·{' '}
+                {previous ? (previous.field_mapping[field] ?? 'Chưa sử dụng') + ' → ' : ''}
+                {definition.field_mapping[field] ?? 'Ngừng sử dụng'}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>Danh sách cột không đổi.</p>
+        )}
+        {previous &&
+          previous.collapse_exact_duplicates !== definition.collapse_exact_duplicates && (
+            <p>Quy tắc gộp dòng trùng hoàn toàn đã thay đổi.</p>
+          )}
+      </section>
 
       {/* Technical details & revision history toggles */}
       <div className="space-y-3">
@@ -224,9 +291,7 @@ function ReviewItem({ profile, grantId }: { profile: ReviewProfile; grantId: str
 
         {showRevisions && (
           <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-4 text-xs">
-            <h3 className="mb-2.5 font-semibold text-slate-800">
-              Lịch sử phiên bản quy tắc ({profile.profile_id})
-            </h3>
+            <h3 className="mb-2.5 font-semibold text-slate-800">Lịch sử phiên bản quy tắc</h3>
             {revisionsQuery.isPending ? (
               <LoadingState label="Đang tải lịch sử phiên bản…" />
             ) : revisionsQuery.isError ? (
@@ -263,22 +328,9 @@ function ReviewItem({ profile, grantId }: { profile: ReviewProfile; grantId: str
                         {label(rev.status)}
                       </span>
                     </div>
-                    <p className="mt-1 text-[11px] text-slate-500">
-                      {rev.revoked_by != null
-                        ? `Người thu hồi: #${rev.revoked_by}`
-                        : rev.approved_by != null
-                          ? `Người duyệt: #${rev.approved_by}`
-                          : rev.actor_id != null
-                            ? `Người thực hiện: #${rev.actor_id}`
-                            : 'Hệ thống'}
-                      {' · '}
+                    <p className="mt-1 text-xs text-slate-500">
                       {formatDateTime(rev.revoked_at ?? rev.approved_at ?? rev.created_at ?? null)}
                     </p>
-                    {rev.approved_by != null && rev.revoked_by != null && (
-                      <p className="mt-1 text-[11px] text-slate-500">
-                        Đã duyệt bởi #{rev.approved_by} · {formatDateTime(rev.approved_at)}
-                      </p>
-                    )}
                     {(rev.evidence || rev.note) && (
                       <p className="mt-1.5 rounded bg-slate-50 p-2 text-slate-700">
                         {rev.evidence || rev.note}
@@ -295,15 +347,6 @@ function ReviewItem({ profile, grantId }: { profile: ReviewProfile; grantId: str
             )}
           </div>
         )}
-
-        <details className="rounded-lg border border-slate-200 bg-slate-50/50 p-3 text-xs">
-          <summary className="cursor-pointer font-medium text-slate-600 hover:text-slate-900">
-            Xem chi tiết mapping và quy tắc kỹ thuật
-          </summary>
-          <pre className="mt-3 max-h-60 overflow-auto whitespace-pre-wrap break-all rounded border border-slate-200 bg-white p-3 font-mono text-[11px] text-slate-700">
-            {JSON.stringify(definition, null, 2)}
-          </pre>
-        </details>
       </div>
 
       {/* Decision form */}
@@ -317,13 +360,13 @@ function ReviewItem({ profile, grantId }: { profile: ReviewProfile; grantId: str
         >
           <div>
             <label
-              htmlFor="evidence-input"
+              htmlFor={evidenceId}
               className="block text-xs font-semibold uppercase tracking-wider text-slate-600"
             >
-              {profile.can_approve ? 'Căn cứ phê duyệt nghiệp vụ' : 'Lý do thu hồi phê duyệt'}
+              {profile.can_approve ? 'Căn cứ phê duyệt nghiệp vụ' : 'Lý do thu hồi quyết định'}
             </label>
             <textarea
-              id="evidence-input"
+              id={evidenceId}
               required
               minLength={10}
               maxLength={2000}
@@ -337,13 +380,13 @@ function ReviewItem({ profile, grantId }: { profile: ReviewProfile; grantId: str
           {profile.can_approve && (
             <div>
               <label
-                htmlFor="partial-select"
+                htmlFor={partialId}
                 className="block text-xs font-semibold uppercase tracking-wider text-slate-600"
               >
                 Khi có bản ghi lỗi, có cho phép công bố phần dữ liệu hợp lệ?
               </label>
               <select
-                id="partial-select"
+                id={partialId}
                 required
                 value={partial}
                 onChange={(event) => setPartial(event.target.value)}
@@ -370,22 +413,8 @@ function ReviewItem({ profile, grantId }: { profile: ReviewProfile; grantId: str
                 ? 'Đang gửi…'
                 : profile.can_approve
                   ? `Phê duyệt phiên bản ${profile.revision}`
-                  : 'Thu hồi phê duyệt'}
+                  : 'Thu hồi quyết định phê duyệt'}
             </button>
-
-            {profile.can_approve && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (evidence.trim().length >= 10) {
-                    mutation.mutate('revoke')
-                  }
-                }}
-                className="shadow-xs rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
-              >
-                Yêu cầu chỉnh sửa
-              </button>
-            )}
           </div>
         </form>
       )}

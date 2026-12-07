@@ -71,6 +71,7 @@ export interface GoldAttempt {
   finished_at: string | null
 }
 export const API_GoldSources = async (params: {
+  dataset_id?: number
   domain?: GoldDomain
   limit?: number
   offset?: number

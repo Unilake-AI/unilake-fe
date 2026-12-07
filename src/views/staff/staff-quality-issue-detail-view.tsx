@@ -22,7 +22,10 @@ import { getApiErrorCode, getApiErrorMessage, getErrorMessageForCode } from '@/a
 import { API_GetDataset } from '@/api/shared/datasets'
 import { API_GetIngestionJob } from '@/api/shared/ingestion'
 import { API_GetQualityIssue } from '@/api/shared/quality-issues'
-import { API_SubmitQualityResolution } from '@/api/staff/quality-issues'
+import {
+  API_GetStaffIssueRecordSource,
+  API_SubmitQualityResolution,
+} from '@/api/staff/quality-issues'
 import { API_UploadQualityIssueFile } from '@/api/staff/upload'
 import { filterControlClassName } from '@/components/page/filter-bar'
 import {
@@ -827,7 +830,18 @@ function ResolutionWorkflow({
   )
 }
 
-function IssueRecords({ records }: { records: QualityIssueDetail['quarantine_records'] }) {
+function IssueRecords({
+  records,
+  issueId,
+  canReadSource,
+}: {
+  records: QualityIssueDetail['quarantine_records']
+  issueId: string
+  canReadSource: boolean
+}) {
+  const source = useMutation({
+    mutationFn: (id: string) => API_GetStaffIssueRecordSource(issueId, id),
+  })
   const [search, setSearch] = useState('')
   const [requestedPage, setPage] = useState(0)
   const size = 20
@@ -938,12 +952,52 @@ function IssueRecords({ records }: { records: QualityIssueDetail['quarantine_rec
                         '—'
                       )}
                     </td>
-                    <td className="px-3 py-2.5 font-mono text-slate-500">{rec.bronze_version}</td>
+                    <td className="px-3 py-2.5 font-mono text-slate-500">
+                      {rec.bronze_version}
+                      {canReadSource && (
+                        <Button
+                          variant="outline"
+                          disabled={source.isPending}
+                          onClick={() => source.mutate(rec.record_id)}
+                        >
+                          Xem dòng nguồn
+                        </Button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          {source.isError && (
+            <p role="alert" className="p-3 text-sm text-destructive">
+              Không thể đọc dòng nguồn theo quyền hiện tại.
+            </p>
+          )}
+          {source.data && (
+            <section aria-label="Giá trị dòng nguồn" className="space-y-2 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <strong>{source.data.locator}</strong>
+                <Button variant="outline" onClick={() => source.reset()}>
+                  Đóng dòng nguồn
+                </Button>
+              </div>
+              {Object.keys(source.data.values).length ? (
+                <dl className="grid gap-2 sm:grid-cols-2">
+                  {Object.entries(source.data.values).map(([name, value]) => (
+                    <div key={name}>
+                      <dt className="text-xs text-muted-foreground">{name}</dt>
+                      <dd className="text-sm">
+                        {typeof value === 'string' ? value : (JSON.stringify(value) ?? '—')}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : (
+                <EmptyState title="Không có trường được phép hiển thị" />
+              )}
+            </section>
+          )}
           {matching.length > size && (
             <div className="flex flex-wrap items-center justify-between gap-2 border-t p-3 text-xs text-muted-foreground">
               <span role="status">
@@ -1090,7 +1144,12 @@ function IssueDetailContent({ context, issueId }: { context: StaffContext; issue
       {/* Quy trình tải tệp đã sửa & nộp */}
       <ResolutionWorkflow context={context} issue={issue} />
 
-      <IssueRecords key={issue.issue_id} records={issue.quarantine_records} />
+      <IssueRecords
+        key={issue.issue_id}
+        records={issue.quarantine_records}
+        issueId={issue.issue_id}
+        canReadSource={issue.assignee_user_id === context.user_id}
+      />
 
       {/* Lịch sử xử lý (Audit History) */}
       <Card title="Lịch sử xử lý và xác minh">

@@ -45,11 +45,11 @@ import {
 const PAGE_SIZE = 20
 
 const JOB_STATUS_OPTIONS = [
-  { value: '', label: 'Tất cả trạng thái Bronze' },
+  { value: '', label: 'Tất cả trạng thái tiếp nhận' },
   { value: 'QUEUED', label: 'Đang chờ (QUEUED)' },
   { value: 'RUNNING', label: 'Đang chạy (RUNNING)' },
   { value: 'RETRY_WAIT', label: 'Chờ thử lại (RETRY_WAIT)' },
-  { value: 'SUCCESS', label: 'Đã lưu Bronze (SUCCESS)' },
+  { value: 'SUCCESS', label: 'Tiếp nhận thành công' },
   { value: 'FAILED', label: 'Không thành công (FAILED)' },
   { value: 'REJECTED', label: 'Bị từ chối (REJECTED)' },
 ] as const
@@ -100,13 +100,13 @@ function JobDetailSection({
           </p>
         </div>
         <Tag tone={statusTone(status)}>
-          {status === 'SUCCESS' ? 'Đã lưu Bronze' : statusLabel(status)}
+          {status === 'SUCCESS' ? 'Tiếp nhận thành công' : statusLabel(status)}
         </Tag>
       </div>
 
       <dl className="grid grid-cols-2 gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-4">
         <div>
-          <dt className="text-xs text-slate-500">Giai đoạn Bronze</dt>
+          <dt className="text-xs text-slate-500">Bước tiếp nhận tệp</dt>
           <dd className="mt-0.5 font-medium text-slate-900">
             {job.stage ? statusLabel(job.stage) : '—'}
           </dd>
@@ -233,9 +233,9 @@ function IngestionContent({ initialJobId }: { initialJobId?: number }) {
     <div className="space-y-5">
       <PageHeader
         icon={<History />}
-        breadcrumb={['Không gian nhân viên', 'Lịch sử nạp dữ liệu']}
-        title="Lịch sử nạp dữ liệu"
-        description="Theo dõi trạng thái nạp Bronze, số dòng đọc, ghi và bị từ chối."
+        breadcrumb={['Không gian nhân viên', 'Theo dõi nạp dữ liệu']}
+        title="Theo dõi nạp dữ liệu"
+        description="Theo dõi tiến trình nạp và kết quả kiểm tra dữ liệu."
       />
 
       {/* Thống kê */}
@@ -260,7 +260,7 @@ function IngestionContent({ initialJobId }: { initialJobId?: number }) {
           tone="amber"
         />
         <KpiCard
-          label="Đã lưu Bronze"
+          label="Tiếp nhận thành công"
           value={statsQuery.data ? formatNumber(statsQuery.data.success) : '—'}
           tone="emerald"
         />
@@ -353,8 +353,8 @@ function IngestionContent({ initialJobId }: { initialJobId?: number }) {
                       'Tệp / Nguồn',
                       'Bộ dữ liệu',
                       'Loại',
-                      'Giai đoạn Bronze',
-                      'Trạng thái Bronze',
+                      'Bước tiếp nhận tệp',
+                      'Trạng thái tiếp nhận',
                       'Đọc / Ghi / Loại',
                     ].map((heading) => (
                       <th key={heading} scope="col" className="px-3.5 py-2.5 font-semibold">
@@ -400,7 +400,9 @@ function IngestionContent({ initialJobId }: { initialJobId?: number }) {
                           </td>
                           <td className="px-3.5 py-3">
                             <Tag tone={statusTone(job.status)}>
-                              {job.status === 'SUCCESS' ? 'Đã lưu Bronze' : statusLabel(job.status)}
+                              {job.status === 'SUCCESS'
+                                ? 'Tiếp nhận thành công'
+                                : statusLabel(job.status)}
                             </Tag>
                           </td>
                           <td className="px-3.5 py-3 tabular-nums text-slate-700">

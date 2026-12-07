@@ -4,458 +4,329 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { History, Plus, ShieldAlert, ShieldCheck } from 'lucide-react'
 
 import { listDomainOwnerAuditEvents } from '@/api/admin/client'
-import { getApiErrorMessage } from '@/api/http'
 import {
+  approvalManagementKey,
+  getApprovalManagement,
   grantDomainOwner,
   listDomainOwnerGrants,
   revokeDomainOwner,
 } from '@/api/shared/domain-owners'
-import { Card, EmptyState, Tag } from '@/components/page/page-parts'
+import type { ApprovalCandidate, ManagedApprovalGrant } from '@/api/shared/domain-owners'
+import { filterControlClassName } from '@/components/page/filter-bar'
+import {
+  Card,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  formatDateTime,
+} from '@/components/page/page-parts'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { ROLE_DEFINITIONS, getDepartmentDomain, toRoleCode } from '@/config/roles'
 
-const DOMAINS: Record<string, string> = {
+const departments: Record<string, string> = {
   admissions: 'Tuyển sinh',
   academic: 'Đào tạo',
   hr: 'Nhân sự',
 }
+const rosterKey = (user: { domain: string; user_id: number }) => `${user.domain}:${user.user_id}`
+const roleName = (candidate: ApprovalCandidate | undefined, domain: string) => {
+  const role = toRoleCode(candidate?.role)
+  return role && getDepartmentDomain(role) === domain
+    ? ROLE_DEFINITIONS[role].name
+    : `Trưởng phòng ${departments[domain] ?? ''}`
+}
 
 export function DomainOwners({ canManage = false }: { canManage?: boolean }) {
-  const queryClient = useQueryClient()
-  const [showGrantForm, setShowGrantForm] = useState(false)
-  const [revokingGrantId, setRevokingGrantId] = useState<string | null>(null)
-  const [showAuditHistory, setShowAuditHistory] = useState(false)
-  const [auditOffset, setAuditOffset] = useState(0)
-  const [error, setError] = useState('')
+  return canManage ? <ApprovalManagement /> : <ApprovalDirectory />
+}
+
+function ApprovalDirectory() {
+  const query = useQuery({ queryKey: ['domain-owner-grants'], queryFn: listDomainOwnerGrants })
+  return (
+    <Card title="Quyền phê duyệt dữ liệu">
+      {query.isPending ? (
+        <LoadingState />
+      ) : query.isError ? (
+        <ErrorState message="Không thể tải quyền phê duyệt." onRetry={() => void query.refetch()} />
+      ) : !query.data.length ? (
+        <EmptyState title="Chưa có quyền phê duyệt đang hiệu lực" />
+      ) : (
+        <ul className="space-y-1">
+          {Object.entries(departments).map(([domain, label]) => {
+            const total = query.data.filter((grant) => grant.domain === domain).length
+            return (
+              total > 0 && (
+                <li key={domain}>
+                  {label} · {total} người được cấp quyền
+                </li>
+              )
+            )
+          })}
+        </ul>
+      )}
+    </Card>
+  )
+}
+
+function ApprovalManagement() {
+  const client = useQueryClient()
+  const [selected, setSelected] = useState('')
+  const [revoking, setRevoking] = useState<ManagedApprovalGrant | null>(null)
+  const [reason, setReason] = useState('')
   const [pending, setPending] = useState(false)
-
-  const grantsKey = ['domain-owner-grants']
-  const grants = useQuery({ queryKey: grantsKey, queryFn: listDomainOwnerGrants })
-
-  const auditKey = ['domain-owner-audit', auditOffset]
-  const auditLogs = useQuery({
-    queryKey: auditKey,
-    queryFn: () => listDomainOwnerAuditEvents(auditOffset, 10),
-    enabled: canManage && showAuditHistory,
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const [history, setHistory] = useState(false)
+  const [offset, setOffset] = useState(0)
+  const roster = useQuery({ queryKey: approvalManagementKey, queryFn: getApprovalManagement })
+  const audit = useQuery({
+    queryKey: ['admin', 'approval-history', offset],
+    queryFn: () => listDomainOwnerAuditEvents(offset, 20, true),
+    enabled: history,
   })
+  const grants = roster.data?.grants ?? []
+  const candidates = roster.data?.candidates ?? []
+  const candidatesByKey = new Map(candidates.map((candidate) => [rosterKey(candidate), candidate]))
+  const granted = new Set(grants.map(rosterKey))
+  const options = candidates.filter((candidate) => !granted.has(rosterKey(candidate)))
+  const recipient = options.find((candidate) => rosterKey(candidate) === selected)
 
-  async function handleGrant(event: FormEvent<HTMLFormElement>) {
+  function beginRevoke(grant: ManagedApprovalGrant | null) {
+    setRevoking(grant)
+    setReason('')
+    setError('')
+    setMessage('')
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const form = event.currentTarget
-    const data = new FormData(form)
-    const domain = data.get('domain')
-    const userId = Number(data.get('user'))
-    const reason = data.get('reason')
-
-    if (typeof domain !== 'string' || !userId || typeof reason !== 'string') {
-      setError('Vui lòng điền đầy đủ lĩnh vực, mã tài khoản và lý do cấp quyền.')
-      return
-    }
-
+    if (reason.trim().length < 10 || (!revoking && !recipient)) return
     setPending(true)
     setError('')
+    setMessage('')
     try {
-      await grantDomainOwner(domain, userId, reason)
-      form.reset()
-      setShowGrantForm(false)
-      await queryClient.invalidateQueries({ queryKey: grantsKey })
-      if (showAuditHistory) {
-        await queryClient.invalidateQueries({ queryKey: ['domain-owner-audit'] })
+      if (revoking) {
+        await revokeDomainOwner(revoking.grant_id, reason.trim())
+        setMessage('Đã thu hồi quyền phê duyệt.')
+      } else if (recipient) {
+        await grantDomainOwner(recipient.domain, recipient.user_id, reason.trim())
+        setMessage('Đã cấp quyền phê duyệt.')
       }
-    } catch (cause) {
-      setError(getApiErrorMessage(cause, 'Không thể cấp quyền Domain Owner.'))
+      setRevoking(null)
+      setSelected('')
+      setReason('')
+      void client.invalidateQueries({ queryKey: approvalManagementKey })
+      void client.invalidateQueries({ queryKey: ['admin', 'approval-history'] })
+      void client.invalidateQueries({ queryKey: ['manager', 'reviews'] })
+    } catch {
+      setError(
+        revoking
+          ? 'Không thể thu hồi quyền. Hãy thử lại.'
+          : 'Không thể cấp quyền. Kiểm tra lại vai trò và phân công của người nhận.'
+      )
     } finally {
       setPending(false)
     }
   }
-
-  async function handleRevoke(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!revokingGrantId) return
-    const form = event.currentTarget
-    const data = new FormData(form)
-    const reason = data.get('reason')
-
-    if (typeof reason !== 'string' || reason.trim().length < 5) {
-      setError('Vui lòng nhập lý do thu hồi (tối thiểu 5 ký tự).')
-      return
-    }
-
-    setPending(true)
-    setError('')
-    try {
-      await revokeDomainOwner(revokingGrantId, reason)
-      setRevokingGrantId(null)
-      await queryClient.invalidateQueries({ queryKey: grantsKey })
-      if (showAuditHistory) {
-        await queryClient.invalidateQueries({ queryKey: ['domain-owner-audit'] })
-      }
-    } catch (cause) {
-      setError(getApiErrorMessage(cause, 'Không thể thu hồi quyền Domain Owner.'))
-    } finally {
-      setPending(false)
-    }
-  }
-
-  const activeGrants = grants.data ?? []
 
   return (
     <Card
-      title="Người phụ trách lĩnh vực (Domain Owner)"
-      subtitle="Quản lý ủy quyền Domain Owner cho các lĩnh vực Tuyển sinh, Đào tạo và Nhân sự"
+      title="Quyền phê duyệt dữ liệu"
       right={
-        canManage ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setShowAuditHistory(!showAuditHistory)}
-            >
-              <History className="mr-1.5 size-4" />
-              {showAuditHistory ? 'Ẩn lịch sử' : 'Lịch sử cấp / thu hồi'}
-            </Button>
-            <Button
-              size="sm"
-              onClick={() => {
-                setShowGrantForm(!showGrantForm)
-                setRevokingGrantId(null)
-                setError('')
-              }}
-            >
-              <Plus className="mr-1.5 size-4" />
-              {showGrantForm ? 'Đóng biểu mẫu' : 'Cấp quyền Domain Owner'}
-            </Button>
-          </div>
-        ) : undefined
+        <Button variant="outline" onClick={() => setHistory(!history)}>
+          {history ? 'Ẩn lịch sử' : 'Lịch sử cấp và thu hồi'}
+        </Button>
       }
     >
       <div className="space-y-4">
-        {canManage && (
-          <div className="flex items-start gap-3 rounded-lg border border-blue-200 bg-blue-50/70 p-3 text-xs text-blue-900">
-            <ShieldCheck className="mt-0.5 size-4 shrink-0 text-blue-600" />
-            <p>
-              <span className="font-semibold">Điều kiện cấp quyền:</span> Cấp grant yêu cầu tài
-              khoản và nhân viên đang hoạt động, đúng vai trò Manager và có phân công hiện hành tại
-              phòng ban của lĩnh vực tương ứng. Nội dung lý do cấp hoặc thu hồi được lưu lại vĩnh
-              viễn trong nhật ký kiểm toán.
-            </p>
-          </div>
-        )}
-
-        {grants.isPending && (
-          <p role="status" className="py-2 text-sm text-slate-500">
-            Đang tải danh sách Domain Owner…
-          </p>
-        )}
-
-        {grants.isError && (
-          <p role="alert" className="text-sm text-rose-700">
-            {getApiErrorMessage(grants.error, 'Không thể tải danh sách quyền Domain Owner.')}
-          </p>
-        )}
-
-        {activeGrants.length === 0 && !grants.isPending && (
-          <EmptyState
-            title="Chưa có quyền Domain Owner nào được cấp"
-            description="Chưa có grant nào đang hiệu lực trong hệ thống."
+        {roster.isPending ? (
+          <LoadingState />
+        ) : roster.isError ? (
+          <ErrorState
+            message="Không thể tải danh sách trưởng phòng."
+            onRetry={() => void roster.refetch()}
           />
-        )}
-
-        {activeGrants.length > 0 && (
-          <div className="overflow-x-auto rounded-md border">
-            <table className="w-full min-w-[560px] text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-medium text-slate-600">
-                <tr>
-                  <th scope="col" className="p-3">
-                    Lĩnh vực (Domain)
-                  </th>
-                  <th scope="col" className="p-3">
-                    Mã tài khoản (User ID)
-                  </th>
-                  <th scope="col" className="p-3">
-                    Mã Grant
-                  </th>
-                  <th scope="col" className="p-3">
-                    Trạng thái
-                  </th>
-                  {canManage && (
-                    <th scope="col" className="p-3 text-right">
-                      Thao tác
-                    </th>
-                  )}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {activeGrants.map((grant) => (
-                  <tr key={grant.grant_id} className="hover:bg-slate-50/50">
-                    <td className="p-3 font-medium text-slate-900">
-                      {DOMAINS[grant.domain] ?? grant.domain}
-                      <span className="ml-1 text-xs text-slate-500">({grant.domain})</span>
-                    </td>
-                    <td className="p-3">
-                      <span className="font-mono text-xs font-semibold text-slate-800">
-                        #{grant.user_id}
-                      </span>
-                    </td>
-                    <td className="p-3">
-                      <code className="text-xs text-slate-500">
-                        {grant.grant_id.slice(0, 8)}…{grant.grant_id.slice(-4)}
-                      </code>
-                    </td>
-                    <td className="p-3">
-                      <Tag tone="emerald">Đang hiệu lực</Tag>
-                    </td>
-                    {canManage && (
-                      <td className="p-3 text-right">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="text-rose-700 hover:bg-rose-50 hover:text-rose-800"
-                          disabled={pending}
-                          onClick={() => {
-                            setRevokingGrantId(grant.grant_id)
-                            setShowGrantForm(false)
-                            setError('')
-                          }}
-                        >
-                          Thu hồi
-                        </Button>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {/* Form Cấp quyền Domain Owner */}
-        {showGrantForm && canManage && (
-          <div className="rounded-lg border border-slate-200 bg-slate-50/50 p-4">
-            <h3 className="mb-3 text-sm font-semibold text-slate-900">
-              Cấp quyền Domain Owner mới
-            </h3>
-            <form className="space-y-3" onSubmit={(e) => void handleGrant(e)}>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="space-y-1 text-sm">
-                  <span className="font-medium text-slate-700">Lĩnh vực phụ trách</span>
-                  <select
-                    name="domain"
-                    required
-                    className="block h-9 w-full rounded-md border bg-background px-2 text-sm"
-                  >
-                    {Object.entries(DOMAINS).map(([code, name]) => (
-                      <option key={code} value={code}>
-                        {name} ({code})
-                      </option>
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr>
+                    {[
+                      'Tài khoản',
+                      'Vai trò',
+                      'Phòng ban',
+                      'Phân công',
+                      'Quyền phê duyệt',
+                      'Ngày cấp',
+                      'Người cấp',
+                      'Lý do cấp',
+                      'Thao tác',
+                    ].map((title) => (
+                      <th key={title} scope="col" className="p-2">
+                        {title}
+                      </th>
                     ))}
-                  </select>
-                </label>
-                <label className="space-y-1 text-sm">
-                  <span className="font-medium text-slate-700">
-                    Mã tài khoản Trưởng phòng (User ID)
-                  </span>
-                  <Input
-                    name="user"
-                    type="number"
-                    required
-                    min={1}
-                    placeholder="vd. 3"
-                    autoComplete="off"
-                  />
-                </label>
-              </div>
-
-              <label className="block space-y-1 text-sm">
-                <span className="font-medium text-slate-700">
-                  Lý do cấp quyền (Bắt buộc, tối thiểu 10 ký tự)
-                </span>
-                <Input
-                  name="reason"
-                  required
-                  minLength={10}
-                  maxLength={2000}
-                  placeholder="vd. Quyết định bổ nhiệm phụ trách dữ liệu tuyển sinh năm học 2026..."
-                />
-              </label>
-
-              {error && (
-                <p role="alert" className="text-sm font-medium text-rose-700">
-                  {error}
-                </p>
-              )}
-
-              <div className="flex gap-2 pt-1">
-                <Button type="submit" disabled={pending}>
-                  {pending ? 'Đang cấp quyền…' : 'Xác nhận cấp quyền'}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={pending}
-                  onClick={() => {
-                    setShowGrantForm(false)
-                    setError('')
-                  }}
-                >
-                  Hủy
-                </Button>
-              </div>
-            </form>
-          </div>
-        )}
-
-        {/* Modal / Panel Thu hồi quyền */}
-        {revokingGrantId && canManage && (
-          <div className="rounded-lg border border-rose-200 bg-rose-50/40 p-4">
-            <div className="flex items-start gap-2">
-              <ShieldAlert className="mt-0.5 size-5 shrink-0 text-rose-700" />
-              <div className="flex-1">
-                <h3 className="text-sm font-semibold text-rose-900">
-                  Xác nhận thu hồi quyền Domain Owner
-                </h3>
-                <p className="mt-1 text-xs text-rose-700">
-                  Grant ID: <code className="font-mono">{revokingGrantId}</code> · Thu hồi quyền của
-                  tài khoản #{activeGrants.find((g) => g.grant_id === revokingGrantId)?.user_id}
-                </p>
-              </div>
-            </div>
-
-            <form className="mt-3 space-y-3" onSubmit={(e) => void handleRevoke(e)}>
-              <label className="block space-y-1 text-sm">
-                <span className="font-medium text-slate-700">Lý do thu hồi quyền (Bắt buộc)</span>
-                <Input
-                  name="reason"
-                  required
-                  minLength={5}
-                  maxLength={2000}
-                  placeholder="vd. Hết nhiệm kỳ hoặc chuyển đổi phân công quản lý..."
-                  autoFocus
-                />
-              </label>
-
-              {error && (
-                <p role="alert" className="text-sm font-medium text-rose-700">
-                  {error}
-                </p>
-              )}
-
-              <div className="flex gap-2">
-                <Button
-                  type="submit"
-                  disabled={pending}
-                  className="bg-rose-700 text-white hover:bg-rose-800"
-                >
-                  {pending ? 'Đang thu hồi…' : 'Xác nhận thu hồi ngay'}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={pending}
-                  onClick={() => {
-                    setRevokingGrantId(null)
-                    setError('')
-                  }}
-                >
-                  Hủy
-                </Button>
-              </div>
-            </form>
-          </div>
-        )}
-
-        {/* Lịch sử cấp / thu hồi Domain Owner Audit */}
-        {showAuditHistory && canManage && (
-          <div className="mt-4 space-y-3 rounded-lg border bg-slate-50/50 p-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-900">
-                Nhật ký cấp & thu hồi quyền Domain Owner
-              </h3>
-              <span className="text-xs text-slate-500">
-                API: /pipeline/profiles/owners/grants/audit
-              </span>
-            </div>
-
-            {auditLogs.isPending && (
-              <p className="py-2 text-xs text-slate-500">Đang tải lịch sử…</p>
-            )}
-
-            {auditLogs.isError && (
-              <p className="text-xs text-rose-700">
-                {getApiErrorMessage(
-                  auditLogs.error,
-                  'Không thể tải lịch sử kiểm toán Domain Owner.'
-                )}
-              </p>
-            )}
-
-            {auditLogs.data?.length === 0 && (
-              <p className="text-xs text-slate-500">Chưa có bản ghi lịch sử nào.</p>
-            )}
-
-            {auditLogs.data && auditLogs.data.length > 0 && (
-              <div className="overflow-x-auto rounded border bg-white">
-                <table className="w-full min-w-[520px] text-left text-xs">
-                  <thead className="bg-slate-100/70 text-slate-600">
-                    <tr>
-                      <th className="p-2">Thời điểm</th>
-                      <th className="p-2">Người thực hiện</th>
-                      <th className="p-2">Hành động</th>
-                      <th className="p-2">Lĩnh vực</th>
-                      <th className="p-2">Tài khoản nhận</th>
-                      <th className="p-2">Mã Grant</th>
-                      <th className="p-2">Kết quả</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {auditLogs.data.map((log) => (
-                      <tr key={`${log.grant_id}-${log.action}-${log.occurred_at}`}>
-                        <td className="p-2 text-slate-600">
-                          {log.occurred_at.slice(0, 19).replace('T', ' ')}
-                        </td>
-                        <td className="p-2 font-medium text-slate-900">#{log.actor_id}</td>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...grants, ...options].map((row) => {
+                    const grant = 'grant_id' in row ? row : null
+                    const candidate = candidatesByKey.get(rosterKey(row))
+                    return (
+                      <tr key={grant?.grant_id ?? rosterKey(row)} className="border-t">
+                        <td className="p-2">{row.username ?? 'Tài khoản không còn hiển thị'}</td>
+                        <td className="p-2">{roleName(candidate, row.domain)}</td>
+                        <td className="p-2">{candidate?.department ?? departments[row.domain]}</td>
                         <td className="p-2">
-                          <Tag tone={log.action === 'GRANTED' ? 'emerald' : 'rose'}>
-                            {log.action === 'GRANTED' ? 'Cấp quyền' : 'Thu hồi'}
-                          </Tag>
-                        </td>
-                        <td className="p-2">{DOMAINS[log.domain] ?? log.domain}</td>
-                        <td className="p-2 font-mono">#{log.user_id}</td>
-                        <td className="p-2 font-mono text-[11px] text-slate-500">
-                          {log.grant_id.slice(0, 8)}…
+                          {candidate ? 'Đang hiệu lực' : 'Không còn đủ điều kiện'}
                         </td>
                         <td className="p-2">
-                          <span className="font-semibold text-emerald-700">Thành công</span>
+                          {grant
+                            ? grant.effective
+                              ? 'Đang hiệu lực'
+                              : 'Tạm ngừng hiệu lực'
+                            : candidate?.previously_revoked
+                              ? 'Đã thu hồi'
+                              : 'Chưa được cấp'}
+                        </td>
+                        <td className="p-2">{grant ? formatDateTime(grant.granted_at) : '—'}</td>
+                        <td className="p-2">{grant?.granted_by_name ?? '—'}</td>
+                        <td className="p-2">{grant?.reason ?? '—'}</td>
+                        <td className="p-2">
+                          {grant && (
+                            <Button
+                              variant="outline"
+                              disabled={pending}
+                              onClick={() => beginRevoke(grant)}
+                            >
+                              Thu hồi quyền
+                            </Button>
+                          )}
                         </td>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {!grants.length && !options.length && (
+              <EmptyState title="Chưa có trưởng phòng đủ điều kiện" />
             )}
-
-            <div className="flex gap-2 pt-1">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={auditOffset === 0}
-                onClick={() => setAuditOffset(Math.max(0, auditOffset - 10))}
+            {(options.length > 0 || revoking) && (
+              <form
+                onSubmit={(event) => void handleSubmit(event)}
+                className="space-y-3 rounded-lg border p-4"
               >
-                Trước
+                <h3 className="font-semibold">
+                  {revoking ? 'Thu hồi quyền phê duyệt' : 'Cấp quyền phê duyệt'}
+                </h3>
+                {revoking ? (
+                  <p>
+                    {revoking.username ?? 'Tài khoản đã chọn'} · {departments[revoking.domain]}
+                  </p>
+                ) : (
+                  <label className="grid gap-1 text-sm">
+                    Trưởng phòng
+                    <select
+                      required
+                      value={selected}
+                      className={filterControlClassName}
+                      onChange={(event) => setSelected(event.target.value)}
+                    >
+                      <option value="">Chọn người được cấp quyền</option>
+                      {options.map((candidate) => (
+                        <option key={rosterKey(candidate)} value={rosterKey(candidate)}>
+                          {candidate.username} · {roleName(candidate, candidate.domain)} ·{' '}
+                          {candidate.department}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <label className="grid gap-1 text-sm">
+                  {revoking ? 'Lý do thu hồi' : 'Lý do cấp quyền'}
+                  <textarea
+                    required
+                    minLength={10}
+                    maxLength={2000}
+                    value={reason}
+                    onChange={(event) => setReason(event.target.value)}
+                    className="rounded-md border bg-background p-2"
+                  />
+                </label>
+                <div className="flex gap-2">
+                  <Button
+                    type="submit"
+                    disabled={pending || reason.trim().length < 10 || (!revoking && !recipient)}
+                  >
+                    {revoking ? 'Xác nhận thu hồi quyền' : 'Xác nhận cấp quyền'}
+                  </Button>
+                  {revoking && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={pending}
+                      onClick={() => beginRevoke(null)}
+                    >
+                      Hủy
+                    </Button>
+                  )}
+                </div>
+              </form>
+            )}
+          </>
+        )}
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        {message && <p role="status">{message}</p>}
+        {history && (
+          <section aria-label="Lịch sử cấp và thu hồi">
+            {audit.isPending ? (
+              <LoadingState />
+            ) : audit.isError ? (
+              <ErrorState
+                message="Không thể tải lịch sử cấp và thu hồi quyền."
+                onRetry={() => void audit.refetch()}
+              />
+            ) : !audit.data.length ? (
+              <EmptyState title="Chưa có lịch sử cấp và thu hồi quyền" />
+            ) : (
+              <ul className="divide-y rounded-lg border">
+                {audit.data.map((event) => (
+                  <li key={event.grant_id + event.action} className="space-y-1 p-3 text-sm">
+                    <p className="font-semibold">
+                      {event.action === 'GRANTED' ? 'Cấp quyền' : 'Thu hồi quyền'} ·{' '}
+                      {event.user_name ?? 'Tài khoản không còn hiển thị'} ·{' '}
+                      {departments[event.domain]}
+                    </p>
+                    <p>
+                      {event.actor_name ?? 'Chưa rõ người thực hiện'} ·{' '}
+                      {formatDateTime(event.occurred_at)}
+                    </p>
+                    {event.reason && <p>Lý do · {event.reason}</p>}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="mt-2 flex gap-2">
+              <Button variant="outline" disabled={!offset} onClick={() => setOffset(offset - 20)}>
+                Trang trước
               </Button>
               <Button
                 variant="outline"
-                size="sm"
-                disabled={(auditLogs.data?.length ?? 0) < 10}
-                onClick={() => setAuditOffset(auditOffset + 10)}
+                disabled={(audit.data?.length ?? 0) < 20}
+                onClick={() => setOffset(offset + 20)}
               >
-                Sau
+                Trang sau
               </Button>
             </div>
-          </div>
+          </section>
         )}
       </div>
     </Card>

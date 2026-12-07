@@ -18,6 +18,7 @@ import {
   API_ListSourceSystems,
 } from '@/api/admindata/datasets'
 import { getApiErrorMessage } from '@/api/http'
+import { DetailDrawer } from '@/components/page/detail-drawer'
 import { FilterForm, filterControlClassName } from '@/components/page/filter-bar'
 import {
   Button,
@@ -34,7 +35,7 @@ import {
 import { TableSkeleton } from '@/components/ui/table-skeleton'
 
 import { DATA_DOMAINS, domainLabel } from './data-helpers'
-import { DatasetOwner } from './dataset-owner'
+import { DatasetDetail } from './dataset-detail'
 
 const PAGE_SIZE = 20
 
@@ -315,9 +316,9 @@ export function DatasetsView() {
     <div className="space-y-5">
       <PageHeader
         icon={<Layers />}
-        breadcrumb={['Quản trị dữ liệu', 'Bộ dữ liệu (Datasets)']}
-        title="Quản lý bộ dữ liệu tầng Bronze"
-        description="Đăng ký và tra cứu các bộ dữ liệu Bronze đang hoạt động để phục vụ nạp dữ liệu và cấu hình Silver."
+        breadcrumb={['Quản trị dữ liệu', 'Bộ dữ liệu']}
+        title="Quản lý bộ dữ liệu"
+        description="Đăng ký bộ dữ liệu, quản lý phòng ban phụ trách và quy định tiếp nhận tệp."
         actions={
           <Button
             variant="primary"
@@ -506,93 +507,32 @@ export function DatasetsView() {
         )}
       </Card>
 
-      {/* Chi tiết bộ dữ liệu */}
-      {selectedId !== null && (
-        <Card
-          title={`Chi tiết bộ dữ liệu #${selectedId}`}
-          right={
-            <Button variant="ghost" onClick={() => setSelectedId(null)}>
-              Đóng
-            </Button>
-          }
-        >
-          {detailQuery.isPending ? (
-            <LoadingState />
-          ) : detailQuery.isError ? (
-            <ErrorState
-              message={getApiErrorMessage(detailQuery.error, 'Không tải được chi tiết bộ dữ liệu.')}
-              retrying={detailQuery.isFetching}
-              onRetry={() => void detailQuery.refetch()}
-            />
-          ) : (
-            <dl className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
-              <div>
-                <dt className="text-slate-500">Mã bộ dữ liệu</dt>
-                <dd className="mt-0.5 font-mono font-semibold text-slate-900">
-                  {detailQuery.data.dataset_code}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">Tên bộ dữ liệu</dt>
-                <dd className="mt-0.5 font-semibold text-slate-900">
-                  {detailQuery.data.dataset_name}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">Lĩnh vực</dt>
-                <dd className="mt-0.5">{domainLabel(detailQuery.data.domain)}</dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">Phòng ban sở hữu</dt>
-                <dd className="mt-0.5">
-                  {detailQuery.data.owner_department_id == null
-                    ? 'Chưa gán'
-                    : (departmentsQuery.data?.find(
-                        (department) =>
-                          department.department_id === detailQuery.data.owner_department_id
-                      )?.department_name ?? `#${detailQuery.data.owner_department_id}`)}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">Định dạng lưu trữ / Phiên bản</dt>
-                <dd className="mt-0.5 font-mono text-slate-900">
-                  {detailQuery.data.storage_format ?? '—'} · {detailQuery.data.version ?? '—'}
-                </dd>
-              </div>
-              <div className="sm:col-span-2">
-                <dt className="text-slate-500">Vị trí lưu trữ</dt>
-                <dd className="mt-0.5 break-all font-mono text-slate-900">
-                  {detailQuery.data.location ?? 'Chưa có dữ liệu Bronze'}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">Ngày tạo</dt>
-                <dd className="mt-0.5 text-slate-900">
-                  {formatDateTime(detailQuery.data.created_at)}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">Cập nhật</dt>
-                <dd className="mt-0.5 text-slate-900">
-                  {formatDateTime(detailQuery.data.updated_at)}
-                </dd>
-              </div>
-              {detailQuery.data.description && (
-                <div className="sm:col-span-4">
-                  <dt className="text-slate-500">Mô tả</dt>
-                  <dd className="mt-0.5 text-slate-700">{detailQuery.data.description}</dd>
-                </div>
-              )}
-            </dl>
-          )}
-          {detailQuery.data && (
-            <DatasetOwner
-              key={`${detailQuery.data.dataset_id}-${detailQuery.data.owner_department_id}`}
+      <DetailDrawer
+        open={selectedId !== null}
+        onClose={() => setSelectedId(null)}
+        title={detailQuery.data?.dataset_name ?? 'Chi tiết bộ dữ liệu'}
+      >
+        {detailQuery.isPending ? (
+          <LoadingState />
+        ) : detailQuery.isError ? (
+          <ErrorState
+            message={getApiErrorMessage(detailQuery.error, 'Không tải được chi tiết bộ dữ liệu.')}
+            onRetry={() => void detailQuery.refetch()}
+          />
+        ) : (
+          detailQuery.data && (
+            <DatasetDetail
+              key={detailQuery.data.dataset_id}
               dataset={detailQuery.data}
+              department={
+                departmentsQuery.data?.find(
+                  (department) => department.department_id === detailQuery.data.owner_department_id
+                )?.department_name
+              }
             />
-          )}
-        </Card>
-      )}
+          )
+        )}
+      </DetailDrawer>
     </div>
   )
 }

@@ -144,23 +144,6 @@ export function UserMenu({ role, onNavigate }: UserMenuProps) {
           <UserRound className="size-5 shrink-0" aria-hidden="true" />
           Hồ sơ cá nhân
         </Link>
-        <Dialog>
-          <DialogTrigger asChild>
-            <button type="button" className={actionClass}>
-              <Moon className="size-5 shrink-0" aria-hidden="true" />
-              Chế độ giao diện
-            </button>
-          </DialogTrigger>
-          <DialogContent className="max-w-[19rem] gap-3 rounded-xl p-4 sm:rounded-xl">
-            <DialogTitle className="px-8 text-center text-base leading-5">
-              Chế độ giao diện
-            </DialogTitle>
-            <DialogDescription className="sr-only">
-              Chọn giao diện sáng, tối hoặc theo hệ thống.
-            </DialogDescription>
-            <AppearanceSettings />
-          </DialogContent>
-        </Dialog>
         <button
           type="button"
           aria-label={isLoggingOut ? 'Đang đăng xuất…' : 'Đăng xuất'}

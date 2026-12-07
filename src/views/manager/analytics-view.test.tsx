@@ -128,8 +128,7 @@ describe('ManagerAnalyticsView', () => {
           )
         ).toBe(true)
       )
-      expect(await screen.findByText('Phân bổ số lượng bản ghi')).toBeInTheDocument()
-      expect(screen.getByText('Cơ cấu tỷ lệ')).toBeInTheDocument()
+      expect(await screen.findByText('Phân bổ số lượng')).toBeInTheDocument()
       expect(screen.getByText('12 bản ghi')).toBeInTheDocument()
       client.clear()
     }

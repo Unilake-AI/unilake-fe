@@ -1,10 +1,18 @@
 import { http } from '@/api/http'
 import type { components } from '@/api/schema'
 
-export type ReviewQueue = components['schemas']['ReviewQueue']
-export type ReviewProfile = components['schemas']['ReviewProfile']
+export type ReviewQueue = Omit<components['schemas']['ReviewQueue'], 'items'> & {
+  items: ReviewProfile[]
+}
+export type ReviewProfile = components['schemas']['ReviewProfile'] & {
+  dataset_name?: string | null
+  proposed_by?: string
+  proposed_at?: string
+  decided_at?: string
+}
 
 export interface ProfileRevisionItem {
+  definition?: ReviewProfile['definition']
   revision: number | string
   status: string
   fingerprint?: string
@@ -25,7 +33,15 @@ export interface ProfileRevisionItem {
 }
 
 export const API_ReviewQueue = async () =>
-  (await http.get<ReviewQueue>('/pipeline/profiles/review-queue')).data
+  (
+    await http.get<ReviewQueue>('/pipeline/profiles/review-queue', {
+      params: { pending_only: true },
+    })
+  ).data
+
+export const API_ReviewHistory = async () =>
+  (await http.get<ReviewQueue>('/pipeline/profiles/review-queue', { params: { history: true } }))
+    .data
 
 export const API_ProfileRevisions = async (profileId: string): Promise<ProfileRevisionItem[]> => {
   const res = await http.get<

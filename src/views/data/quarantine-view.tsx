@@ -32,9 +32,26 @@ import {
 import { TableSkeleton } from '@/components/ui/table-skeleton'
 import type { QualityIssueDetail } from '@/types/quality-issues'
 import type { QuarantineRecord } from '@/types/quarantine'
+import { formatIssueMessage } from '@/views/staff/staff-business-import'
 
 import { CreateIssuePanel } from './create-quality-issue-panel'
 import { domainLabel, formatCellValue } from './data-helpers'
+
+const severityLabels: Record<string, string> = {
+  CRITICAL: 'Nghiêm trọng',
+  ERROR: 'Lỗi',
+  WARNING: 'Cảnh báo',
+  INFO: 'Thông tin',
+}
+const actionLabels: Record<string, string> = {
+  BLOCK: 'Chặn công bố',
+  QUARANTINE: 'Cách ly dòng dữ liệu',
+  NORMALIZE: 'Chuẩn hóa giá trị',
+  REVIEW: 'Cần kiểm tra',
+}
+function issueText(issue: Record<string, unknown>, key: string) {
+  return typeof issue[key] === 'string' ? issue[key] : undefined
+}
 
 const PAGE_SIZE = 20
 
@@ -186,7 +203,7 @@ export function QuarantineView() {
       <PageHeader
         icon={<FileWarning />}
         breadcrumb={['Quản trị dữ liệu', 'Hồ sơ cách ly (Quarantine)']}
-        title="Quản lý hồ sơ cách ly (Quarantine)"
+        title="Dữ liệu cần sửa"
         description="Tra cứu các bản ghi bị loại trong quá trình Cleaning, xem vị trí dòng nguồn và dữ liệu gốc trong phạm vi cột cho phép."
       />
 
@@ -482,10 +499,6 @@ export function QuarantineView() {
             <div className="space-y-4 text-xs">
               <dl className="space-y-2">
                 <div className="flex justify-between gap-2">
-                  <dt className="text-slate-500">Record ID</dt>
-                  <dd className="font-mono text-slate-900">{detailQuery.data.record_id}</dd>
-                </div>
-                <div className="flex justify-between gap-2">
                   <dt className="text-slate-500">Tệp nguồn</dt>
                   <dd className="font-mono text-slate-900">
                     {typeof detailQuery.data.source.file_name === 'string'
@@ -494,15 +507,14 @@ export function QuarantineView() {
                   </dd>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <dt className="text-slate-500">Vị trí / Locator</dt>
+                  <dt className="text-slate-500">Dòng nguồn</dt>
                   <dd className="font-mono text-slate-900">
-                    Dòng {formatNumber(detailQuery.data.record_position)} (
-                    {detailQuery.data.locator})
+                    Dòng {formatNumber(detailQuery.data.record_position)}
                   </dd>
                 </div>
                 {typeof detailQuery.data.source.sheet_name === 'string' && (
                   <div className="flex justify-between gap-2">
-                    <dt className="text-slate-500">Sheet / Excel Row</dt>
+                    <dt className="text-slate-500">Trang tính và vị trí vật lý</dt>
                     <dd className="font-mono text-slate-900">
                       {detailQuery.data.source.sheet_name} · Dòng{' '}
                       {formatCellValue(detailQuery.data.source.excel_row_number)}
@@ -513,18 +525,44 @@ export function QuarantineView() {
 
               <div className="space-y-1.5">
                 <p className="font-semibold text-slate-800">Chi tiết lỗi kiểm tra</p>
-                <pre className="max-h-44 overflow-auto rounded-md border border-slate-200 bg-slate-50 p-2 font-mono text-[11px] text-slate-800">
-                  {JSON.stringify(detailQuery.data.issues, null, 2)}
-                </pre>
+                {detailQuery.data.issues.length ? (
+                  <ul className="space-y-2">
+                    {detailQuery.data.issues.map((issue, index) => {
+                      const severity =
+                        severityLabels[(issueText(issue, 'severity') ?? '').toUpperCase()]
+                      const action = actionLabels[(issueText(issue, 'action') ?? '').toUpperCase()]
+                      const field = issueText(issue, 'column') ?? issueText(issue, 'field')
+                      return (
+                        <li className="space-y-1 rounded-md border p-2" key={index}>
+                          <p className="font-medium">
+                            {formatIssueMessage(
+                              issueText(issue, 'code'),
+                              issueText(issue, 'reason') ?? issueText(issue, 'message')
+                            )}
+                          </p>
+                          <p className="text-muted-foreground">
+                            {[field, severity, action].filter(Boolean).join(' · ')}
+                          </p>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                ) : (
+                  <p>Chưa ghi nhận chi tiết quy tắc.</p>
+                )}
+                <details className="rounded border p-2">
+                  <summary className="cursor-pointer">Bằng chứng kỹ thuật</summary>
+                  <p className="break-all font-mono">
+                    {detailQuery.data.record_id} · {detailQuery.data.locator}
+                  </p>
+                </details>
               </div>
 
               {loadSourceForId === selectedRecordId && (
                 <div className="space-y-2 border-t border-slate-200 pt-3">
-                  <p className="font-semibold text-slate-800">
-                    Dữ liệu dòng nguồn (theo source_preview_columns)
-                  </p>
+                  <p className="font-semibold text-slate-800">Giá trị nguồn được phép xem</p>
                   {sourceQuery.isPending ? (
-                    <TableSkeleton columns={2} label="Đang đọc dòng nguồn từ Bronze…" />
+                    <TableSkeleton columns={2} label="Đang đọc dòng nguồn…" />
                   ) : sourceQuery.isError ? (
                     <ErrorState
                       message={getApiErrorMessage(

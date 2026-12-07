@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+
 import { AlertTriangle, ArrowRight } from 'lucide-react'
 
 import { formatNumber } from '@/components/page/page-parts'
@@ -32,7 +33,7 @@ export function AlertBanner({
         <p className="min-w-0 leading-snug">
           <span className="font-semibold">{formatNumber(failedCount)} lượt nạp thất bại</span>
           {failureRatePercent != null && (
-            <span> · Tỷ lệ lỗi {failureRatePercent.toFixed(1)}%</span>
+            <span> · Tỷ lệ lỗi <strong>{failureRatePercent.toFixed(1)}%</strong></span>
           )}
           {latestFailedLabel && (
             <span className="text-destructive/90"> · Mới nhất: {latestFailedLabel}</span>

@@ -47,3 +47,20 @@ export async function API_SetDatasetOwner(
     })
   ).data
 }
+
+export const API_GetDatasetStats = async () =>
+  (await http.get<{ active: number }>('/datasets/stats')).data
+
+export async function API_UpdateDataset(
+  id: number,
+  payload: {
+    dataset_name: string
+    description: string | null
+    expected_dataset_name: string
+    expected_description: string | null
+    upload_import_types?: string[] | null
+    expected_upload_import_types?: string[] | null
+  }
+) {
+  return (await http.patch<DatasetItem>(`/datasets/${id}`, payload)).data
+}

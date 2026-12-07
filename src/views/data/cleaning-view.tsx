@@ -16,6 +16,8 @@ import {
 import { toast } from 'sonner'
 
 import {
+  API_DiagnoseBronze,
+  API_GetCourseQualityProfile,
   API_GetCleaningReport,
   API_GetCleaningRun,
   API_ListCleaningRuns,
@@ -23,7 +25,7 @@ import {
   API_RunCleaning,
 } from '@/api/admindata/cleaning'
 import { API_GetCleaningSetup } from '@/api/admindata/cleaning-setup'
-import { API_ListProfiles } from '@/api/admindata/profiles'
+import { API_CreateProfile, API_ListProfiles } from '@/api/admindata/profiles'
 import { getApiErrorMessage } from '@/api/http'
 import { API_ListIngestionJobs } from '@/api/shared/ingestion'
 import { filterBarClassName, filterControlClassName } from '@/components/page/filter-bar'
@@ -41,6 +43,8 @@ import {
   statusLabel,
   statusTone,
 } from '@/components/page/page-parts'
+import { QualityEvidence } from '@/components/page/quality-evidence'
+import type { QualityEvidenceData } from '@/components/page/quality-evidence'
 import {
   Dialog,
   DialogContent,
@@ -363,15 +367,44 @@ export function CleaningView({ initialJobId }: { initialJobId?: number }) {
 
   const parsedJobId = Number(selectedJobId)
   const selectedJob = (bronzeJobsQuery.data ?? []).find((j) => j.ingestion_job_id === parsedJobId)
+  const bronzeOnly = selectedJob?.bronze_only === true
+  const qualityReview = selectedJob?.quality_review === true
+  const courseProfile = useQuery({
+    queryKey: ['course-quality-profile', parsedJobId],
+    queryFn: () => API_GetCourseQualityProfile(parsedJobId),
+    enabled: qualityReview,
+    retry: false,
+  })
+  const registerCourseProfile = useMutation({
+    mutationFn: ({
+      profile_id,
+      definition,
+    }: Awaited<ReturnType<typeof API_GetCourseQualityProfile>>) =>
+      API_CreateProfile({ profile_id, definition }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['silver-profiles'] })
+      toast.success('Đã gửi cấu hình để chủ sở hữu lĩnh vực phê duyệt.')
+    },
+  })
+
+  const diagnostics = useMutation({
+    mutationFn: API_DiagnoseBronze,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['cleaning-runs'] })
+      await queryClient.invalidateQueries({ queryKey: ['quarantine-records'] })
+    },
+  })
   const profiles = useMemo(() => profilesQuery.data ?? [], [profilesQuery.data])
   const setupQuery = useQuery({
     queryKey: ['cleaning-setup', parsedJobId],
     queryFn: () => API_GetCleaningSetup(parsedJobId),
-    enabled: Boolean(selectedJob),
+    enabled: Boolean(selectedJob) && !bronzeOnly && !qualityReview,
     retry: false,
   })
 
   const compatibleProfiles = useMemo(() => {
+    if (qualityReview)
+      return profiles.filter((p) => p.profile_id === courseProfile.data?.profile_id)
     if (!selectedJob || !setupQuery.data) return []
     const columns = new Set(setupQuery.data.columns.map((column) => column.name))
     return profiles.filter((profile) => {
@@ -388,7 +421,7 @@ export function CleaningView({ initialJobId }: { initialJobId?: number }) {
         expected.every((name) => columns.has(name))
       )
     })
-  }, [profiles, selectedJob, setupQuery.data])
+  }, [profiles, selectedJob, setupQuery.data, qualityReview, courseProfile.data])
   // Tự chọn khi chỉ có một cách xử lý khớp cả nguồn, bộ dữ liệu và các cột trong file.
   const sourceProfiles = compatibleProfiles.filter(
     (profile) => profile.definition.identity_mode === 'source'
@@ -404,6 +437,7 @@ export function CleaningView({ initialJobId }: { initialJobId?: number }) {
     parsedJobId > 0 &&
     Boolean(effectiveProfileId) &&
     profileCompatible &&
+    (!qualityReview || compatibleProfiles.some((p) => p.approval_status === 'APPROVED')) &&
     !previewMutation.isPending &&
     !runMutation.isPending
 
@@ -435,6 +469,8 @@ export function CleaningView({ initialJobId }: { initialJobId?: number }) {
                 setSelectedProfileId('')
                 previewMutation.reset()
                 runMutation.reset()
+                diagnostics.reset()
+                registerCourseProfile.reset()
               }}
             >
               <option value="">
@@ -448,54 +484,70 @@ export function CleaningView({ initialJobId }: { initialJobId?: number }) {
             </select>
           </div>
 
-          <div className="space-y-1.5">
-            <label htmlFor="clean-profile" className="block text-xs font-semibold text-slate-700">
-              2. Cách xử lý đã lưu
-            </label>
-            <select
-              id="clean-profile"
-              className={inputClass}
-              value={effectiveProfileId}
-              onChange={(e) => {
-                setSelectedProfileId(e.target.value)
-                previewMutation.reset()
-                runMutation.reset()
-              }}
-            >
-              <option value="">
-                {profilesQuery.isPending ? 'Đang tải cách xử lý…' : 'Chưa chọn cách xử lý đã lưu'}
-              </option>
-              {compatibleProfiles.map((prof) => (
-                <option key={prof.profile_id} value={prof.profile_id}>
-                  {prof.definition.entity} ·{' '}
-                  {prof.definition.identity_mode === 'source' ? 'Giữ mã nguồn' : 'Hợp nhất mã'} ·
-                  Bản {prof.revision}
-                </option>
-              ))}
-            </select>
-            {selectedJob && !setupQuery.isPending && compatibleProfiles.length === 0 && (
-              <p className="text-[11px] text-amber-700">
-                Chưa có cách xử lý khớp với file này. Hãy xem gợi ý và thiết lập ở bên dưới.
-              </p>
-            )}
-          </div>
+          {!bronzeOnly && (
+            <>
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="clean-profile"
+                  className="block text-xs font-semibold text-slate-700"
+                >
+                  2. Cách xử lý đã lưu
+                </label>
+                <select
+                  id="clean-profile"
+                  className={inputClass}
+                  value={effectiveProfileId}
+                  onChange={(e) => {
+                    setSelectedProfileId(e.target.value)
+                    previewMutation.reset()
+                    runMutation.reset()
+                  }}
+                >
+                  <option value="">
+                    {profilesQuery.isPending
+                      ? 'Đang tải cách xử lý…'
+                      : 'Chưa chọn cách xử lý đã lưu'}
+                  </option>
+                  {compatibleProfiles.map((prof) => (
+                    <option key={prof.profile_id} value={prof.profile_id}>
+                      {prof.definition.entity} ·{' '}
+                      {prof.definition.identity_mode === 'source' ? 'Giữ mã nguồn' : 'Hợp nhất mã'}{' '}
+                      · Bản {prof.revision}
+                    </option>
+                  ))}
+                </select>
+                {selectedJob &&
+                  !qualityReview &&
+                  !setupQuery.isPending &&
+                  compatibleProfiles.length === 0 && (
+                    <p className="text-[11px] text-amber-700">
+                      Chưa có cách xử lý khớp với file này. Hãy xem gợi ý và thiết lập ở bên dưới.
+                    </p>
+                  )}
+              </div>
 
-          <details className="space-y-1.5">
-            <summary className="cursor-pointer text-xs font-semibold">Tùy chọn nâng cao</summary>
-            <label
-              htmlFor="clean-base-snapshot"
-              className="block text-xs font-semibold text-slate-700"
-            >
-              Phiên bản Silver dùng làm cơ sở
-            </label>
-            <input
-              id="clean-base-snapshot"
-              className={`${inputClass} font-mono`}
-              value={baseSnapshot}
-              onChange={(e) => setBaseSnapshot(e.target.value)}
-              placeholder="active"
-            />
-          </details>
+              {!qualityReview && (
+                <details className="space-y-1.5">
+                  <summary className="cursor-pointer text-xs font-semibold">
+                    Tùy chọn nâng cao
+                  </summary>
+                  <label
+                    htmlFor="clean-base-snapshot"
+                    className="block text-xs font-semibold text-slate-700"
+                  >
+                    Phiên bản Silver dùng làm cơ sở
+                  </label>
+                  <input
+                    id="clean-base-snapshot"
+                    className={`${inputClass} font-mono`}
+                    value={baseSnapshot}
+                    onChange={(e) => setBaseSnapshot(e.target.value)}
+                    placeholder="active"
+                  />
+                </details>
+              )}
+            </>
+          )}
         </div>
 
         {Boolean(effectiveProfileId) && !profileCompatible && (
@@ -520,10 +572,10 @@ export function CleaningView({ initialJobId }: { initialJobId?: number }) {
             message={getApiErrorMessage(profilesQuery.error, 'Không thể tải cách xử lý đã lưu.')}
           />
         )}
-        {selectedJob && setupQuery.isPending && (
+        {selectedJob && !bronzeOnly && !qualityReview && setupQuery.isPending && (
           <p className="mt-4 text-sm">Đang đọc file để gợi ý cách xử lý…</p>
         )}
-        {selectedJob && setupQuery.isError && (
+        {selectedJob && !bronzeOnly && !qualityReview && setupQuery.isError && (
           <ErrorState
             message={getApiErrorMessage(setupQuery.error, 'Không thể đọc file Bronze để gợi ý.')}
           />
@@ -567,33 +619,101 @@ export function CleaningView({ initialJobId }: { initialJobId?: number }) {
             xử lý”. File có dòng lỗi vẫn được kiểm tra khi chạy làm sạch.
           </p>
         )}
-        <div className="mt-4 flex flex-wrap justify-end gap-2">
-          <Button
-            reading={previewMutation.isPending}
-            variant="outline"
-            disabled={!canExecute}
-            onClick={() =>
-              previewMutation.mutate({ jobId: parsedJobId, profileId: effectiveProfileId })
-            }
-            icon={<Eye className="size-3.5" aria-hidden="true" />}
-          >
-            {previewMutation.isPending ? 'Đang xem trước…' : 'Xem trước (Preview)'}
-          </Button>
-          <Button
-            loading={runMutation.isPending}
-            variant="primary"
-            disabled={!canExecute}
-            onClick={() => setConfirmRunOpen(true)}
-            icon={<Play className="size-3.5" aria-hidden="true" />}
-          >
-            {runMutation.isPending ? 'Đang chạy Cleaning…' : 'Chạy Cleaning & Xuất bản Silver'}
-          </Button>
-        </div>
+        {qualityReview && (
+          <div className="mt-4 space-y-2">
+            <QualityEvidence evidence={courseProfile.data?.quality_evidence} preview />
+            {courseProfile.isError && (
+              <ErrorState
+                message={getApiErrorMessage(
+                  courseProfile.error,
+                  'Không thể chuẩn bị cấu hình kiểm tra.'
+                )}
+              />
+            )}
+            {courseProfile.data && !compatibleProfiles.length && (
+              <Button
+                disabled={registerCourseProfile.isPending}
+                onClick={() =>
+                  courseProfile.data && registerCourseProfile.mutate(courseProfile.data)
+                }
+              >
+                Gửi cấu hình để phê duyệt
+              </Button>
+            )}
+            {compatibleProfiles.length > 0 && !canExecute && (
+              <p role="status">Cấu hình cần quyết định phê duyệt còn hiệu lực.</p>
+            )}
+            {registerCourseProfile.isError && (
+              <ErrorState
+                message={getApiErrorMessage(
+                  registerCourseProfile.error,
+                  'Không lưu được cấu hình.'
+                )}
+              />
+            )}
+          </div>
+        )}
+        {bronzeOnly && (
+          <div className="mt-4 space-y-2">
+            <p>Kiểm tra dữ liệu Bronze và lưu hồ sơ các dòng lỗi. Silver giữ nguyên.</p>
+            <Button loading={diagnostics.isPending} onClick={() => diagnostics.mutate(parsedJobId)}>
+              Kiểm tra Bronze
+            </Button>
+            {diagnostics.isError && (
+              <ErrorState
+                message={getApiErrorMessage(diagnostics.error, 'Kiểm tra Bronze thất bại.')}
+              />
+            )}
+            {diagnostics.data?.status === 'BLOCKED' && (
+              <ul role="alert">
+                {diagnostics.data.issues.map((issue, index) => (
+                  <li key={index}>
+                    {issue.field ? `${issue.field} · ` : ''}
+                    {issue.code}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {diagnostics.data?.status === 'DIAGNOSED' && (
+              <p role="status">
+                Đã đọc {diagnostics.data.records_read} dòng ·{diagnostics.data.records_passed} qua
+                kiểm tra ·{diagnostics.data.records_quarantined} cách ly · Lượt{' '}
+                {diagnostics.data.run_id}
+              </p>
+            )}
+          </div>
+        )}
+        {!bronzeOnly && (
+          <div className="mt-4 flex flex-wrap justify-end gap-2">
+            <Button
+              reading={previewMutation.isPending}
+              variant="outline"
+              disabled={!canExecute || qualityReview}
+              onClick={() =>
+                previewMutation.mutate({ jobId: parsedJobId, profileId: effectiveProfileId })
+              }
+              icon={<Eye className="size-3.5" aria-hidden="true" />}
+            >
+              {previewMutation.isPending ? 'Đang xem trước…' : 'Xem trước (Preview)'}
+            </Button>
+            <Button
+              loading={runMutation.isPending}
+              variant="primary"
+              disabled={!canExecute}
+              onClick={() => setConfirmRunOpen(true)}
+              icon={<Play className="size-3.5" aria-hidden="true" />}
+            >
+              {runMutation.isPending ? 'Đang chạy Cleaning…' : 'Chạy Cleaning & Xuất bản Silver'}
+            </Button>
+          </div>
+        )}
       </Card>
 
       {previewMutation.data && <PreviewOutcome preview={previewMutation.data} />}
 
+      <QualityEvidence evidence={diagnostics.data?.quality_evidence} />
       {runMutation.data && <CleaningExecutionOutcome result={runMutation.data} />}
+      <QualityEvidence evidence={runMutation.data?.quality_evidence} />
 
       {/* Lịch sử Cleaning Runs */}
       <Card title="Lịch sử lượt chạy Cleaning (Cleaning Runs)" bodyClassName="p-0">
@@ -868,6 +988,11 @@ export function CleaningView({ initialJobId }: { initialJobId?: number }) {
                           )
                         )}
                       </p>
+                      <QualityEvidence
+                        evidence={
+                          runReportQuery.data.quality_evidence as QualityEvidenceData | undefined
+                        }
+                      />
                       <CleaningIssues issues={reportIssues(runReportQuery.data)} />
                       <details>
                         <summary className="cursor-pointer text-slate-500">
@@ -918,7 +1043,7 @@ export function CleaningView({ initialJobId }: { initialJobId?: number }) {
                 runMutation.mutate({
                   jobId: parsedJobId,
                   profileId: effectiveProfileId,
-                  snapshot: baseSnapshot.trim() || null,
+                  snapshot: qualityReview ? 'active' : baseSnapshot.trim() || null,
                 })
               }
             >

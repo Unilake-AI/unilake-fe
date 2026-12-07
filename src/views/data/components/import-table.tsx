@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+
 import { RotateCcw } from 'lucide-react'
 
 import { EmptyState, Tag, formatDateTime, statusLabel, statusTone } from '@/components/page/page-parts'
@@ -28,11 +29,11 @@ export function ImportTable({
   onRetry,
 }: ImportTableProps) {
   if (loading) {
-    return <TableSkeleton columns={5} label="Đang tải danh sách lượt nạp gần đây…" />
+    return <TableSkeleton columns={5} label="Đang tải các lần nạp gần đây…" />
   }
 
   if (jobs.length === 0) {
-    return <EmptyState title="Chưa có lượt nạp dữ liệu nào" />
+    return <EmptyState title="Chưa có lần nạp dữ liệu nào" />
   }
 
   return (

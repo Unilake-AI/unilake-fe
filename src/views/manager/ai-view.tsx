@@ -33,7 +33,7 @@ function formatCell(value: unknown): string {
   if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
     return String(value)
   }
-  return JSON.stringify(value) ?? '—'
+  return 'Chưa có diễn giải'
 }
 
 const MANAGER_SUGGESTIONS: Record<BusinessDomain, string[]> = {
@@ -273,14 +273,6 @@ function ManagerHistoryTab({ domain, userId }: { domain: string; userId: number 
                 {detailQuery.data.answer}
               </div>
             )}
-            {detailQuery.data.sql && (
-              <div>
-                <p className="mb-1 font-semibold text-slate-700">Câu lệnh SQL phát sinh</p>
-                <pre className="overflow-x-auto rounded-lg border border-slate-200 bg-slate-900 p-3 font-mono text-[11px] text-slate-100">
-                  {detailQuery.data.sql}
-                </pre>
-              </div>
-            )}
             {detailQuery.data.rows && detailQuery.data.rows.length > 0 && (
               <div className="overflow-x-auto rounded-lg border border-slate-200">
                 <table className="w-full text-left text-xs">
@@ -288,7 +280,7 @@ function ManagerHistoryTab({ domain, userId }: { domain: string; userId: number 
                     <tr>
                       {Object.keys(detailQuery.data.rows[0] ?? {}).map((col) => (
                         <th key={col} className="px-3 py-2 font-medium">
-                          {col}
+                          {label(col)}
                         </th>
                       ))}
                     </tr>

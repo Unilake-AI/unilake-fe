@@ -31,7 +31,8 @@ export function useAuth() {
   } = useQuery({
     queryKey: ['auth', 'me'],
     queryFn: API_GetCurrentUser,
-    staleTime: 60_000,
+    staleTime: 0,
+    refetchOnMount: 'always',
     retry: false,
   })
 

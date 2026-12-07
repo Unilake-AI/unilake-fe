@@ -397,3 +397,11 @@ export async function API_ListPendingValueMappingScopes(offset: number) {
     >('/ingestion/mapping/value-requests', { params: { offset } })
   ).data
 }
+
+export async function API_GetQualityReviewAvailability(datasetId: number, workflow: string) {
+  const res = await http.get<{ eligible: boolean; isolatable_fields?: string[] }>(
+    `/ingestion/imports/quality-review/${datasetId}`,
+    { params: { workflow } }
+  )
+  return res.data
+}

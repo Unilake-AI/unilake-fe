@@ -1,6 +1,6 @@
 import { StaffIngestionView } from '@/views/staff/staff-ingestion-view'
 
-export const metadata = { title: 'Lịch sử nạp dữ liệu | UniLake AI' }
+export const metadata = { title: 'Theo dõi nạp dữ liệu | UniLake AI' }
 
 export default async function StaffIngestionPage({
   searchParams,

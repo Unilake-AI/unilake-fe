@@ -29,7 +29,7 @@ describe('StaffIngestionView', () => {
     vi.restoreAllMocks()
   })
 
-  it('hiển thị trạng thái Bronze và không tải lịch sử thử lại hoặc tiến trình Silver', async () => {
+  it('hiển thị kết quả tiếp nhận và chỉ tải tiến trình khi mở chi tiết', async () => {
     const trackedPaths: string[] = []
     const trackedParams: unknown[] = []
     http.defaults.adapter = (config) => {
@@ -171,7 +171,7 @@ describe('StaffIngestionView', () => {
       const user = userEvent.setup()
 
       const detailBtn = await screen.findByRole('button', { name: 'Xem chi tiết #101' })
-      expect(screen.getByRole('columnheader', { name: 'Trạng thái Bronze' })).toBeVisible()
+      expect(screen.getByRole('columnheader', { name: 'Trạng thái tiếp nhận' })).toBeVisible()
       expect(screen.getByText('Không thành công')).toBeInTheDocument()
       expect(screen.getAllByText('Chờ thử lại').length).toBeGreaterThanOrEqual(2)
 
