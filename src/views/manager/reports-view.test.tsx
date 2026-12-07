@@ -309,6 +309,7 @@ describe('ManagerReportsView', () => {
     fireEvent.change(screen.getByLabelText('Người phụ trách'), {
       target: { value: 'hr_staff' },
     })
+    fireEvent.click(screen.getByRole('button', { name: 'Tìm kiếm' }))
     await waitFor(() =>
       expect(
         calls.some(

@@ -10,7 +10,7 @@ import { getApiErrorMessage } from '@/api/http'
 import { API_ManagerCatalog } from '@/api/manager/catalog'
 import { API_ManagerAnalysisOptions, API_ManagerAnalytics } from '@/api/manager/reports'
 import type { AnalyticsFilters, ManagerContext } from '@/api/manager/reports'
-import { filterControlClassName } from '@/components/page/filter-bar'
+import { FilterForm, filterControlClassName } from '@/components/page/filter-bar'
 import {
   PageHeader,
   Button,

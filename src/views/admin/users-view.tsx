@@ -48,7 +48,7 @@ import type {
 import { getApiErrorCode, getApiErrorMessage } from '@/api/http'
 import { approvalManagementKey, grantDomainOwner } from '@/api/shared/domain-owners'
 import { DomainOwners } from '@/components/page/domain-owners'
-import { filterBarClassName, filterControlClassName } from '@/components/page/filter-bar'
+import { FilterForm, filterControlClassName } from '@/components/page/filter-bar'
 import { Card, EmptyState, KpiCard, PageHeader, Tag } from '@/components/page/page-parts'
 import { Button } from '@/components/ui/button'
 import {
@@ -703,6 +703,7 @@ function LinkEmployeeModal({
   onLinked: () => void
 }) {
   const [employeeId, setEmployeeId] = useState('')
+  const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
@@ -747,16 +748,19 @@ function LinkEmployeeModal({
           </DialogDescription>
         </DialogHeader>
 
-        <form className="space-y-4 pt-2" onSubmit={(e) => void handleSubmit(e)}>
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-slate-700">Tìm kiếm nhân viên</label>
+        <FilterForm autoSubmit={false} onSubmit={() => setSearch(searchInput.trim())}>
+          <label className="min-w-0 flex-1 space-y-1">
+            <span className="sr-only">Tìm kiếm nhân viên</span>
             <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              type="search"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Tìm theo tên hoặc mã nhân viên…"
             />
-          </div>
+          </label>
+        </FilterForm>
 
+        <form className="space-y-4 pt-2" onSubmit={(e) => void handleSubmit(e)}>
           <div className="max-h-40 space-y-1 overflow-y-auto rounded-md border p-2 text-xs">
             {employeesQuery.isPending && <p className="text-slate-500">Đang tìm nhân viên…</p>}
             {employeesQuery.data?.map((emp) => (
@@ -1220,6 +1224,7 @@ export function UsersView() {
   )
 
   // Search & Pagination
+  const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [offset, setOffset] = useState(0)
   const limit = 20
@@ -1385,7 +1390,13 @@ export function UsersView() {
 
         {/* TAB 1: ACCOUNTS LIST */}
         <TabsContent value="accounts" className="space-y-4 pt-2">
-          <div className={filterBarClassName}>
+          <FilterForm
+            autoSubmit={false}
+            onSubmit={() => {
+              setSearch(searchInput.trim())
+              setOffset(0)
+            }}
+          >
             <label className="relative">
               <span className="sr-only">Tìm theo tên đăng nhập</span>
               <Search
@@ -1396,14 +1407,11 @@ export function UsersView() {
                 type="search"
                 className={`${filterControlClassName} w-64 pl-8`}
                 placeholder="Tìm theo tên đăng nhập…"
-                value={search}
-                onChange={(event) => {
-                  setSearch(event.target.value)
-                  setOffset(0)
-                }}
+                value={searchInput}
+                onChange={(event) => setSearchInput(event.target.value)}
               />
             </label>
-          </div>
+          </FilterForm>
           <Card
             title="Danh sách tài khoản và phân quyền"
             subtitle="Xem xét, gán vai trò, quản lý trạng thái tài khoản và liên kết hồ sơ nhân sự"

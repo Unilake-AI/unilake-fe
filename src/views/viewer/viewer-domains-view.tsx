@@ -17,6 +17,7 @@ import {
 } from '@/api/viewer'
 import type { ViewerContext } from '@/api/viewer'
 import { DetailDrawer } from '@/components/page/detail-drawer'
+import { FilterForm, filterControlClassName } from '@/components/page/filter-bar'
 import {
   PageHeader,
   Button,
@@ -112,6 +113,7 @@ function ViewerDomainsWorkspace({ context: _context }: { context: ViewerContext 
   // Filter states for analytics
   const [selectedEntity, setSelectedEntity] = useState<string>('')
   const [selectedMetric, setSelectedMetric] = useState<string>('record_count')
+  const [dimensionValueInput, setDimensionValueInput] = useState('')
   const [dimensionValue, setDimensionValue] = useState<string>('')
   const [analyticsPage, setAnalyticsPage] = useState<number>(0)
   const analyticsPageSize = 20
@@ -130,6 +132,7 @@ function ViewerDomainsWorkspace({ context: _context }: { context: ViewerContext 
       }
       setSelectedEntity('')
       setSelectedMetric('record_count')
+      setDimensionValueInput('')
       setDimensionValue('')
       setAnalyticsPage(0)
       setDatasetPage(0)
@@ -347,19 +350,24 @@ function ViewerDomainsWorkspace({ context: _context }: { context: ViewerContext 
 
             {/* Dimension value filter (nếu metric có _by_) */}
             {selectedMetric.includes('_by_') && (
-              <div className="flex items-center gap-1.5 text-xs text-slate-700">
-                <span>Nhóm:</span>
-                <input
-                  type="text"
-                  placeholder="Lọc theo giá trị nhóm…"
-                  value={dimensionValue}
-                  onChange={(e) => {
-                    setDimensionValue(e.target.value)
-                    setAnalyticsPage(0)
-                  }}
-                  className="shadow-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-700 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-                />
-              </div>
+              <FilterForm
+                autoSubmit={false}
+                onSubmit={() => {
+                  setDimensionValue(dimensionValueInput.trim())
+                  setAnalyticsPage(0)
+                }}
+              >
+                <label className="flex min-w-0 items-center gap-1.5 text-xs text-slate-700">
+                  <span>Nhóm</span>
+                  <input
+                    type="search"
+                    placeholder="Lọc theo giá trị nhóm…"
+                    value={dimensionValueInput}
+                    onChange={(e) => setDimensionValueInput(e.target.value)}
+                    className={filterControlClassName}
+                  />
+                </label>
+              </FilterForm>
             )}
           </div>
         </div>

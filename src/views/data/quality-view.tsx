@@ -32,7 +32,7 @@ import {
   API_ListQualityIssues,
   API_GetQualityIssueStats,
 } from '@/api/shared/quality-issues'
-import { filterBarClassName, filterControlClassName } from '@/components/page/filter-bar'
+import { FilterForm, filterControlClassName } from '@/components/page/filter-bar'
 import {
   Button,
   Card,
@@ -612,6 +612,7 @@ export function QualityView({
   const [showCreate, setShowCreate] = useState(false)
   const [statusFilter, setStatusFilter] = useState<string>(initialStatus)
   const [departmentFilter, setDepartmentFilter] = useState('')
+  const [assigneeInput, setAssigneeInput] = useState('')
   const [assigneeFilter, setAssigneeFilter] = useState('')
   const [offset, setOffset] = useState(0)
   const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null)
@@ -707,7 +708,13 @@ export function QualityView({
       </div>
 
       {/* Bộ lọc */}
-      <div className={filterBarClassName}>
+      <FilterForm
+        autoSubmit={false}
+        onSubmit={() => {
+          setAssigneeFilter(assigneeInput.trim())
+          setOffset(0)
+        }}
+      >
         <div className="min-w-0 max-w-full">
           <label htmlFor="admin-qi-status" className="sr-only">
             Trạng thái
@@ -755,16 +762,13 @@ export function QualityView({
           <input
             id="admin-qi-assignee"
             inputMode="numeric"
-            value={assigneeFilter}
-            onChange={(e) => {
-              setAssigneeFilter(e.target.value)
-              setOffset(0)
-            }}
+            value={assigneeInput}
+            onChange={(e) => setAssigneeInput(e.target.value)}
             placeholder="ID người phụ trách"
             className={filterControlClassName}
           />
         </div>
-      </div>
+      </FilterForm>
 
       <div className="grid gap-4 xl:grid-cols-[1fr_460px]">
         <Card title="Danh sách yêu cầu xử lý" bodyClassName="p-0">
