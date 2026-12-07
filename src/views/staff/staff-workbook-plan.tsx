@@ -70,11 +70,11 @@ export function WorkbookBatchTracker({
       void queryClient.invalidateQueries({ queryKey: ['datasets'] })
     }
   }, [stepSignature, queryClient])
-  if (result.isPending) return <LoadingState label="Đang tải tiến độ workbook…" />
+  if (result.isPending) return <LoadingState label="Đang tải tiến độ đợt nạp…" />
   if (result.isError)
     return (
       <ErrorState
-        message={getApiErrorMessage(result.error, 'Không tải được tiến độ workbook.')}
+        message={getApiErrorMessage(result.error, 'Không tải được tiến độ đợt nạp.')}
         onRetry={() => void result.refetch()}
       />
     )
@@ -90,12 +90,12 @@ export function WorkbookBatchTracker({
 
   return (
     <section
-      aria-label="Tiến độ workbook"
+      aria-label="Tiến độ đợt nạp"
       className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          {isRunning && <Loader2 className="text-primary size-4 animate-spin" aria-hidden="true" />}
+          {isRunning && <Loader2 className="size-4 animate-spin text-primary" aria-hidden="true" />}
           {!isRunning && totalSteps > 0 && syncedSteps === totalSteps && (
             <CheckCircle2 className="size-4 text-emerald-600" aria-hidden="true" />
           )}
@@ -105,7 +105,7 @@ export function WorkbookBatchTracker({
           <h3 className="font-semibold text-slate-900">{result.data.source_filename}</h3>
         </div>
         <Link
-          className="text-primary text-xs font-medium hover:underline"
+          className="text-xs font-medium text-primary hover:underline"
           href={`/staff/ingestion/workbooks/${batchId}`}
         >
           Xem tiến độ chi tiết
@@ -121,7 +121,7 @@ export function WorkbookBatchTracker({
         </div>
         <div
           role="progressbar"
-          aria-label="Tiến độ đồng bộ workbook"
+          aria-label="Tiến độ hoàn tất đợt nạp"
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={overallPercent}
@@ -133,7 +133,7 @@ export function WorkbookBatchTracker({
                 ? 'bg-rose-500'
                 : syncedSteps === totalSteps && totalSteps > 0
                   ? 'bg-emerald-500'
-                  : 'bg-primary animate-pulse'
+                  : 'animate-pulse bg-primary'
             }`}
             style={{ width: `${Math.max(overallPercent, isRunning ? 12 : 0)}%` }}
           />
@@ -165,7 +165,7 @@ export function WorkbookBatchTracker({
                   </p>
                   <p className="flex items-center gap-1.5 text-xs text-slate-600">
                     {step.status === 'PROCESSING' && (
-                      <Loader2 className="text-primary size-3 animate-spin" aria-hidden="true" />
+                      <Loader2 className="size-3 animate-spin text-primary" aria-hidden="true" />
                     )}
                     {statuses[step.status]}
                   </p>
@@ -176,7 +176,7 @@ export function WorkbookBatchTracker({
                   )}
                 </div>
                 <Link
-                  className="text-primary shrink-0 text-xs font-medium hover:underline"
+                  className="shrink-0 text-xs font-medium text-primary hover:underline"
                   href={`/staff/ingestion?jobId=${step.job_id}`}
                 >
                   Xem chi tiết
@@ -367,7 +367,7 @@ export function StaffWorkbookPlan({
   }
   return (
     <section
-      aria-label="Kế hoạch nạp workbook"
+      aria-label="Kế hoạch nạp tệp Excel"
       className="flex flex-col rounded-xl border border-slate-200 bg-white text-sm shadow-sm"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3">
@@ -557,7 +557,7 @@ export function StaffWorkbookPlan({
             role="alert"
             className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700"
           >
-            {getApiErrorMessage(confirm.error, 'Không xác nhận được batch.')}
+            {getApiErrorMessage(confirm.error, 'Không xác nhận được đợt nạp.')}
           </p>
         )}
       </div>

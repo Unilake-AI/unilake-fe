@@ -46,6 +46,7 @@ import type {
   ValidationErrorItem,
 } from '@/api/admin/client'
 import { getApiErrorCode, getApiErrorMessage } from '@/api/http'
+import { approvalManagementKey, grantDomainOwner } from '@/api/shared/domain-owners'
 import { DomainOwners } from '@/components/page/domain-owners'
 import { FilterForm, filterControlClassName } from '@/components/page/filter-bar'
 import { Card, EmptyState, KpiCard, PageHeader, Tag } from '@/components/page/page-parts'
@@ -129,8 +130,8 @@ const AUDIT_ACTIONS: Record<string, string> = {
   ACCOUNT_UNLOCKED: 'Mở khóa tài khoản',
   ROLES_UPDATED: 'Đổi vai trò',
   ACCOUNT_ACCESS_UPDATED: 'Cập nhật quyền truy cập',
-  GRANTED: 'Cấp quyền Domain Owner',
-  REVOKED: 'Thu hồi quyền Domain Owner',
+  GRANTED: 'Cấp quyền phê duyệt',
+  REVOKED: 'Thu hồi quyền phê duyệt',
   EMPLOYEE_LINKED: 'Liên kết hồ sơ nhân viên',
   ASSIGNMENT_CREATED: 'Tạo phân công nhân sự',
 }
@@ -833,6 +834,10 @@ function CreateAssignmentModal({
   onCreated: () => void
   initialAccount?: Account | null
 }) {
+  const client = useQueryClient()
+  const [grantApproval, setGrantApproval] = useState(false)
+  const [grantReason, setGrantReason] = useState('')
+  const [assignmentSaved, setAssignmentSaved] = useState(false)
   const [employeeId, setEmployeeId] = useState(
     initialAccount?.employee_id ? String(initialAccount.employee_id) : ''
   )
@@ -854,6 +859,23 @@ function CreateAssignmentModal({
   const [error, setError] = useState('')
 
   const orgQuery = useQuery({ queryKey: ['admin', 'organization'], queryFn: getOrganization })
+  const departmentCode = orgQuery.data?.departments.find(
+    (department) => String(department.department_id) === departmentId
+  )?.department_code
+  const approvalDomain =
+    departmentCode === 'PNS' && initialAccount?.roles.includes('HR_MANAGER')
+      ? 'hr'
+      : departmentCode === 'PDT' && initialAccount?.roles.includes('ACADEMIC_MANAGER')
+        ? 'academic'
+        : departmentCode === 'PTS' && initialAccount?.roles.includes('ADMISSIONS_MANAGER')
+          ? 'admissions'
+          : null
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(
+    new Date()
+  )
+  const eligibleAssignment = Boolean(
+    approvalDomain && startDate <= today && (!endDate || endDate >= today)
+  )
   const employeesQuery = useQuery({
     queryKey: ['admin', 'employees', 'assignment-picker', employeeSearch],
     queryFn: () => listEmployees(employeeSearch.trim(), 0, 20),
@@ -887,12 +909,18 @@ function CreateAssignmentModal({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (assignmentSaved) return
     if (!employeeId || !departmentId || !positionId || !startDate) {
       setError('Vui lòng điền đầy đủ các thông tin bắt buộc.')
       return
     }
     if (endDate.trim() && endDate.trim() < startDate) {
       setError('Ngày kết thúc phải từ ngày bắt đầu trở đi.')
+      return
+    }
+
+    if (grantApproval && (!eligibleAssignment || grantReason.trim().length < 10)) {
+      setError('Chọn phân công có hiệu lực hôm nay và nhập lý do cấp quyền từ 10 ký tự.')
       return
     }
 
@@ -908,6 +936,21 @@ function CreateAssignmentModal({
         is_primary: isPrimary,
       })
       onCreated()
+      if (grantApproval && approvalDomain && initialAccount) {
+        try {
+          await grantDomainOwner(approvalDomain, initialAccount.user_id, grantReason.trim())
+          void client.invalidateQueries({ queryKey: approvalManagementKey })
+          void client.invalidateQueries({ queryKey: ['admin', 'approval-history'] })
+          void client.invalidateQueries({ queryKey: ['manager', 'reviews'] })
+          toast.success('Đã cấp quyền phê duyệt quy tắc dữ liệu.')
+        } catch {
+          setAssignmentSaved(true)
+          setError(
+            'Đã lưu phân công. Chưa cấp được quyền phê duyệt. Có thể kiểm tra và cấp lại từ mục Quyền phê duyệt dữ liệu.'
+          )
+          return
+        }
+      }
       onOpenChange(false)
     } catch (cause: unknown) {
       const msg = getApiErrorMessage(cause, 'Không thể tạo phân công.')
@@ -1052,7 +1095,10 @@ function CreateAssignmentModal({
               <select
                 aria-label="Phòng ban hoạt động"
                 value={departmentId}
-                onChange={(e) => setDepartmentId(e.target.value)}
+                onChange={(e) => {
+                  setDepartmentId(e.target.value)
+                  setGrantApproval(false)
+                }}
                 required
                 className="block h-9 w-full rounded-md border bg-background px-2 text-sm"
               >
@@ -1117,6 +1163,30 @@ function CreateAssignmentModal({
             Phân công chính (Primary Assignment)
           </label>
 
+          {approvalDomain && !assignmentSaved && (
+            <div className="space-y-2 rounded-lg border p-3">
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={grantApproval}
+                  onChange={(e) => setGrantApproval(e.target.checked)}
+                />
+                Cấp quyền phê duyệt quy tắc dữ liệu
+              </label>
+              {grantApproval && (
+                <label className="grid gap-1 text-sm">
+                  Lý do cấp quyền
+                  <Input
+                    required
+                    minLength={10}
+                    maxLength={2000}
+                    value={grantReason}
+                    onChange={(e) => setGrantReason(e.target.value)}
+                  />
+                </label>
+              )}
+            </div>
+          )}
           {error && (
             <p
               role="alert"
@@ -1133,9 +1203,9 @@ function CreateAssignmentModal({
               disabled={pending}
               onClick={() => onOpenChange(false)}
             >
-              Hủy
+              {assignmentSaved ? 'Đóng' : 'Hủy'}
             </Button>
-            <Button type="submit" disabled={pending}>
+            <Button type="submit" disabled={pending || assignmentSaved}>
               {pending ? 'Đang tạo…' : 'Xác nhận phân công'}
             </Button>
           </div>
@@ -1200,6 +1270,8 @@ export function UsersView() {
 
   function handleAssignmentCreated() {
     notifySuccess('Tạo phân công nhân sự thành công!')
+    void queryClient.invalidateQueries({ queryKey: approvalManagementKey })
+    void queryClient.invalidateQueries({ queryKey: ['manager', 'reviews'] })
   }
 
   return (
@@ -1296,7 +1368,7 @@ export function UsersView() {
             className="gap-2 text-xs font-semibold"
           >
             <ShieldCheck className="size-4" />
-            Người phụ trách lĩnh vực (Domain Owner)
+            Quyền phê duyệt dữ liệu
           </TabsTrigger>
           <TabsTrigger
             value="audit"

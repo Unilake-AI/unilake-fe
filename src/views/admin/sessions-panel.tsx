@@ -14,6 +14,31 @@ import {
 } from '@/components/page/page-parts'
 import { useAuth } from '@/hooks/use-auth'
 
+function formatUserAgent(ua?: string | null) {
+  if (!ua) return 'Thiết bị không xác định'
+  const browser = /Edg\//.test(ua)
+    ? 'Microsoft Edge'
+    : /Chrome\//.test(ua) && !/Chromium/.test(ua)
+      ? 'Chrome'
+      : /Safari\//.test(ua) && !/Chrome\//.test(ua)
+        ? 'Safari'
+        : /Firefox\//.test(ua)
+          ? 'Firefox'
+          : 'Trình duyệt'
+  const os = /Windows/.test(ua)
+    ? 'Windows'
+    : /Macintosh|Mac OS X/.test(ua)
+      ? 'macOS'
+      : /Android/.test(ua)
+        ? 'Android'
+        : /iPhone|iPad/.test(ua)
+          ? 'iOS'
+          : /Linux/.test(ua)
+            ? 'Linux'
+            : ''
+  return os ? `${browser} trên ${os}` : browser
+}
+
 export function SessionsPanel() {
   const { user, isLoading: isUserLoading } = useAuth()
   const queryClient = useQueryClient()
@@ -53,25 +78,20 @@ export function SessionsPanel() {
             <span>Địa chỉ IP</span>
             <span>Thao tác</span>
           </div>
-          <ul className="min-w-[840px] divide-y divide-[#e5e9f3]">
+          <ul className="divide-y divide-[#e5e9f3]">
             {sessions.data.map((session) => (
               <li
                 key={session.login_session_id}
-                className="grid grid-cols-[140px_160px_minmax(220px,1fr)_130px_230px] items-center gap-3 px-4 py-3"
+                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
               >
-                <strong className="text-xs text-[#111a35]">
-                  Phiên #{session.login_session_id}
-                </strong>
-                <time className="text-xs text-[#596884]">{formatDateTime(session.login_at)}</time>
-                <span
-                  className="min-w-0 truncate text-xs text-[#34415f]"
-                  title={session.user_agent ?? undefined}
-                >
-                  {session.user_agent ?? 'Không rõ thiết bị'}
-                </span>
-                <span className="text-xs text-[#596884]">
-                  {session.ip_address ?? 'Không rõ IP'}
-                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-[#111a35]">
+                    {formatUserAgent(session.user_agent)}
+                  </p>
+                  <p className="text-xs text-[#596884]">
+                    Đăng nhập lúc {formatDateTime(session.login_at)}
+                  </p>
+                </div>
                 {confirmId === session.login_session_id ? (
                   <div className="flex gap-1">
                     <Button disabled={revoke.isPending} onClick={() => setConfirmId(null)}>

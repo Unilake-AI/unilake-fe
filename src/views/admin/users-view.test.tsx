@@ -34,6 +34,8 @@ vi.mock('@/api/admin/client', () => ({
 
 vi.mock('@/api/shared/domain-owners', () => ({
   listDomainOwnerGrants: vi.fn(),
+  getApprovalManagement: vi.fn(),
+  approvalManagementKey: ['admin', 'approval-permissions'],
   grantDomainOwner: vi.fn(),
   revokeDomainOwner: vi.fn(),
 }))
@@ -132,6 +134,31 @@ describe('UsersView (Trang quản trị tài khoản và phân quyền)', () => 
       },
     ])
 
+    vi.mocked(domainOwnersApi.getApprovalManagement).mockResolvedValue({
+      candidates: [
+        {
+          user_id: 2,
+          username: 'manager.ts',
+          department: 'Phòng Tuyển sinh',
+          domain: 'admissions',
+          role: 'ADMISSIONS_MANAGER',
+          previously_revoked: false,
+        },
+      ],
+      grants: [
+        {
+          grant_id: 'grant-ts-1234',
+          user_id: 2,
+          domain: 'admissions',
+          username: 'manager.ts',
+          granted_by_name: 'admin.main',
+          granted_at: '2026-11-19T10:00:00Z',
+          reason: 'Phụ trách duyệt dữ liệu tuyển sinh',
+          effective: true,
+        },
+      ],
+    })
+    vi.mocked(adminClient.listDomainOwnerAuditEvents).mockResolvedValue([])
     vi.mocked(adminClient.listAuditEvents).mockResolvedValue([
       {
         event_id: 101,
@@ -404,19 +431,19 @@ describe('UsersView (Trang quản trị tài khoản và phân quyền)', () => 
     })
   })
 
-  it('cho phép chuyển tab sang Domain Owner và ẩn tab Cơ cấu tổ chức & Phân công', async () => {
+  it('cho phép chuyển tab sang Quyền phê duyệt dữ liệu và ẩn tab Cơ cấu tổ chức & Phân công', async () => {
     renderView()
 
     expect(screen.queryByRole('tab', { name: /Cơ cấu tổ chức/i })).not.toBeInTheDocument()
 
-    // Chuyển sang tab Domain Owner
-    const ownersTab = screen.getByRole('tab', { name: /Domain Owner/i })
+    const ownersTab = screen.getByRole('tab', { name: /Quyền phê duyệt dữ liệu/i })
     fireEvent.click(ownersTab)
 
     expect(
-      await screen.findByRole('heading', { name: 'Người phụ trách lĩnh vực (Domain Owner)' })
+      await screen.findByRole('heading', { name: 'Quyền phê duyệt dữ liệu' })
     ).toBeInTheDocument()
-    expect(await screen.findByText(/grant-ts…1234/i)).toBeInTheDocument()
+    expect(await screen.findByText('Phụ trách duyệt dữ liệu tuyển sinh')).toBeInTheDocument()
+    expect(screen.queryByText(/grant-ts/i)).not.toBeInTheDocument()
   })
 
   it('cho phép xem tab Nhật ký kiểm toán IAM', async () => {
@@ -480,6 +507,44 @@ describe('UsersView (Trang quản trị tài khoản và phân quyền)', () => 
       )
       expect(toast.success).toHaveBeenCalledWith('Tạo phân công nhân sự thành công!')
     })
+  })
+
+  it('báo riêng khi lưu phân công Manager thành công nhưng chưa cấp được quyền', async () => {
+    vi.mocked(adminClient.listAccounts).mockResolvedValue([
+      {
+        user_id: 9,
+        username: 'hr_manager',
+        full_name: 'Trần Hoàng Bình',
+        is_active: true,
+        roles: ['HR_MANAGER'],
+        departments: [],
+        employee_id: 2,
+      },
+    ])
+    vi.mocked(adminClient.getOrganization).mockResolvedValue({
+      departments: [{ department_id: 3, department_code: 'PNS', department_name: 'Phòng Nhân sự' }],
+      positions: [{ position_id: 2, position_code: 'TP', position_name: 'Trưởng phòng' }],
+    })
+    vi.mocked(adminClient.createAssignment).mockResolvedValue({ status: 'created' })
+    vi.mocked(domainOwnersApi.grantDomainOwner).mockRejectedValueOnce(new Error('Unavailable'))
+    renderView()
+    fireEvent.click(await screen.findByRole('button', { name: 'Phân công' }))
+    const optIn = await screen.findByRole('checkbox', {
+      name: 'Cấp quyền phê duyệt quy tắc dữ liệu',
+    })
+    expect(optIn).not.toBeChecked()
+    fireEvent.click(optIn)
+    fireEvent.change(screen.getByLabelText('Lý do cấp quyền'), {
+      target: { value: 'Phụ trách duyệt quy tắc nhân sự' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận phân công' }))
+    expect(await screen.findByText(/Đã lưu phân công. Chưa cấp được quyền/)).toBeInTheDocument()
+    expect(adminClient.createAssignment).toHaveBeenCalledTimes(1)
+    expect(domainOwnersApi.grantDomainOwner).toHaveBeenCalledExactlyOnceWith(
+      'hr',
+      9,
+      'Phụ trách duyệt quy tắc nhân sự'
+    )
   })
 
   it('tự động phân công theo vai trò khi tạo tài khoản có hồ sơ nhân sự', async () => {

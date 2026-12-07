@@ -194,6 +194,27 @@ describe('ManagerReportsView', () => {
     client.clear()
   })
 
+  it('hiển thị đủ số liệu Nhân sự kể cả khi báo cáo tổng hợp chưa cập nhật', async () => {
+    const { client } = setup('overview', (config) =>
+      config.url === '/manager/context'
+        ? context()
+        : config.url === '/manager/analytics'
+          ? page([])
+          : {
+              ...overview,
+              status: 'PENDING',
+              kpis: page([]),
+              hr_headcounts: { employees: 42, departments: 1, assignments: 12, lecturers: 0 },
+            }
+    )
+    const cards = within(await screen.findByLabelText('Chỉ số tổng quan'))
+    expect(cards.getByText('42 nhân sự')).toBeInTheDocument()
+    expect(cards.getByText('1 đơn vị')).toBeInTheDocument()
+    expect(cards.getByText('12 lượt')).toBeInTheDocument()
+    expect(cards.getByText('0 giảng viên')).toBeInTheDocument()
+    client.clear()
+  })
+
   it('phân trang theo total từ API', async () => {
     const { calls, client } = setup('overview', (config) =>
       config.url === '/manager/context'
@@ -237,9 +258,9 @@ describe('ManagerReportsView', () => {
       ])
     })
     expect(await screen.findByText('100 nhân sự')).toBeInTheDocument()
-    expect(await screen.findByText('Trạng thái nhân sự: ACTIVE')).toBeInTheDocument()
+    expect(await screen.findByText('Trạng thái nhân sự: Đang hoạt động')).toBeInTheDocument()
     expect(screen.getByText('80')).toBeInTheDocument()
-    expect(screen.getByText('Trạng thái nhân sự: RESIGNED')).toBeInTheDocument()
+    expect(screen.getByText('Trạng thái nhân sự: Đã nghỉ việc')).toBeInTheDocument()
     expect(screen.getByText('20')).toBeInTheDocument()
     client.clear()
   })
@@ -275,19 +296,18 @@ describe('ManagerReportsView', () => {
     client.clear()
   })
 
-  it('tải yêu cầu sửa, thống kê, hồ sơ cách ly và lọc theo assignee_user_id từ manager API', async () => {
+  it('tải yêu cầu sửa, dữ liệu cần sửa và lọc theo tài khoản nhân viên', async () => {
     const { calls, client } = setup('issues')
     fireEvent.click(await screen.findByRole('button', { name: 'Xem yêu cầu' }))
     expect(await screen.findByText('Thiếu trạng thái nhân sự')).toBeInTheDocument()
-    expect(screen.getByText('hr_employees_q4.csv')).toBeInTheDocument()
-    expect(screen.getByText('hr_employees_q4.csv:row:18')).toBeInTheDocument()
+    expect(screen.getByText('Dòng 18')).toBeInTheDocument()
+    expect(screen.queryByText('hr_employees_q4.csv:row:18')).not.toBeInTheDocument()
     expect(screen.getByText('Lịch sử xử lý')).toBeInTheDocument()
     expect(calls.some((call) => call.url === '/manager/issues/stats')).toBe(true)
     expect(calls.some((call) => call.url === '/manager/issues/issue-1')).toBe(true)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Đóng chi tiết' }))
-    fireEvent.change(screen.getByLabelText('Lọc theo ID nhân viên phụ trách'), {
-      target: { value: '12' },
+    fireEvent.change(screen.getByLabelText('Người phụ trách'), {
+      target: { value: 'hr_staff' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Tìm kiếm' }))
     await waitFor(() =>
@@ -295,7 +315,7 @@ describe('ManagerReportsView', () => {
         calls.some(
           (call) =>
             call.url === '/manager/issues' &&
-            (call.params as { assignee_user_id?: number }).assignee_user_id === 12
+            (call.params as { assignee?: string }).assignee === 'hr_staff'
         )
       ).toBe(true)
     )

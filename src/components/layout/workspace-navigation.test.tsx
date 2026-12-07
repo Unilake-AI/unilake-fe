@@ -1,14 +1,19 @@
-import { render, screen, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { getMenuItemsForRole } from '@/config/menu'
-import { ROLE_PRIORITY } from '@/config/roles'
+import { getWorkspaceForRole, ROLE_PRIORITY } from '@/config/roles'
 
 import { WorkspaceNavigation } from './workspace-navigation'
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/staff/quality-issues/42',
+}))
+
+vi.mock('@/hooks/use-auth', () => ({
+  useAuth: () => ({ user: { id: 1, username: 'manager' }, roles: [] }),
 }))
 
 vi.mock('./domain-selector', () => ({
@@ -23,10 +28,15 @@ vi.mock('./user-menu', () => ({
   UserMenu: () => <button>Hồ sơ</button>,
 }))
 
+const { reviewQueue } = vi.hoisted(() => ({ reviewQueue: vi.fn() }))
+vi.mock('@/api/manager/reviews', () => ({ API_ReviewQueue: reviewQueue }))
+
 describe('WorkspaceNavigation', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it.each(ROLE_PRIORITY)('hiển thị các mục menu của %s mà không có tiêu đề nhóm', async (role) => {
+  it.each(
+    ROLE_PRIORITY.filter((role) => !['MANAGER', 'DATA_ADMIN'].includes(getWorkspaceForRole(role)))
+  )('hiển thị các mục menu của %s mà không có tiêu đề nhóm', async (role) => {
     const user = userEvent.setup()
     render(<WorkspaceNavigation role={role} />)
     await user.click(screen.getByRole('button', { name: 'Menu' }))
@@ -35,6 +45,56 @@ describe('WorkspaceNavigation', () => {
     expect(navigation.queryByRole('heading', { hidden: true })).not.toBeInTheDocument()
     expect(navigation.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(
       getMenuItemsForRole(role).map((item) => item.href)
+    )
+  })
+
+  it.each([
+    ['HR_MANAGER', 'hr'],
+    ['ACADEMIC_MANAGER', 'academic'],
+    ['ADMISSIONS_MANAGER', 'admissions'],
+  ] as const)(
+    'hiển thị nhóm giám sát của %s và kiểm tra grant trước khi hiện phê duyệt',
+    async (role, domain) => {
+      const user = userEvent.setup()
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      reviewQueue.mockResolvedValueOnce({ grants: [], items: [] })
+      render(
+        <QueryClientProvider client={client}>
+          <WorkspaceNavigation role={role} />
+        </QueryClientProvider>
+      )
+      await user.click(screen.getByRole('button', { name: 'Menu' }))
+      const navigation = within(screen.getByRole('navigation', { name: 'Điều hướng chính' }))
+      expect(navigation.getByRole('heading', { name: 'Quản lý phòng ban' })).toBeInTheDocument()
+      expect(navigation.getByRole('link', { name: 'Dữ liệu nghiệp vụ' })).toBeInTheDocument()
+      expect(navigation.queryByRole('link', { name: 'Phê duyệt' })).not.toBeInTheDocument()
+      expect(navigation.queryByRole('link', { name: 'Tạo bộ dữ liệu mới' })).not.toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Đóng' }))
+      reviewQueue.mockResolvedValueOnce({
+        grants: [{ domain, grant_id: 'grant' }],
+        items: [],
+      })
+      await user.click(screen.getByRole('button', { name: 'Menu' }))
+      expect(await navigation.findByRole('link', { name: 'Phê duyệt' })).toHaveAttribute(
+        'href',
+        '/manager/review-queue'
+      )
+      reviewQueue.mockResolvedValueOnce({ grants: [], items: [] })
+      await act(() => client.invalidateQueries({ queryKey: ['manager', 'reviews'] }))
+      await waitFor(() =>
+        expect(navigation.queryByRole('link', { name: 'Phê duyệt' })).not.toBeInTheDocument()
+      )
+    }
+  )
+
+  it('hiển thị điều hướng Data Admin giống Staff và giữ đủ liên kết', async () => {
+    const user = userEvent.setup()
+    render(<WorkspaceNavigation role="DATA_ADMIN" />)
+    await user.click(screen.getByRole('button', { name: 'Menu' }))
+    const navigation = within(screen.getByRole('navigation', { name: 'Điều hướng chính' }))
+    expect(navigation.queryAllByRole('heading')).toHaveLength(0)
+    expect(navigation.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(
+      getMenuItemsForRole('DATA_ADMIN').map(({ href }) => href)
     )
   })
 
@@ -47,7 +107,7 @@ describe('WorkspaceNavigation', () => {
     expect(toggle).toHaveAccessibleName('Đóng')
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
 
-    const activeLink = screen.getByRole('link', { name: 'Yêu cầu xử lý dữ liệu lỗi' })
+    const activeLink = screen.getByRole('link', { name: 'Yêu cầu sửa lỗi' })
     expect(activeLink).toHaveAttribute('aria-current', 'page')
     activeLink.focus()
     await user.keyboard('{Escape}')

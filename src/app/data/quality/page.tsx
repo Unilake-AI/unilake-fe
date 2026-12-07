@@ -1,7 +1,13 @@
-import { QualityView } from '@/views/data/quality-view'
+import { QualityOverview } from '@/views/data/governance-overview'
+import { WorkspaceSections } from '@/views/data/workspace-sections'
 
-export const metadata = { title: 'Data Quality | UniLake AI' }
+export const metadata = { title: 'Chất lượng dữ liệu | UniLake AI' }
 
 export default function QualityPage() {
-  return <QualityView />
+  return (
+    <div className="space-y-4">
+      <WorkspaceSections area="quality" current="/data/quality" />
+      <QualityOverview />
+    </div>
+  )
 }

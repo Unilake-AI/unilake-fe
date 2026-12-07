@@ -1,3 +1,4 @@
+import type { QualityEvidenceData } from '@/components/page/quality-evidence'
 export type UploadDomain = 'hr' | 'academic' | 'admissions'
 
 export type MappingSourceType = 'CSV' | 'EXCEL'
@@ -12,7 +13,7 @@ export interface StaffImportOptions {
   date_format?: StaffImportDateFormat
   mapping_revision?: number
   workbook_step?: boolean
-  processing_mode?: 'business' | 'bronze_only'
+  processing_mode?: 'business' | 'bronze_only' | 'quality_review'
   unmapped_policy?: 'review' | 'bronze'
 }
 
@@ -33,6 +34,7 @@ export interface StaffImportType {
 }
 
 export interface UploadFileLayout {
+  quality_evidence?: QualityEvidenceData
   columns: string[]
   sheet_names: string[]
   sheet_name: string | null
@@ -70,6 +72,8 @@ export interface StaffImportLayout {
 }
 
 export interface StaffImportReport {
+  quality_review?: boolean
+  quality_evidence?: QualityEvidenceData
   workbook_batch?: { batch_id: string; step_id: number }
   bronze_status?: string | null
   bronze_only?: boolean
@@ -126,6 +130,7 @@ export type WorkbookDiscovery = {
     reason?: string
     candidates: string[]
     unsupported_workflows: string[]
+    mapping_issues?: Record<string, { code: string; field?: string; columns?: string[] }[]>
   }[]
   groups: string[][]
   legacy_relational: boolean

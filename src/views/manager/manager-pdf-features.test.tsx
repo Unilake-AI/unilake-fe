@@ -110,7 +110,7 @@ describe('Manager PDF API integration', () => {
                           silver: 'PUBLISHED_WITH_QUARANTINE',
                           gold: 'FAILED',
                         },
-                        stuck_reason: 'Gold — Bước xử lý thất bại.',
+                        stuck_reason: 'Tổng hợp dữ liệu — Bước xử lý thất bại.',
                       }
                     : null,
                   quality_summary: {
@@ -168,9 +168,9 @@ describe('Manager PDF API integration', () => {
     if (hasUpload) {
       expect(dialog.getByText('nhan-su.xlsx')).toBeInTheDocument()
       expect(dialog.getByText('Nguyễn Văn A (hr_staff)')).toBeInTheDocument()
-      expect(dialog.getByText('Tầng Gold')).toBeInTheDocument()
-      expect(dialog.getByText('Đã xuất bản một phần')).toBeInTheDocument()
-      expect(dialog.getByText('Gold — Bước xử lý thất bại.')).toBeInTheDocument()
+      expect(dialog.getByText('Tổng hợp dữ liệu')).toBeInTheDocument()
+      expect(dialog.getByText('Có dữ liệu cần sửa')).toBeInTheDocument()
+      expect(dialog.getByText('Tổng hợp dữ liệu — Bước xử lý thất bại.')).toBeInTheDocument()
       expect(dialog.getByText('508')).toBeInTheDocument()
       expect(dialog.getByText('12')).toBeInTheDocument()
       expect(dialog.getByText('2')).toBeInTheDocument()
@@ -180,28 +180,14 @@ describe('Manager PDF API integration', () => {
       expect(dialog.getByText('Chưa có file được tải lên.')).toBeInTheDocument()
       expect(dialog.getAllByText('Chưa xác định')).toHaveLength(3)
       expect(dialog.getByText('0')).toBeInTheDocument()
-      expect(dialog.getByText('Chưa có KPI Gold hiện hành.')).toBeInTheDocument()
-      expect(dialog.getByText('Chưa có trường nghiệp vụ trong catalog.')).toBeInTheDocument()
+      expect(dialog.getByText('Chưa có số liệu báo cáo hiện hành.')).toBeInTheDocument()
+      expect(dialog.getByText('Chưa có danh sách trường nghiệp vụ.')).toBeInTheDocument()
     }
-    fireEvent.click(dialog.getByText('Cấu trúc bảng và cột dữ liệu'))
-    expect(dialog.getByRole('cell', { name: 'employee_code' })).toBeVisible()
+    expect(dialog.queryByText('employee_code')).not.toBeInTheDocument()
     fireEvent.click(dialog.getByRole('button', { name: 'Đóng' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Lineage' }))
-    expect(await screen.findByText('Nguồn đã đăng ký → Dữ liệu gốc')).toBeInTheDocument()
-    expect(screen.getByText('Dữ liệu chuẩn hóa → Báo cáo tổng hợp')).toBeInTheDocument()
-    expect(screen.getByText('Đã ghi nhận')).toBeInTheDocument()
-
-    expect(calls.filter((call) => call.url?.startsWith('/manager/catalog/5'))).toHaveLength(2)
-    expect(calls.map((c) => c.url)).toEqual(
-      expect.arrayContaining([
-        '/manager/catalog',
-        '/manager/catalog/5/summary',
-        '/manager/catalog/5/lineage',
-      ])
-    )
-    client.clear()
+    expect(screen.queryByRole('button', { name: 'Lineage' })).not.toBeInTheDocument()
+    expect(calls.map((call) => call.url)).toContain('/manager/catalog/5/summary')
   })
 
   it.each(['hr', 'academic', 'admissions'] as const)(
@@ -412,9 +398,7 @@ describe('Manager PDF API integration', () => {
     ).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Xem kết quả' }))
     expect(await screen.findByText('Nhân sự chính thức chiếm 290 người.')).toBeInTheDocument()
-    expect(
-      screen.getByText('SELECT employee_status, COUNT(*) FROM gold_hr GROUP BY 1')
-    ).toBeInTheDocument()
+    expect(screen.queryByText(/SELECT employee_status/)).not.toBeInTheDocument()
     expect(calls.map((c) => c.url)).toEqual(
       expect.arrayContaining(['/manager/history', '/manager/history/q-101'])
     )

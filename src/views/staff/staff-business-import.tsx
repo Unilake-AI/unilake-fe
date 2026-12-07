@@ -13,6 +13,7 @@ import {
   API_SearchImportReference,
 } from '@/api/staff/upload'
 import { Button, ErrorState, formatNumber } from '@/components/page/page-parts'
+import { QualityEvidence } from '@/components/page/quality-evidence'
 import type {
   StaffImportIssue,
   StaffImportLayout,
@@ -41,7 +42,7 @@ const issueMessages: Record<string, string> = {
   IMPORT_FIXED_VALUE_CONFLICT: 'Loại đơn vị phải là Khoa cho công việc đã chọn.',
   IMPORT_FACULTY_SYSTEM_CODE: 'Mã này thuộc phòng ban phân quyền. Hãy dùng mã khoa.',
   IMPORT_FACULTY_REIMPORT_REQUIRED:
-    'Lần nạp này dùng danh mục cũ. Hãy tạo lần nạp mới từ tệp đã lưu ở Bronze.',
+    'Lần nạp này dùng danh mục cũ. Hãy tạo lần nạp mới từ tệp đã tiếp nhận.',
   IMPORT_VALUE_INVALID: 'Giá trị không đúng kiểu hoặc không nằm trong danh mục cho phép',
   IMPORT_VALUE_OUT_OF_RANGE: 'Giá trị nằm ngoài giới hạn cho phép',
   IMPORT_DECIMAL_OUT_OF_RANGE: 'Điểm hoặc số thập phân vượt giới hạn độ chính xác',
@@ -70,10 +71,10 @@ const issueMessages: Record<string, string> = {
   AUTO_PIPELINE_DATA_OR_CONFIGURATION_INVALID:
     'Dữ liệu hoặc cấu hình xử lý tự động chưa hợp lệ. Vui lòng kiểm tra lại tệp nguồn hoặc liên hệ quản trị viên.',
   IMPORT_CONTRACT_NOT_REGISTERED:
-    'Gold Worker chưa hỗ trợ hợp đồng nhập của lần nạp này. Quản trị viên cần kiểm tra phiên bản worker.',
+    'Hệ thống chưa hỗ trợ xử lý bộ dữ liệu này. Vui lòng liên hệ quản trị viên.',
   IMPORT_DOMAIN_MISMATCH: 'Lĩnh vực của hợp đồng không khớp với lĩnh vực nhận dữ liệu.',
-  IMPORT_PREPARATION_UNSUPPORTED: 'Công việc này chưa hỗ trợ lập trước kế hoạch ghi Gold.',
-  IMPORT_WORKFLOW_TARGET_UNAVAILABLE: 'Công việc này chưa có bảng đích được cấu hình ở Gold.',
+  IMPORT_PREPARATION_UNSUPPORTED: 'Hệ thống chưa hỗ trợ lập kế hoạch cập nhật cho lần nạp này.',
+  IMPORT_WORKFLOW_TARGET_UNAVAILABLE: 'Bộ dữ liệu chưa được thiết lập để cập nhật vào hệ thống.',
   IMPORT_MAPPING_REVISION_MISMATCH: 'Phiên bản ánh xạ của bản ghi không khớp phiên bản đã ghim.',
   IMPORT_SOURCE_BINDING_MISMATCH: 'Thông tin bộ dữ liệu hoặc nguồn của bản ghi không khớp.',
   IMPORT_SHEET_BINDING_MISMATCH: 'Vị trí dòng không thuộc các sheet được chọn cho lần nạp này.',
@@ -210,7 +211,9 @@ export function ImportLayoutReview({
           const score = (column: string) =>
             analysis.suggestions?.[column]?.find((item) => item.field === field)?.score ?? 0
           const available = columns
-            .filter((column) => column === selected || (!usedColumns.has(column) && !choices[column]))
+            .filter(
+              (column) => column === selected || (!usedColumns.has(column) && !choices[column])
+            )
             .sort((a, b) => score(b) - score(a))
           return (
             <label className="grid gap-1" key={field}>
@@ -227,7 +230,8 @@ export function ImportLayoutReview({
                 <option value="">Chọn cột nguồn</option>
                 {available.map((column) => (
                   <option key={column} value={column}>
-                    {column}{score(column) > 0 ? ' (gợi ý)' : ''}
+                    {column}
+                    {score(column) > 0 ? ' (gợi ý)' : ''}
                   </option>
                 ))}
               </select>
@@ -551,12 +555,14 @@ function importFailed(report: StaffImportReport) {
 const stageLabels: Record<string, string> = {
   SUCCESS: 'Đã xuất bản',
   SUCCEEDED: 'Đã hoàn tất',
-  SYNCED: 'Đã đồng bộ',
+  SYNCED: 'Cập nhật thành công',
   QUEUED: 'Đang chờ',
   RUNNING: 'Đang xử lý',
   RETRY_WAIT: 'Chờ thử lại',
   FAILED: 'Thất bại',
-  QUARANTINED: 'Có dòng bị cách ly',
+  QUARANTINED: 'Có dữ liệu cần sửa',
+  PUBLISHED: 'Đã công bố',
+  PUBLISHED_WITH_QUARANTINE: 'Đã công bố phần hợp lệ',
   BLOCKED: 'Cần xử lý lỗi',
   EMPTY: 'Không có dữ liệu',
   CANCELED: 'Đã hủy',
@@ -587,7 +593,7 @@ export function StaffBusinessImportStatus({ jobId }: { jobId: number }) {
   }
   const report = query.data
   if (report.bronze_only) {
-    return <p role="status">Chỉ lưu Bronze · chưa đồng bộ nghiệp vụ</p>
+    return <p role="status">Đã tiếp nhận tệp · chưa cập nhật vào hệ thống</p>
   }
   const failed = importFailed(report)
   const issues = report.error_report?.issues ?? []
@@ -620,7 +626,7 @@ export function StaffBusinessImportStatus({ jobId }: { jobId: number }) {
           className="text-primary underline"
           href={`/staff/ingestion/workbooks/${report.workbook_batch.batch_id}`}
         >
-          Xem batch workbook · Bước {report.workbook_batch.step_id}
+          Xem các bước nạp tệp Excel · Bước {report.workbook_batch.step_id}
         </Link>
       )}
       <div className="flex flex-wrap justify-between gap-2">
@@ -629,28 +635,31 @@ export function StaffBusinessImportStatus({ jobId }: { jobId: number }) {
             ? 'Đã lưu vào hệ thống'
             : failed
               ? 'Chưa lưu được dữ liệu'
-              : 'Đang xử lý dữ liệu'}
+              : report.quality_review && !report.silver_status
+                ? 'Chờ kiểm tra chất lượng'
+                : 'Đang xử lý dữ liệu'}
         </p>
       </div>
       <dl className="grid grid-cols-2 gap-3 text-slate-600 sm:grid-cols-4">
         {[
-          ['Tiếp nhận Bronze', report.bronze_status],
-          ['Xuất bản Silver', report.silver_status],
-          ['Tổng hợp Gold', report.gold_status],
-          ['Đồng bộ vào hệ thống', report.database_status],
+          ['Tiếp nhận tệp', report.bronze_status],
+          ['Kiểm tra và làm sạch', report.silver_status],
+          ['Tổng hợp dữ liệu', report.gold_status],
+          ['Cập nhật vào hệ thống', report.database_status],
         ].map(([label, status]) => (
           <div key={label}>
             <dt className="text-xs text-slate-500">{label}</dt>
             <dd className="mt-0.5 font-medium text-slate-900">
-              {label === 'Tiếp nhận Bronze' && status === 'SUCCESS'
+              {label === 'Tiếp nhận tệp' && status === 'SUCCESS'
                 ? 'Đã lưu tệp'
                 : status
-                  ? (stageLabels[status] ?? status)
+                  ? (stageLabels[status] ?? 'Chưa có kết quả')
                   : 'Chưa bắt đầu'}
             </dd>
           </div>
         ))}
       </dl>
+      <QualityEvidence evidence={report.quality_evidence} plainLabels />
       {errorCode && (
         <p className="rounded bg-rose-50 px-2.5 py-1.5 text-rose-700">{errorSummary}</p>
       )}

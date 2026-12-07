@@ -581,7 +581,7 @@ export function IssueDetailPanel({ issueId }: { issueId: string }) {
             <DialogDescription>
               {verifiedChoice
                 ? 'Yêu cầu sẽ chuyển sang trạng thái Đã xác minh (VERIFIED) dựa trên lượt Cleaning Run đã chọn.'
-                : 'Yêu cầu sẽ quay về trạng thái Cần xử lý (ASSIGNED) để nhân viên tải bản sửa mới.'}
+                : 'Yêu cầu sẽ quay về trạng thái Cần xử lý để nhân viên tải bản sửa mới.'}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -606,9 +606,11 @@ export function IssueDetailPanel({ issueId }: { issueId: string }) {
   )
 }
 
-export function QualityView() {
+export function QualityView({
+  initialStatus = '',
+}: { initialStatus?: '' | 'PENDING_VERIFICATION' | 'VERIFIED' } = {}) {
   const [showCreate, setShowCreate] = useState(false)
-  const [statusFilter, setStatusFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState<string>(initialStatus)
   const [departmentFilter, setDepartmentFilter] = useState('')
   const [assigneeInput, setAssigneeInput] = useState('')
   const [assigneeFilter, setAssigneeFilter] = useState('')
@@ -663,7 +665,7 @@ export function QualityView() {
         icon={<ShieldCheck />}
         breadcrumb={['Quản trị dữ liệu', 'Yêu cầu xử lý dữ liệu lỗi']}
         title="Quản lý yêu cầu xử lý dữ liệu lỗi"
-        description="Tạo yêu cầu từ hồ sơ Quarantine, phân công phòng ban/nhân viên và xác minh kết quả sửa lỗi trước khi hoàn tất."
+        description="Giao yêu cầu sửa dữ liệu cho phòng ban phụ trách, đối chiếu bản sửa và xác minh kết quả."
         actions={
           <Button
             variant="positive"
@@ -689,7 +691,7 @@ export function QualityView() {
           value={statsQuery.data ? formatNumber(statsQuery.data.total) : '—'}
         />
         <KpiCard
-          label="Cần xử lý (ASSIGNED)"
+          label="Cần xử lý"
           value={statsQuery.data ? formatNumber(statsQuery.data.assigned) : '—'}
           tone="amber"
         />
@@ -727,7 +729,7 @@ export function QualityView() {
             className={filterControlClassName}
           >
             <option value="">Tất cả trạng thái</option>
-            <option value="ASSIGNED">Cần xử lý (ASSIGNED)</option>
+            <option value="ASSIGNED">Cần xử lý</option>
             <option value="PENDING_VERIFICATION">Chờ xác minh</option>
             <option value="VERIFIED">Đã xác minh</option>
           </select>

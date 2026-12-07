@@ -15,8 +15,9 @@ import {
   PageHeader,
   formatDateTime,
 } from '@/components/page/page-parts'
+import { formatIssueMessage } from '@/views/staff/staff-business-import'
 
-import { ManagerGate, label } from './report-parts'
+import { ManagerGate, label, sourceLocation } from './report-parts'
 
 export function ManagerIssueDetailView({ issueId }: { issueId: string }) {
   return (
@@ -59,7 +60,7 @@ function IssueDetail({ issueId }: { issueId: string }) {
           {issue.description || 'Không có mô tả bổ sung.'}
         </p>
         <p className="mt-3 text-xs text-slate-500">
-          Người phụ trách: {issue.assignee_user_id ?? 'Chưa phân công'} · Cập nhật:{' '}
+          Người phụ trách: {issue.assignee_name ?? 'Chưa phân công'} · Cập nhật:{' '}
           {formatDateTime(issue.updated_at)}
         </p>
       </Card>
@@ -71,10 +72,13 @@ function IssueDetail({ issueId }: { issueId: string }) {
             {issue.quarantine_records.map((record) => (
               <div key={record.record_id} className="rounded-xl border p-4 text-sm">
                 <p className="font-semibold">
-                  {record.source_table ?? label(record.entity)} · Vị trí {record.record_position}
+                  {label(record.entity)} · {sourceLocation(record.locator, record.record_position)}
                 </p>
                 <p className="mt-1 text-xs text-slate-600">
-                  Mã lỗi: {record.error_codes.join(', ') || 'Chưa có mã lỗi'}
+                  Lý do:{' '}
+                  {[...new Set(record.error_codes.map((code) => formatIssueMessage(code)))].join(
+                    ' · '
+                  ) || 'Chưa ghi nhận lý do'}
                 </p>
               </div>
             ))}
@@ -89,9 +93,7 @@ function IssueDetail({ issueId }: { issueId: string }) {
             {issue.history.map((event) => (
               <li key={event.event_id} className="rounded-xl border p-4">
                 <p className="text-sm font-semibold">{label(event.to_status)}</p>
-                <p className="mt-1 text-xs text-slate-500">
-                  Người thực hiện: {event.actor_id} · {formatDateTime(event.created_at)}
-                </p>
+                <p className="mt-1 text-xs text-slate-500">{formatDateTime(event.created_at)}</p>
                 {typeof event.details.note === 'string' && (
                   <p className="mt-2 whitespace-pre-wrap text-sm">{event.details.note}</p>
                 )}

@@ -1,7 +1,5 @@
-import { ManagerCreateDatasetView } from '@/views/manager/create-dataset-view'
+import { redirect } from 'next/navigation'
 
-export const metadata = { title: 'Tạo bộ dữ liệu mới | UniLake AI' }
-
-export default function ManagerCreateDatasetPage() {
-  return <ManagerCreateDatasetView />
+export default function ManagerCatalogCreatePage() {
+  redirect('/manager/catalog')
 }

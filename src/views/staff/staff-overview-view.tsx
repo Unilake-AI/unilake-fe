@@ -9,13 +9,10 @@ import {
   ChartPie,
   CheckCircle2,
   Clock,
-  Database,
   FileSpreadsheet,
-  History,
   Layers3,
   LayoutDashboard,
   ShieldCheck,
-  Upload,
 } from 'lucide-react'
 
 import { getApiErrorMessage } from '@/api/http'
@@ -256,7 +253,7 @@ function OverviewContent({ context }: { context: StaffContext }) {
     queryFn: API_GetIngestionStats,
     refetchInterval: ({ state }) => {
       const d = state.data
-      return d && d.queued + d.running + d.retry_wait > 0 ? 3000 : false
+      return d && d.queued + d.running + (d.retry_wait ?? 0) > 0 ? 3000 : false
     },
   })
   const datasetsQuery = useQuery({

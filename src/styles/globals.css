@@ -316,3 +316,14 @@ html:has(.workspace-header[data-open='true']) body {
     transform: translateY(-1px);
   }
 }
+
+/* Keep the reporting toolbar in the document flow, including at browser zoom. */
+html:has([data-manager-analytics]) .workspace-header {
+  position: sticky;
+  margin-inline: auto;
+  width: calc(100% - 1.5rem);
+}
+
+html:has([data-manager-analytics]) .workspace-main {
+  padding-top: 1.75rem;
+}

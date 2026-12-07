@@ -19,129 +19,107 @@ export const ROLE_MENUS: Record<RoleWorkspace, MenuGroup[]> = {
   DATA_ADMIN: [
     {
       groupTitle: 'Tổng quan',
-      items: [{ title: 'Tổng quan hệ thống', href: '/data', iconName: 'LayoutDashboard' }],
+      items: [{ title: 'Tổng quan', href: '/data', iconName: 'LayoutDashboard' }],
     },
     {
       groupTitle: 'Quản lý dữ liệu',
       items: [
-        { title: 'Nguồn dữ liệu', href: '/data/sources', iconName: 'Database' },
         { title: 'Bộ dữ liệu', href: '/data/datasets', iconName: 'Layers' },
-        { title: 'Lịch sử nạp dữ liệu', href: '/data/ingestion', iconName: 'History' },
-        { title: 'Trạng thái máy xử lý', href: '/data/workers', iconName: 'HardDrive' },
+        { title: 'Nguồn dữ liệu', href: '/data/sources', iconName: 'Database' },
+        { title: 'Nạp dữ liệu', href: '/data/upload', iconName: 'Upload' },
+        { title: 'Quản lý tệp', href: '/data/files', iconName: 'File' },
+        { title: 'Dữ liệu nghiệp vụ', href: '/data/business', iconName: 'BookOpen' },
       ],
     },
     {
-      groupTitle: 'Xử lý & Chất lượng',
+      groupTitle: 'Quản trị dữ liệu',
       items: [
-        { title: 'Quy tắc kiểm tra dữ liệu', href: '/data/profiles', iconName: 'Settings' },
-        { title: 'Tiến trình xử lý tự động', href: '/data/auto-pipeline', iconName: 'GitBranch' },
-        { title: 'Làm sạch & Kiểm tra', href: '/data/cleaning', iconName: 'Play' },
-        { title: 'Dữ liệu cần xem lại', href: '/data/quarantine', iconName: 'FileWarning' },
-        { title: 'Yêu cầu xử lý dữ liệu lỗi', href: '/data/quality', iconName: 'ShieldCheck' },
-        { title: 'Lịch sử phiên bản dữ liệu', href: '/data/silver', iconName: 'CheckCircle2' },
-        { title: 'Tổng hợp & Báo cáo', href: '/data/gold', iconName: 'BarChart3' },
+        { title: 'Chất lượng dữ liệu', href: '/data/quality', iconName: 'ShieldCheck' },
+        { title: 'Cấu hình xử lý', href: '/data/profiles', iconName: 'Settings' },
+        { title: 'Quản lý phê duyệt', href: '/data/approvals', iconName: 'ClipboardCheck' },
       ],
     },
     {
-      groupTitle: 'Quản trị siêu dữ liệu',
+      groupTitle: 'Vận hành',
       items: [
-        { title: 'Danh mục dữ liệu', href: '/data/catalog', iconName: 'BookOpen' },
-        { title: 'Nguồn gốc dữ liệu', href: '/data/lineage', iconName: 'Workflow' },
+        { title: 'Vận hành dữ liệu', href: '/data/pipeline', iconName: 'GitBranch' },
+        { title: 'Truy vết dữ liệu', href: '/data/lineage', iconName: 'Workflow' },
+      ],
+    },
+    {
+      groupTitle: 'Phân tích',
+      items: [{ title: 'Báo cáo và thống kê', href: '/data/reports', iconName: 'BarChart3' }],
+    },
+    {
+      groupTitle: 'Cá nhân',
+      items: [
+        { title: 'Thông báo', href: '/data/notifications', iconName: 'Bell' },
+        { title: 'Lịch sử hoạt động', href: '/data/activity', iconName: 'History' },
+        { title: 'Hồ sơ cá nhân', href: '/data/profile', iconName: 'User' },
       ],
     },
   ],
 
   STAFF: [
     {
-      groupTitle: 'TỔNG QUAN',
-      items: [{ title: 'Tổng quan', href: '/staff', iconName: 'LayoutDashboard' }],
-    },
-    {
-      groupTitle: 'QUẢN LÝ DỮ LIỆU',
-      items: [{ title: 'Lịch sử nạp dữ liệu', href: '/staff/ingestion', iconName: 'History' }],
-    },
-    {
-      groupTitle: 'CHẤT LƯỢNG DỮ LIỆU',
+      groupTitle: 'Công việc dữ liệu',
       items: [
+        { title: 'Tổng quan', href: '/staff', iconName: 'LayoutDashboard' },
+        { title: 'Theo dõi nạp dữ liệu', href: '/staff/ingestion', iconName: 'History' },
         {
-          title: 'Yêu cầu xử lý',
+          title: 'Yêu cầu sửa lỗi',
           href: '/staff/quality-issues',
           iconName: 'ShieldCheck',
         },
       ],
     },
     {
-      groupTitle: 'HỖ TRỢ PHÂN TÍCH',
-      items: [{ title: 'Hỏi AI', href: '/staff/ask', iconName: 'Bot' }],
+      groupTitle: 'Nghiệp vụ và chất lượng',
+      items: [
+        { title: 'Quản lý tệp', href: '/staff/files', iconName: 'BookOpen' },
+        { title: 'Các đợt nạp', href: '/staff/ingestion/batches', iconName: 'Layers' },
+        { title: 'Hồ sơ và danh mục', href: '/staff/business', iconName: 'Database' },
+        { title: 'Kiểm tra dữ liệu', href: '/staff/quality', iconName: 'FileWarning' },
+        { title: 'Lịch sử hoạt động', href: '/staff/activity', iconName: 'History' },
+      ],
     },
     {
-      groupTitle: 'CÁ NHÂN',
-      items: [{ title: 'Tài khoản cá nhân', href: '/staff/profile', iconName: 'Settings' }],
+      groupTitle: 'HỖ TRỢ PHÂN TÍCH',
+      items: [{ title: 'Hỏi AI', href: '/staff/ask', iconName: 'Bot' }],
     },
   ],
 
   MANAGER: [
     {
-      groupTitle: 'TỔNG QUAN & PHÂN TÍCH',
+      groupTitle: 'Tổng quan',
+      items: [{ title: 'Tổng quan phòng ban', href: '/manager', iconName: 'LayoutDashboard' }],
+    },
+    {
+      groupTitle: 'Quản lý phòng ban',
       items: [
-        {
-          title: 'Tổng quan phòng ban',
-          href: '/manager',
-          iconName: 'LayoutDashboard',
-          description: 'KPI và hiện trạng dữ liệu Gold',
-        },
-        {
-          title: 'Phân tích dữ liệu',
-          href: '/manager/analytics',
-          iconName: 'BarChart3',
-          description: 'Khai thác biểu đồ chuyên sâu',
-        },
+        { title: 'Dữ liệu nghiệp vụ', href: '/manager/records', iconName: 'Layers' },
+        { title: 'Tệp dữ liệu', href: '/manager/files', iconName: 'Database' },
+        { title: 'Theo dõi công việc', href: '/manager/work', iconName: 'History' },
+        { title: 'Hoạt động nhân viên', href: '/manager/activity', iconName: 'Users' },
       ],
     },
     {
-      groupTitle: 'QUẢN LÝ DỮ LIỆU',
+      groupTitle: 'Quản lý chất lượng',
       items: [
+        { title: 'Chất lượng dữ liệu', href: '/manager/catalog', iconName: 'ShieldCheck' },
         {
-          title: 'Danh sách bộ dữ liệu',
-          href: '/manager/catalog',
-          iconName: 'FolderGit2',
-          description: 'Quản lý catalog phòng ban và lineage',
+          title: 'Theo dõi yêu cầu sửa lỗi',
+          href: '/manager/quality-issues',
+          iconName: 'FileWarning',
         },
-        {
-          title: 'Tạo bộ dữ liệu mới',
-          href: '/manager/catalog/create',
-          iconName: 'PlusCircle',
-          description: 'Quy hoạch bộ dữ liệu chuẩn mực',
-        },
+        { title: 'Phê duyệt', href: '/manager/review-queue', iconName: 'ClipboardCheck' },
       ],
     },
     {
-      groupTitle: 'CHẤT LƯỢNG & QUẢN TRỊ',
+      groupTitle: 'Báo cáo',
       items: [
-        {
-          title: 'Theo dõi chất lượng dữ liệu',
-          href: '/manager/issues',
-          iconName: 'ShieldCheck',
-          description: 'Giám sát xử lý dữ liệu cách ly',
-        },
-        {
-          title: 'Phê duyệt quy tắc',
-          href: '/manager/review-queue',
-          iconName: 'ClipboardCheck',
-          description: 'Phê duyệt quy tắc chuẩn hóa dữ liệu',
-        },
-      ],
-    },
-    {
-      groupTitle: 'TRỢ LÝ THÔNG MINH',
-      items: [
-        {
-          title: 'Hỏi UniLake AI',
-          href: '/manager/ai',
-          iconName: 'Bot',
-          badge: 'AI',
-          description: 'Phân tích và lịch sử truy vấn',
-        },
+        { title: 'Báo cáo và thống kê', href: '/manager/analytics', iconName: 'BarChart3' },
+        { title: 'Hỏi UniLake AI', href: '/manager/ai', iconName: 'Bot' },
       ],
     },
   ],

@@ -2,11 +2,9 @@ import type { DatasetItem } from '@/types/datasets'
 import type { StaffDomainChoice } from '@/types/staff-context'
 import type { StaffImportType } from '@/types/staff-upload'
 
-
 export const ACTIVE_INGESTION_STATUSES = new Set(['QUEUED', 'RUNNING', 'RETRY_WAIT'])
 export const INGESTION_POLL_INTERVAL_MS = 4000
-export const BRONZE_SUCCESS_MESSAGE =
-  'Đã lưu dữ liệu vào Bronze. Kết quả Silver được theo dõi riêng trong lịch sử nạp dữ liệu.'
+export const BRONZE_SUCCESS_MESSAGE = 'Đã tiếp nhận tệp. Kết quả kiểm tra và cập nhật nằm bên dưới.'
 
 export const UPLOAD_FILENAME_REGEX = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,199}$/
 

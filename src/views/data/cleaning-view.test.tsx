@@ -19,6 +19,47 @@ describe('CleaningView', () => {
     http.defaults.adapter = originalAdapter
   })
 
+  it('kiểm tra Bronze-only và hiển thị số dòng cách ly', async () => {
+    const requests: string[] = []
+    http.defaults.adapter = (config) => {
+      const key = `${config.method} ${config.url}`
+      requests.push(key)
+      const data =
+        key === 'get /ingestion/jobs'
+          ? [
+              {
+                ingestion_job_id: 1,
+                dataset_id: 12,
+                bronze_only: true,
+                source_table: 'courses.xlsx',
+              },
+            ]
+          : key === 'post /pipeline/cleaning/ingestion-jobs/1/diagnostics'
+            ? {
+                status: 'DIAGNOSED',
+                run_id: 'qa-cleaning-run',
+                records_read: 40,
+                records_passed: 38,
+                records_quarantined: 2,
+              }
+            : []
+      return Promise.resolve({ data, status: 200, statusText: 'OK', headers: {}, config })
+    }
+    const query = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={query}>
+        <CleaningView />
+      </QueryClientProvider>
+    )
+    await screen.findByRole('option', { name: /courses.xlsx/ })
+    const user = userEvent.setup()
+    await user.selectOptions(screen.getByLabelText(/Chọn Bronze Job/), '1')
+    expect(screen.queryByRole('button', { name: /Xuất bản Silver/ })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Kiểm tra Bronze' }))
+    expect(await screen.findByText(/2 cách ly.*qa-cleaning-run/)).toBeInTheDocument()
+    expect(requests).not.toContain('get /pipeline/cleaning/ingestion-jobs/1/setup')
+  })
+
   it('chạy Preview với publication_checked=false và hiển thị chính xác trạng thái QUARANTINED / BLOCKED khi chạy Cleaning', async () => {
     let previewPayload: unknown = null
     let runPayload: unknown = null

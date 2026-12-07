@@ -1,7 +1,7 @@
-import { ManagerAnalyticsView } from '@/views/manager/analytics-view'
+import { ManagerReportCenter } from '@/views/manager/report-center-view'
 
-export const metadata = { title: 'Phân tích dữ liệu | UniLake AI' }
+export const metadata = { title: 'Báo cáo và thống kê | UniLake AI' }
 
 export default function ManagerAnalyticsPage() {
-  return <ManagerAnalyticsView />
+  return <ManagerReportCenter />
 }

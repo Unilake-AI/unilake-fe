@@ -115,6 +115,9 @@ export interface DomainOwnerAuditEvent {
   action: 'GRANTED' | 'REVOKED'
   occurred_at: string
   outcome: 'SUCCESS'
+  reason?: string
+  actor_name?: string
+  user_name?: string
 }
 
 export async function listAccounts(search: string, offset: number, limit = 20) {
@@ -203,11 +206,15 @@ export async function listAuditEvents(offset: number, limit = 20) {
   return data
 }
 
-export async function listDomainOwnerAuditEvents(offset: number, limit = 20) {
+export async function listDomainOwnerAuditEvents(
+  offset: number,
+  limit = 20,
+  includeDetails = false
+) {
   const { data } = await http.get<DomainOwnerAuditEvent[]>(
     '/pipeline/profiles/owners/grants/audit',
     {
-      params: { offset, limit },
+      params: { offset, limit, include_details: includeDetails || undefined },
     }
   )
   return data

@@ -18,6 +18,7 @@ import {
   API_AnalyzeStaffImport,
   API_ConfirmImportProfile,
   API_DiscoverWorkbook,
+  API_GetQualityReviewAvailability,
   API_ProposeValueMapping,
   importMappingPath,
   API_ListStaffImportTypes,
@@ -35,6 +36,7 @@ import {
   statusLabel,
   statusTone,
 } from '@/components/page/page-parts'
+import { QualityEvidence } from '@/components/page/quality-evidence'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ASK_AI_PATHS } from '@/config/menu'
@@ -86,6 +88,7 @@ const sheetReasons: Record<string, string> = {
   no_data: 'Bỏ qua vì không có dòng dữ liệu',
   documentation: 'Bỏ qua vì là hướng dẫn, ghi chú hoặc tổng hợp',
   hidden: 'Bỏ qua vì sheet bị ẩn',
+  needs_mapping: 'Cần xác nhận ánh xạ',
   incompatible_destination: 'Bỏ qua vì không phù hợp bộ tiếp nhận',
   invalid_header: 'Cần kiểm tra dòng tiêu đề',
 }
@@ -114,7 +117,15 @@ type CheckedUpload = {
   analysis: StaffImportLayout | null
 }
 
-function JobTrackerCard({ jobId, initialJob }: { jobId: number; initialJob: IngestionJob }) {
+function JobTrackerCard({
+  jobId,
+  initialJob,
+  dataAdmin,
+}: {
+  jobId: number
+  initialJob: IngestionJob
+  dataAdmin: boolean
+}) {
   const query = useQuery({
     queryKey: ['ingestion-jobs', jobId],
     queryFn: () => API_GetIngestionJob(jobId),
@@ -196,9 +207,11 @@ function JobTrackerCard({ jobId, initialJob }: { jobId: number; initialJob: Inge
               <p className="font-semibold">
                 {job.bronze_only
                   ? 'Chỉ lưu Bronze · chưa đồng bộ nghiệp vụ'
-                  : job.import_type
-                    ? 'Đã lưu tệp vào Bronze'
-                    : BRONZE_SUCCESS_MESSAGE}
+                  : job.quality_review
+                    ? 'Đã gửi để quản trị viên kiểm tra chất lượng'
+                    : job.import_type
+                      ? 'Đã lưu tệp vào Bronze'
+                      : BRONZE_SUCCESS_MESSAGE}
               </p>
               <p className="mt-0.5 text-emerald-800">
                 Đã đọc {formatNumber(job.rows_read)} dòng · Đã ghi {formatNumber(job.rows_written)}{' '}
@@ -247,7 +260,7 @@ function JobTrackerCard({ jobId, initialJob }: { jobId: number; initialJob: Inge
             {active && ' · Tự động cập nhật mỗi 4 giây'}
           </span>
           <Link
-            href={`/staff/ingestion?jobId=${job.ingestion_job_id}`}
+            href={`${dataAdmin ? '/data/ingestion' : '/staff/ingestion'}?jobId=${job.ingestion_job_id}`}
             className="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:underline"
           >
             <History className="size-3.5" aria-hidden="true" />
@@ -270,9 +283,11 @@ function JobTrackerCard({ jobId, initialJob }: { jobId: number; initialJob: Inge
 function UploadContent({
   context,
   onRunningChange,
+  dataAdmin = false,
 }: {
   context: StaffContext
   onRunningChange: (running: boolean) => void
+  dataAdmin?: boolean
 }) {
   const [workbookRunning, setWorkbookRunning] = useState(false)
   const queryClient = useQueryClient()
@@ -373,8 +388,7 @@ function UploadContent({
     !manualSheet &&
     (discovery?.kind === 'mixed' ||
       (discovery?.kind === 'needs_review' &&
-        discovery.sheets.length > 1 &&
-        discovery.sheets.some((sheet) => sheet.candidates.length > 0)))
+        discovery.sheets.filter((sheet) => sheet.candidates.length > 0).length > 1))
 
   useEffect(() => {
     if (
@@ -537,17 +551,6 @@ function UploadContent({
       }
     },
   })
-
-  if (!context.can_upload) {
-    return context.departments.length === 0 ? (
-      <EmptyState
-        title="Chưa có phân công phòng ban"
-        description="Cần phân công phòng ban đang hiệu lực để nạp dữ liệu Bronze."
-      />
-    ) : (
-      <StaffAccessDeniedState />
-    )
-  }
 
   const isCsv = selectedFile ? isCsvFilename(selectedFile.name) : false
   const isExcel = selectedFile ? isExcelFilename(selectedFile.name) : false
@@ -720,6 +723,38 @@ function UploadContent({
   const canSubmit = Boolean(
     mappingConfirmed && referenceIssues.length === 0 && valueIssues.length === 0
   )
+  const qualityAvailability = useQuery({
+    queryKey: ['quality-review-availability', selectedDatasetId, workflow?.import_type],
+    queryFn: () =>
+      API_GetQualityReviewAvailability(Number(selectedDatasetId), workflow?.import_type ?? ''),
+    enabled:
+      context.can_upload &&
+      Boolean(selectedDatasetId) &&
+      Boolean(workflow?.import_type) &&
+      mappingConfirmed,
+    retry: false,
+  })
+  if (!context.can_upload) {
+    return context.departments.length === 0 ? (
+      <EmptyState
+        title="Chưa có phân công phòng ban"
+        description="Cần phân công phòng ban đang hiệu lực để nạp dữ liệu Bronze."
+      />
+    ) : (
+      <StaffAccessDeniedState />
+    )
+  }
+
+  const canReviewQuality =
+    qualityAvailability.data?.eligible === true &&
+    mappingConfirmed &&
+    referenceIssues.length === 0 &&
+    valueIssues.every(
+      (item) =>
+        ['IMPORT_VALUE_INVALID', 'IMPORT_VALUE_OUT_OF_RANGE', 'IMPORT_VALUE_REQUIRED'].includes(
+          item.code
+        ) && qualityAvailability.data?.isolatable_fields?.includes(item.field ?? '')
+    )
   const pending =
     uploadMutation.isPending ||
     checkMutation.isPending ||
@@ -753,7 +788,7 @@ function UploadContent({
     submitFile()
   }
 
-  function submitFile(bronzeOnly = false) {
+  function submitFile(mode: 'business' | 'bronze_only' | 'quality_review' = 'business') {
     if (pending || uploadUnavailable || foreignOnly || discovery?.kind === 'none') return
 
     setValidationError(null)
@@ -788,7 +823,8 @@ function UploadContent({
       setValidationError('Vui lòng chọn sheet cần nạp.')
       return
     }
-    if (!canSubmit && !bronzeOnly) {
+    if (mode === 'quality_review' && !canReviewQuality) return
+    if (!canSubmit && mode === 'business') {
       checkMutation.mutate({
         file,
         domain: workflow.domain,
@@ -807,7 +843,7 @@ function UploadContent({
       parserOptions,
       importOptions: {
         ...importOptions,
-        ...(bronzeOnly ? { processing_mode: 'bronze_only' as const } : {}),
+        ...(mode !== 'business' ? { processing_mode: mode } : {}),
         ...(currentCheck?.analysis && Object.hasOwn(currentCheck.analysis, 'mapping_revision')
           ? { mapping_revision: currentCheck.analysis.mapping_revision ?? 0 }
           : {}),
@@ -834,7 +870,7 @@ function UploadContent({
               disabled={pending}
               onClick={() => fileInputRef.current?.click()}
               aria-describedby="upload-file-label"
-              className="hover:border-primary/30 hover:bg-primary/5 hover:text-primary h-10 shrink-0"
+              className="h-10 shrink-0 hover:border-primary/30 hover:bg-primary/5 hover:text-primary"
               icon={<FileUp className="size-3.5" aria-hidden="true" />}
             >
               Chọn tệp
@@ -1064,6 +1100,44 @@ function UploadContent({
                         .join(', ')}
                     </>
                   )}
+                  {item.reason === 'needs_mapping' && selectedDataset && (
+                    <>
+                      {item.candidates.map((id) => {
+                        const contract = workflows.find((entry) => entry.import_type === id)
+                        if (!contract) return null
+                        return (
+                          <div key={id} className="mt-2 space-y-1">
+                            <ul className="list-disc pl-5">
+                              {item.mapping_issues?.[id]?.map((issue, index) => (
+                                <li key={index}>
+                                  {contract.fields.find((field) => field.name === issue.field)
+                                    ?.aliases[0] ?? issue.field}
+                                  {issue.columns?.length
+                                    ? ` · Cột cạnh tranh: ${issue.columns.join(', ')}`
+                                    : ' · Chưa có cột nguồn'}
+                                </li>
+                              ))}
+                            </ul>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              disabled={pending}
+                              onClick={() => {
+                                setManualSheet(item.name)
+                                setSelectedWorkflow(id)
+                                setExcelSheetName(item.name)
+                                setExcelSheetGroup([])
+                                setCheckedUpload(null)
+                                clearMapping()
+                              }}
+                            >
+                              Xác nhận ánh xạ cho {item.name}
+                            </Button>
+                          </div>
+                        )
+                      })}
+                    </>
+                  )}
                 </li>
               ))}
             </ul>
@@ -1129,7 +1203,7 @@ function UploadContent({
                   <span className="font-semibold text-slate-800">
                     Sheet cần nạp * ({selectedSheets.length}/{allSheets.length} sheet)
                   </span>
-                  <label className="text-primary inline-flex cursor-pointer items-center gap-1.5 font-medium">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-primary">
                     <input
                       type="checkbox"
                       checked={allSelected}
@@ -1249,12 +1323,25 @@ function UploadContent({
           )
         )}
 
+        <QualityEvidence evidence={currentCheck?.layout.quality_evidence} preview />
+
+        {canReviewQuality && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending}
+            onClick={() => submitFile('quality_review')}
+          >
+            Gửi kiểm tra chất lượng
+          </Button>
+        )}
+
         {currentCheck?.analysis && !canSubmit && (
           <Button
             type="button"
             variant="outline"
             disabled={pending}
-            onClick={() => submitFile(true)}
+            onClick={() => submitFile('bronze_only')}
           >
             Chỉ lưu Bronze
           </Button>
@@ -1332,7 +1419,7 @@ function UploadContent({
                   type="checkbox"
                   checked={customizeParser}
                   onChange={(e) => setCustomizeParser(e.target.checked)}
-                  className="accent-primary size-4"
+                  className="size-4 accent-primary"
                 />
                 Tùy chỉnh cấu hình đọc tệp (Parser options)
               </label>
@@ -1555,7 +1642,11 @@ function UploadContent({
           />
         ) : null)}
       {submittedJob && (
-        <JobTrackerCard jobId={submittedJob.ingestion_job_id} initialJob={submittedJob} />
+        <JobTrackerCard
+          jobId={submittedJob.ingestion_job_id}
+          initialJob={submittedJob}
+          dataAdmin={dataAdmin}
+        />
       )}
     </div>
   )
@@ -1564,7 +1655,8 @@ function UploadContent({
 export function StaffUploadDialog() {
   const [open, setOpen] = useState(false)
   const workbookRunning = useRef(false)
-  if (usePathname() === ASK_AI_PATHS.STAFF) return null
+  const pathname = usePathname()
+  if (pathname === ASK_AI_PATHS.STAFF || pathname === '/staff/upload') return null
 
   return (
     <Dialog
@@ -1602,5 +1694,15 @@ export function StaffUploadDialog() {
         </StaffContextGate>
       </DialogContent>
     </Dialog>
+  )
+}
+
+export function StaffUploadPage({ dataAdmin = false }: { dataAdmin?: boolean } = {}) {
+  return (
+    <StaffContextGate showAssignmentBanner={false}>
+      {(context) => (
+        <UploadContent context={context} onRunningChange={() => undefined} dataAdmin={dataAdmin} />
+      )}
+    </StaffContextGate>
   )
 }

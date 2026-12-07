@@ -9,6 +9,7 @@ import { LayoutDashboard } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 
 import { getApiErrorMessage } from '@/api/http'
+import { API_ManagerCatalog } from '@/api/manager/catalog'
 import {
   API_ManagerOverview,
   API_ManagerAnalytics,
@@ -20,6 +21,7 @@ import type {
   ManagerContext,
   AnalyticsFilters,
   IssueFilters,
+  HRHeadcounts,
   ManagerMetric,
 } from '@/api/manager/reports'
 import { DetailDrawer } from '@/components/page/detail-drawer'
@@ -36,8 +38,9 @@ import {
   formatDateTime,
 } from '@/components/page/page-parts'
 import { cn } from '@/lib/utils'
+import { formatIssueMessage } from '@/views/staff/staff-business-import'
 
-import { ManagerGate, MetricList, Paging, label, number } from './report-parts'
+import { ManagerGate, MetricList, Paging, label, number, sourceLocation } from './report-parts'
 
 type Mode = 'overview' | 'issues'
 type Domain = 'hr' | 'academic' | 'admissions'
@@ -59,14 +62,21 @@ interface DomainKpiConfig {
   unit: string
   secondaryEntity?: string
   fallbackEntity?: string
+  headcount?: keyof HRHeadcounts
 }
 
 const DOMAIN_KPIS: Record<Domain, DomainKpiConfig[]> = {
   hr: [
-    { label: 'Nhân sự', entity: 'employee', unit: 'nhân sự', fallbackEntity: importedHrEmployee },
-    { label: 'Phòng ban', entity: 'department', unit: 'đơn vị' },
-    { label: 'Phân công', entity: 'assignment', unit: 'lượt' },
-    { label: 'Giảng viên', entity: 'lecturer', unit: 'giảng viên', secondaryEntity: 'position' },
+    {
+      label: 'Nhân sự',
+      entity: 'employee',
+      unit: 'nhân sự',
+      fallbackEntity: importedHrEmployee,
+      headcount: 'employees',
+    },
+    { label: 'Phòng ban', entity: 'department', unit: 'đơn vị', headcount: 'departments' },
+    { label: 'Phân công', entity: 'assignment', unit: 'lượt', headcount: 'assignments' },
+    { label: 'Giảng viên', entity: 'lecturer', unit: 'giảng viên', headcount: 'lecturers' },
   ],
   academic: [
     { label: 'Sinh viên', entity: 'student', unit: 'sinh viên' },
@@ -140,12 +150,12 @@ function ManagerWorkspace({ context, mode }: { context: ManagerContext; mode: Mo
       ? domain === 'academic'
         ? 'Tổng quan Đào tạo'
         : `Tổng quan ${label(domain)}`
-      : 'Chất lượng dữ liệu'
+      : 'Theo dõi yêu cầu sửa lỗi'
 
   const pageSubtitle =
     mode === 'overview'
       ? `${label(domain)} · Báo cáo tổng hợp số liệu trong phạm vi phòng phụ trách.`
-      : 'Màn hình này chủ yếu để Manager giám sát tiến độ xử lý.'
+      : 'Xem người phụ trách, dữ liệu cần sửa và tiến độ của từng yêu cầu.'
 
   return (
     <div className={mode === 'overview' ? 'space-y-4' : 'space-y-6'}>
@@ -209,7 +219,9 @@ function Overview({ domain, userId }: { domain: Domain; userId: number }) {
         className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-4"
       >
         {DOMAIN_KPIS[domain].map((kpi) => {
-          const value = getKpiValue(data.kpis.items, kpi, isPending)
+          const headcount = kpi.headcount ? data.hr_headcounts?.[kpi.headcount] : undefined
+          const value =
+            headcount == null ? getKpiValue(data.kpis.items, kpi, isPending) : number(headcount)
           return (
             <div key={kpi.label} className="min-w-0 bg-card px-3 py-2.5 sm:px-4 sm:py-3">
               <dt className="text-xs font-medium text-muted-foreground sm:text-sm">{kpi.label}</dt>
@@ -221,30 +233,34 @@ function Overview({ domain, userId }: { domain: Domain; userId: number }) {
         })}
       </dl>
 
+      {domain === 'hr' && data.hr_headcounts && (
+        <p className="text-sm text-muted-foreground">
+          Số liệu theo phạm vi Nhân sự. Mỗi nhân viên và giảng viên được đếm một lần.
+        </p>
+      )}
+
       {/* Thông tin vận hành dữ liệu phòng ban */}
       <div className="shadow-xs grid grid-cols-2 gap-3 rounded-xl border border-slate-200/80 bg-white p-4 text-xs sm:grid-cols-4">
         <div>
           <span className="text-slate-500">Bộ dữ liệu quản lý:</span>{' '}
-          <span className="font-semibold tabular-nums text-slate-800">
-            {isPending ? '—' : number(data.datasets)}
-          </span>
+          <span className="font-semibold tabular-nums text-slate-800">{number(data.datasets)}</span>
         </div>
         <div>
           <span className="text-slate-500">Yêu cầu cần xử lý:</span>{' '}
           <span className="font-semibold tabular-nums text-amber-600">
-            {isPending ? '—' : number(data.issues.assigned)}
+            {number(data.issues.assigned)}
           </span>
         </div>
         <div>
           <span className="text-slate-500">Chờ xác minh:</span>{' '}
           <span className="font-semibold tabular-nums text-blue-600">
-            {isPending ? '—' : number(data.issues.pending_verification)}
+            {number(data.issues.pending_verification)}
           </span>
         </div>
         <div>
           <span className="text-slate-500">Đã hoàn thành:</span>{' '}
           <span className="font-semibold tabular-nums text-emerald-600">
-            {isPending ? '—' : number(data.issues.verified)}
+            {number(data.issues.verified)}
           </span>
         </div>
       </div>
@@ -347,10 +363,10 @@ function Analytics({ domain, userId }: { domain: Domain; userId: number }) {
             <div className="h-64 w-full pt-2">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
-                  data={query.data.items.map((item, idx) => {
+                  data={query.data.items.map((item) => {
                     const dim = Object.entries(item.dimensions)[0]
                     return {
-                      name: dim ? `${label(dim[0])}: ${label(String(dim[1]))}` : `Nhóm #${idx + 1}`,
+                      name: dim ? `${label(dim[0])}: ${label(String(dim[1]))}` : 'Tổng số dòng',
                       value: item.value,
                     }
                   })}
@@ -421,12 +437,18 @@ function Issues({ domain, userId }: { domain: Domain; userId: number }) {
   const [assigneeFilter, setAssigneeFilter] = useState('')
   const [selected, setSelected] = useState('')
 
-  const assigneeUserId = assigneeFilter ? Number(assigneeFilter) : undefined
+  const [dataset, setDataset] = useState('')
+  const datasets = useQuery({
+    queryKey: ['manager', 'issue-datasets', userId, domain],
+    queryFn: () => API_ManagerCatalog({ domain, limit: 100 }),
+  })
+  const assignee = assigneeInput.trim() || undefined
 
   const params: IssueFilters = {
     domain,
     status: status ? (status as 'ASSIGNED' | 'PENDING_VERIFICATION' | 'VERIFIED') : undefined,
-    assignee_user_id: assigneeUserId,
+    assignee,
+    dataset_id: dataset ? Number(dataset) : undefined,
     limit: size,
     offset: page * size,
   }
@@ -436,12 +458,13 @@ function Issues({ domain, userId }: { domain: Domain; userId: number }) {
     ...polling,
   })
   const stats = useQuery({
-    queryKey: ['manager', 'issue-stats', userId, domain, status, assigneeUserId],
+    queryKey: ['manager', 'issue-stats', userId, domain, status, assignee, dataset],
     queryFn: () =>
       API_ManagerIssueStats({
         domain,
         status: params.status,
-        assignee_user_id: assigneeUserId,
+        assignee,
+        dataset_id: params.dataset_id,
       }),
     ...polling,
   })
@@ -452,10 +475,10 @@ function Issues({ domain, userId }: { domain: Domain; userId: number }) {
     ...polling,
   })
 
-  const totalCount = stats.data?.total ?? 0
-  const assignedCount = stats.data?.assigned ?? 0
-  const pendingVerificationCount = stats.data?.pending_verification ?? 0
-  const verifiedCount = stats.data?.verified ?? 0
+  const totalCount = stats.data?.total
+  const assignedCount = stats.data?.assigned
+  const pendingVerificationCount = stats.data?.pending_verification
+  const verifiedCount = stats.data?.verified
 
   return (
     <div className="space-y-6">
@@ -463,7 +486,7 @@ function Issues({ domain, userId }: { domain: Domain; userId: number }) {
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         <div className="shadow-xs rounded-xl border border-slate-200/90 bg-white p-5">
           <p className="text-2xl font-bold tabular-nums tracking-tight text-slate-900 sm:text-3xl">
-            {number(totalCount)}
+            {totalCount == null ? 'Chưa có kết quả' : number(totalCount)}
           </p>
           <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
             Tổng yêu cầu
@@ -471,7 +494,7 @@ function Issues({ domain, userId }: { domain: Domain; userId: number }) {
         </div>
         <div className="shadow-xs rounded-xl border border-slate-200/90 bg-white p-5">
           <p className="text-2xl font-bold tabular-nums tracking-tight text-amber-600 sm:text-3xl">
-            {number(assignedCount)}
+            {assignedCount == null ? 'Chưa có kết quả' : number(assignedCount)}
           </p>
           <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
             Đang xử lý
@@ -479,7 +502,9 @@ function Issues({ domain, userId }: { domain: Domain; userId: number }) {
         </div>
         <div className="shadow-xs rounded-xl border border-slate-200/90 bg-white p-5">
           <p className="text-2xl font-bold tabular-nums tracking-tight text-indigo-600 sm:text-3xl">
-            {number(pendingVerificationCount)}
+            {pendingVerificationCount == null
+              ? 'Chưa có kết quả'
+              : number(pendingVerificationCount)}
           </p>
           <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
             Chờ xác minh
@@ -487,7 +512,7 @@ function Issues({ domain, userId }: { domain: Domain; userId: number }) {
         </div>
         <div className="shadow-xs rounded-xl border border-slate-200/90 bg-white p-5">
           <p className="text-2xl font-bold tabular-nums tracking-tight text-emerald-600 sm:text-3xl">
-            {number(verifiedCount)}
+            {verifiedCount == null ? 'Chưa có kết quả' : number(verifiedCount)}
           </p>
           <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
             Đã xác minh
@@ -495,21 +520,35 @@ function Issues({ domain, userId }: { domain: Domain; userId: number }) {
         </div>
       </div>
 
-      <FilterForm
-        autoSubmit={false}
-        onSubmit={() => {
-          setAssigneeFilter(assigneeInput)
-          setPage(0)
-          setSelected('')
-        }}
-      >
+      <div className={filterBarClassName}>
+        <select
+          aria-label="Bộ dữ liệu"
+          value={dataset}
+          className={filterControlClassName}
+          onChange={(e) => {
+            setDataset(e.target.value)
+            setPage(0)
+            setSelected('')
+          }}
+        >
+          <option value="">Tất cả bộ dữ liệu</option>
+          {datasets.data?.items.map((item) => (
+            <option key={item.dataset_id} value={item.dataset_id}>
+              {item.dataset_name}
+            </option>
+          ))}
+        </select>
         <input
           type="text"
-          inputMode="numeric"
-          aria-label="Lọc theo ID nhân viên phụ trách"
-          placeholder="ID nhân viên…"
+          aria-label="Người phụ trách"
+          placeholder="Tên tài khoản người phụ trách"
+          maxLength={100}
           value={assigneeInput}
-          onChange={(event) => setAssigneeInput(event.target.value.replace(/[^\d]/g, ''))}
+          onChange={(event) => {
+            setAssigneeInput(event.target.value)
+            setPage(0)
+            setSelected('')
+          }}
           className={`${filterControlClassName} w-40`}
         />
         <select
@@ -569,8 +608,8 @@ function Issues({ domain, userId }: { domain: Domain; userId: number }) {
                       <p className="text-sm font-semibold text-slate-900">{item.title}</p>
                       <p className="mt-1 text-xs text-slate-500">
                         {item.department_name ?? label(domain)}
-                        {item.assignee_user_id != null
-                          ? ` · Nhân viên phụ trách #${item.assignee_user_id}`
+                        {item.assignee_name
+                          ? ` · Phụ trách: ${item.assignee_name}`
                           : ' · Chưa phân công'}
                       </p>
                     </div>
@@ -649,9 +688,7 @@ function Issues({ domain, userId }: { domain: Domain; userId: number }) {
               </p>
               <p>
                 <span className="font-medium text-slate-500">Người phụ trách:</span>{' '}
-                {detail.data.assignee_user_id != null
-                  ? `Nhân viên #${detail.data.assignee_user_id}`
-                  : 'Chưa phân công'}
+                {detail.data.assignee_name ?? 'Chưa phân công'}
               </p>
               <p>
                 <span className="font-medium text-slate-500">Ngày tạo:</span>{' '}
@@ -663,10 +700,10 @@ function Issues({ domain, userId }: { domain: Domain; userId: number }) {
               </p>
             </div>
 
-            {/* Hồ sơ cách ly (quarantine_records) theo PDF #11 */}
+            {/* Dữ liệu cần sửa (quarantine_records) theo PDF #11 */}
             <div className="border-t border-slate-200 pt-3">
               <h4 className="mb-2 font-semibold text-slate-900">
-                Hồ sơ cách ly ({number(detail.data.quarantine_records?.length ?? 0)})
+                Dữ liệu cần sửa ({number(detail.data.quarantine_records?.length ?? 0)})
               </h4>
               {detail.data.quarantine_records?.length ? (
                 <div className="space-y-2">
@@ -677,15 +714,16 @@ function Issues({ domain, userId }: { domain: Domain; userId: number }) {
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-mono font-semibold text-slate-900">
-                          {rec.source_table || 'Không rõ tệp nguồn'}
+                          {rec.entity ? label(rec.entity) : 'Dòng dữ liệu nguồn'}
                         </span>
                         <span className="rounded bg-amber-100 px-2 py-0.5 font-mono text-[11px] text-amber-800">
-                          {rec.locator || `Dòng #${rec.record_position}`}
+                          {sourceLocation(rec.locator, rec.record_position)}
                         </span>
                       </div>
                       {rec.entity && (
                         <p className="text-[11px] text-slate-600">
-                          Thực thể: <strong className="text-slate-800">{label(rec.entity)}</strong>
+                          Loại dữ liệu:{' '}
+                          <strong className="text-slate-800">{label(rec.entity)}</strong>
                         </p>
                       )}
                       {rec.error_codes?.length > 0 && (
@@ -695,7 +733,7 @@ function Issues({ domain, userId }: { domain: Domain; userId: number }) {
                               key={code}
                               className="rounded border border-rose-200 bg-rose-50 px-1.5 py-0.5 font-mono text-[10px] text-rose-700"
                             >
-                              {code}
+                              {formatIssueMessage(code)}
                             </span>
                           ))}
                         </div>
@@ -704,7 +742,7 @@ function Issues({ domain, userId }: { domain: Domain; userId: number }) {
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-slate-400">Chưa có hồ sơ cách ly đi kèm.</p>
+                <p className="text-xs text-slate-400">Chưa có dữ liệu cần sửa đi kèm.</p>
               )}
             </div>
 
@@ -720,9 +758,7 @@ function Issues({ domain, userId }: { domain: Domain; userId: number }) {
                       <p className="font-semibold text-primary">
                         {label(ev.to_status || ev.event_type)}
                       </p>
-                      <p className="text-slate-500">
-                        Người thực hiện #{ev.actor_id} · {formatDateTime(ev.created_at)}
-                      </p>
+                      <p className="text-slate-500">{formatDateTime(ev.created_at)}</p>
                     </div>
                   ))}
                 </div>
