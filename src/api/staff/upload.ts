@@ -293,10 +293,16 @@ export async function API_GetStaffImportReport(jobId: number): Promise<StaffImpo
 export async function API_DownloadAdmissionsUpdate(
   datasetId: number,
   workflow: 'results' | 'enrollment',
-  offset: number
+  offset: number,
+  filters?: {
+    search?: string
+    status?: string
+    enrollment_status?: string
+    descending?: boolean
+  }
 ): Promise<{ blob: Blob; nextOffset: number | null }> {
   const response = await http.get<Blob>('/admissions/registrations/export', {
-    params: { dataset_id: datasetId, workflow, offset },
+    params: { ...filters, dataset_id: datasetId, workflow, offset },
     responseType: 'blob',
   })
   const next = Number(response.headers['x-next-offset'])

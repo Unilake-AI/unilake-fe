@@ -46,6 +46,7 @@ export type StaffFileDetail = FileIdentity & {
   valid_rows: number | null
   merged_rows: number | null
   rows_to_fix: number | null
+  synced_records?: number | null
   processing_error: string | null
   can_download: boolean
 }
@@ -166,7 +167,7 @@ export function StaffFileDetails({
   ]
   const steps = [
     ['Tiếp nhận tệp', progressLabel(received, file.status)],
-    ['Kiểm tra và làm sạch', progressLabel(checks, file.review_status)],
+    ['Kiểm tra và chuẩn hóa', progressLabel(checks, file.review_status)],
     ['Tổng hợp dữ liệu', progressLabel(summary, file.summary_status)],
     ['Cập nhật vào hệ thống', progressLabel(update, file.update_status)],
   ]
@@ -174,6 +175,7 @@ export function StaffFileDetails({
     ['Số dòng hợp lệ', file.valid_rows],
     ['Số dòng trùng được gộp', file.merged_rows],
     ['Số dòng cần sửa', file.rows_to_fix],
+    ['Bản ghi đã cập nhật vào hệ thống', file.synced_records],
   ] as const
   const error = file.processing_error
     ? formatIssueMessage(file.processing_error)
@@ -260,6 +262,14 @@ export function StaffFileDetails({
             href={`${dataAdmin ? '/data/ingestion' : '/staff/ingestion'}?jobId=${file.job_id}`}
           >
             Xem chi tiết xử lý
+          </Link>
+        )}
+        {!dataAdmin && (
+          <Link
+            className="font-medium text-primary hover:underline"
+            href={`/staff/files/${file.job_id}`}
+          >
+            Mở trang chi tiết tệp
           </Link>
         )}
       </div>
