@@ -501,13 +501,15 @@ export function ImportReferenceReview({
 export function AdmissionsUpdateDownload({
   datasetId,
   workflow,
+  filters,
 }: {
   datasetId: number
   workflow: 'results' | 'enrollment'
+  filters?: Parameters<typeof API_DownloadAdmissionsUpdate>[3]
 }) {
   const [offset, setOffset] = useState(0)
   const download = useMutation({
-    mutationFn: () => API_DownloadAdmissionsUpdate(datasetId, workflow, offset),
+    mutationFn: () => API_DownloadAdmissionsUpdate(datasetId, workflow, offset, filters),
     onSuccess: ({ blob, nextOffset }) => {
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')

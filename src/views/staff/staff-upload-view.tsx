@@ -53,6 +53,8 @@ import type {
   WorkbookDiscovery,
 } from '@/types/staff-upload'
 
+import { CorrectionWorkspaceTable } from './correction-workspace-table'
+import type { CorrectionRow } from './correction-workspace-table'
 import { StaffAcademicWorkbook } from './staff-academic-workbook'
 import {
   AdmissionsUpdateDownload,
@@ -1284,19 +1286,10 @@ function UploadContent({
         !uploadValidationIssues.length &&
         workflow &&
         selectedDataset &&
-        !!currentCheck.layout.value_issue_groups?.length ? (
-          <StaffValueIssues
-            groups={currentCheck.layout.value_issue_groups}
-            truncated={currentCheck.layout.value_issue_groups_truncated}
-            path={importMappingPath(
-              selectedDataset.dataset_id,
-              isExcel ? 'EXCEL' : 'CSV',
-              workflow.import_type
-            )}
-          />
-        ) : (
-          currentCheck &&
-          valueIssues.length > 0 && (
+        !!currentCheck.layout.value_issue_groups?.length
+          ? null
+          : currentCheck &&
+            valueIssues.length > 0 && (
             <section
               aria-label="Lỗi giá trị"
               className="space-y-2 rounded-md border border-rose-200 p-3 text-sm"
@@ -1320,8 +1313,52 @@ function UploadContent({
                 ))}
               </ul>
             </section>
-          )
-        )}
+          )}
+
+        {currentCheck &&
+          !uploadValidationIssues.length &&
+          (currentCheck.layout.value_issue_groups?.length ?? 0) > 0 && (
+            <CorrectionWorkspaceTable
+              filename={selectedFile?.name ?? 'Tệp dữ liệu'}
+              datasetName={selectedDataset?.dataset_name}
+              rows={(currentCheck.layout.value_issue_groups ?? []).flatMap<CorrectionRow>(
+                (grp, gIdx) => {
+                  const enumVi: Record<string, string> = {
+                    Draft: 'Bản nháp',
+                    DRAFT: 'Bản nháp',
+                    Active: 'Đang hoạt động',
+                    ACTIVE: 'Đang hoạt động',
+                    Retired: 'Ngừng hoạt động',
+                    RETIRED: 'Ngừng hoạt động',
+                    Inactive: 'Ngừng hoạt động',
+                    INACTIVE: 'Ngừng hoạt động',
+                  }
+                  const viLabel = (c: { value: string; label: string }) =>
+                    enumVi[c.value] ?? enumVi[c.label] ?? c.label
+                  const rawNorm = (grp.value ?? '').trim().toLowerCase()
+                  const matched = grp.choices?.find(
+                    (c) => viLabel(c).trim().toLowerCase() === rawNorm
+                  )
+                  const bestChoice = matched ?? grp.choices?.[0]
+                  return grp.locations.map((loc, lIdx) => ({
+                    id: `vg-${gIdx}-${lIdx}`,
+                    rowNumber: loc.row_number,
+                    sheet: loc.sheet,
+                    columnLabel: grp.label || grp.field,
+                    currentValue: grp.value ?? null,
+                    issueReason: formatIssueMessage(grp.code),
+                    suggestedValue: bestChoice ? viLabel(bestChoice) : null,
+                    suggestionReason: grp.choices?.length
+                      ? `Giá trị hợp lệ: ${grp.choices.map(viLabel).join(', ')}`
+                      : 'Đối chiếu danh mục nghiệp vụ hoặc gửi đề xuất cho Data Admin.',
+                    level: grp.choices?.length ? 'REQUIRE_CONFIRMATION' : 'MANUAL_CORRECTION',
+                    statusLabel: 'Cần xác nhận',
+                    statusTone: 'amber',
+                  }))
+                }
+              )}
+            />
+          )}
 
         <QualityEvidence evidence={currentCheck?.layout.quality_evidence} preview />
 
@@ -1656,7 +1693,13 @@ export function StaffUploadDialog() {
   const [open, setOpen] = useState(false)
   const workbookRunning = useRef(false)
   const pathname = usePathname()
-  if (pathname === ASK_AI_PATHS.STAFF || pathname === '/staff/upload') return null
+  if (
+    pathname === ASK_AI_PATHS.STAFF ||
+    pathname === '/staff' ||
+    pathname === '/staff/upload' ||
+    pathname === '/staff/academic/teaching'
+  )
+    return null
 
   return (
     <Dialog

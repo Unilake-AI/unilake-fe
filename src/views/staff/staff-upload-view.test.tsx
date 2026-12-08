@@ -11,7 +11,7 @@ import { http } from '@/api/http'
 import { StaffUploadDialog } from './staff-upload-view'
 
 vi.mock('next/navigation', () => ({
-  usePathname: vi.fn(() => '/staff'),
+  usePathname: vi.fn(() => '/staff/files'),
 }))
 
 vi.mock('sonner', () => ({
@@ -70,6 +70,16 @@ describe('StaffUploadDialog', () => {
   afterEach(() => {
     http.defaults.adapter = originalAdapter
     vi.restoreAllMocks()
+  })
+
+  it('ẩn nút nổi trên Dashboard đã có nút nạp dữ liệu', () => {
+    vi.mocked(usePathname).mockReturnValueOnce('/staff')
+    const { client } = renderUpload()
+    try {
+      expect(screen.queryByRole('button', { name: 'Nạp dữ liệu' })).not.toBeInTheDocument()
+    } finally {
+      client.clear()
+    }
   })
 
   it.each([

@@ -1,9 +1,9 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 
 import { useQuery } from '@tanstack/react-query'
 
@@ -11,6 +11,7 @@ import { http } from '@/api/http'
 import { API_ManagerCatalog } from '@/api/manager/catalog'
 import { API_ListDatasets } from '@/api/shared/datasets'
 import { API_ListNotifications, issueNotificationHref } from '@/api/shared/notifications'
+import { API_GetStaffDashboard } from '@/api/staff/dashboard'
 import { filterControlClassName } from '@/components/page/filter-bar'
 import {
   Button,
@@ -26,6 +27,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { AdmissionCorrection } from '@/views/manager/admission-correction'
 import { AdmissionsUpdateDownload } from '@/views/staff/staff-business-import'
 
+import { BusinessEntityDetail } from './business-entity-detail'
 import { StaffContextGate } from './staff-context-gate'
 import {
   StaffFileDetails,
@@ -39,14 +41,20 @@ import { formatBytes } from './staff-helpers'
 import type { FileIdentity, StaffFileDetail } from './staff-file-details'
 
 type RecordRow = Record<string, string | number | boolean | null>
-type Page = { items: RecordRow[]; total: number }
+type Page = {
+  items: RecordRow[]
+  total: number
+  updated_at?: string | null
+  supported_filters?: string[]
+}
 export type WorkspaceMode = 'business' | 'files' | 'quality' | 'work' | 'activity'
 type Mode = WorkspaceMode
 type Detail = { item: RecordRow; relations: string[] }
 
-const catalogs: Record<string, Record<string, [string, string]>> = {
+export const staffCatalogs: Record<string, Record<string, [string, string]>> = {
   hr: {
     employees: ['Nhân viên', 'employee_id'],
+    lecturers: ['Giảng viên', 'employee_id'],
     positions: ['Chức vụ', 'position_id'],
     assignments: ['Phân công công tác', 'assignment_id'],
     'employee-qualifications': ['Trình độ chuyên môn', 'qualification_id'],
@@ -152,6 +160,14 @@ const managerStatusLabels: Record<string, string> = {
   ENROLLED: 'Đang học',
   GRADUATED: 'Đã tốt nghiệp',
   COMPLETED: 'Hoàn tất',
+  RESIGNED: 'Đã thôi việc',
+  RETIRED: 'Đã nghỉ hưu',
+  ENDED: 'Đã kết thúc',
+  OPEN: 'Đang mở',
+  CLOSED: 'Đã kết thúc',
+  IN_PROGRESS: 'Đang triển khai',
+  RECORDED: 'Có điểm tổng kết',
+  PARTIAL: 'Chưa có điểm tổng kết',
   PRIMARY_LECTURER: 'Giảng viên chính',
   ASSISTANT_LECTURER: 'Giảng viên hỗ trợ',
   REQUIRED: 'Bắt buộc',
@@ -192,21 +208,35 @@ const managerLabels: Record<string, string> = {
   high_school_name: 'Trường phổ thông',
   province: 'Tỉnh, thành phố',
   is_active: 'Đang áp dụng',
+  department_name: 'Đơn vị',
+  department_code: 'Mã đơn vị',
+  academic_degree: 'Học vị',
+  academic_title: 'Học hàm',
+  research_field: 'Lĩnh vực nghiên cứu',
+  grade_state: 'Tình trạng cập nhật',
 }
 function fieldTitle(field: string, manager: boolean) {
-  return (manager ? managerLabels[field] : labels[field]) ?? field
+  if (!manager && field === 'enrollment_date') return 'Ngày đăng ký hoặc xác nhận'
+  return managerLabels[field] ?? field
 }
 function businessFields(row: RecordRow, manager: boolean) {
-  return Object.keys(row).filter((key) => !manager || Object.hasOwn(managerLabels, key))
+  return Object.keys(row).filter(
+    (key) => Object.hasOwn(managerLabels, key) && (manager || key !== 'revision')
+  )
 }
 
 function display(name: string, value: RecordRow[string] | undefined, manager = false) {
   if (value == null) return '—'
   if (
-    manager &&
-    (/(?:^|_)status$/.test(name) || name === 'teaching_role' || name === 'course_type')
+    /(?:^|_)status$/.test(name) ||
+    name === 'teaching_role' ||
+    name === 'course_type' ||
+    name === 'grade_state'
   )
-    return managerStatusLabels[String(value)] ?? 'Chưa có diễn giải'
+    return (
+      managerStatusLabels[String(value).toUpperCase()] ??
+      (manager ? 'Chưa có diễn giải' : String(value))
+    )
   if (name === 'size_bytes') return formatBytes(Number(value))
   if (name === 'uploaded_at') return displayUploadedAt(String(value))
   return typeof value === 'boolean' ? (value ? 'Có' : 'Không') : String(value)
@@ -281,6 +311,37 @@ function FileStatusCell({ value }: { value: RecordRow[string] | undefined }) {
   return state ? <Tag tone={state.tone}>{state.label}</Tag> : 'Chưa có kết quả'
 }
 
+const businessFilters: Record<string, string> = {
+  department_code: 'Đơn vị',
+  position_code: 'Chức vụ',
+  employee_status: 'Trạng thái công tác',
+  qualification_type: 'Loại trình độ',
+  faculty_code: 'Khoa',
+  major_code: 'Ngành',
+  year_label: 'Năm tuyển sinh hoặc khóa',
+  academic_year: 'Năm học',
+  semester_code: 'Học kỳ',
+  method_code: 'Phương thức',
+  admission_status: 'Trạng thái hồ sơ',
+  subset: 'Nhóm hồ sơ',
+}
+const businessSubsets: Record<string, string> = {
+  working: 'Đang công tác',
+  departed: 'Đã nghỉ việc hoặc nghỉ hưu',
+  current: 'Phân công hiện hành',
+  'missing-grade': 'Thiếu điểm tổng kết',
+  'recorded-grade': 'Đã có điểm tổng kết',
+  assigned: 'Đã có phân công giảng dạy',
+  'missing-teacher': 'Lớp đã triển khai, thiếu giảng viên',
+  decided: 'Đã có kết quả cuối',
+  'pending-result': 'Chưa có kết quả cuối',
+  accepted: 'Trúng tuyển',
+  rejected: 'Không trúng tuyển',
+  confirmed: 'Đã xác nhận nhập học',
+  'pending-confirmation': 'Đang chờ xác nhận',
+  declined: 'Từ chối nhập học',
+}
+
 const limit = 25
 
 export function Workspace({
@@ -290,6 +351,7 @@ export function Workspace({
   canCorrectAdmissions = false,
   managerUserId,
   dataAdmin = false,
+  initial,
 }: {
   domain: string
   mode: Mode
@@ -297,6 +359,7 @@ export function Workspace({
   canCorrectAdmissions?: boolean
   managerUserId?: number
   dataAdmin?: boolean
+  initial?: Record<string, string>
 }) {
   const [uploader, setUploader] = useState('')
   const [from, setFrom] = useState('')
@@ -307,23 +370,55 @@ export function Workspace({
     uploaded_from: from ? from + 'T00:00:00+07:00' : undefined,
     uploaded_before: through ? through + 'T23:59:59.999999+07:00' : undefined,
   }
-  const [entity, setEntity] = useState('')
+  const searchParams = useSearchParams()
+  const urlEntity = searchParams?.get('entity') ?? null
+  const [entity, setEntity] = useState(() =>
+    initial?.entity && Object.hasOwn(staffCatalogs[domain] ?? {}, initial.entity)
+      ? initial.entity
+      : ''
+  )
+  useEffect(() => {
+    if (urlEntity && Object.hasOwn(staffCatalogs[domain] ?? {}, urlEntity) && urlEntity !== entity) {
+      setEntity(urlEntity)
+      setOffset(0)
+      setSearch('')
+      setSelected('')
+      setRelation('')
+      setRelationOffset(0)
+    }
+  }, [urlEntity, domain, entity])
+  const [dimensions, setDimensions] = useState(() =>
+    Object.fromEntries(
+      Object.entries(initial ?? {}).filter(([key]) => Object.hasOwn(businessFilters, key))
+    )
+  )
   const [selected, setSelected] = useState('')
   const [fileSelection, setFileSelection] = useState<FileIdentity | null>(null)
   const [application, setApplication] = useState<RecordRow | null>(null)
   const [relation, setRelation] = useState('')
   const [relationOffset, setRelationOffset] = useState(0)
   const detailTrigger = useRef<HTMLElement | null>(null)
-  const [dataset, setDataset] = useState('')
+  const [dataset, setDataset] = useState(
+    /^\d+$/.test(initial?.dataset_id ?? '') ? (initial?.dataset_id ?? '') : ''
+  )
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState(mode === 'work' ? 'PROCESSING' : '')
   const [sort, setSort] = useState(mode === 'activity' ? 'uploaded_at' : '')
   const [descending, setDescending] = useState(mode !== 'business')
   const [offset, setOffset] = useState(0)
   const [downloadError, setDownloadError] = useState(false)
-  const catalog = catalogs[domain] ?? {}
-  const registration = ['applications', 'results', 'enrollment'].includes(entity)
-  const needsDataset = registration || entity === 'applicants'
+  const catalog = Object.fromEntries(
+    Object.entries(staffCatalogs[domain] ?? {}).filter(([kind]) => !manager || kind !== 'lecturers')
+  )
+  const registration =
+    (manager && entity === 'applications') || ['results', 'enrollment'].includes(entity)
+  const needsDataset = registration || entity === 'applicants' || entity === 'applications'
+  const registrationFilter = {
+    search: search.trim() || undefined,
+    status: entity !== 'enrollment' ? status || undefined : undefined,
+    enrollment_status: entity === 'enrollment' ? status || undefined : undefined,
+    descending,
+  }
   const base = mode === 'business' ? `/staff/business/${domain}` : `/staff/files/${domain}`
   const resource = mode === 'business' ? `${base}/${entity}` : base
   const datasets = useQuery({
@@ -353,6 +448,7 @@ export function Workspace({
       mode,
       resource,
       dataset,
+      dimensions,
       offset,
       search,
       status,
@@ -365,18 +461,15 @@ export function Workspace({
           params: {
             limit,
             offset,
+            ...(mode === 'business' && !registration ? dimensions : {}),
             ...(!registration ? { supervise } : {}),
             ...(manager && mode !== 'business' ? fileFilters : {}),
             ...(manager && mode === 'work' ? { include_attempts: true } : {}),
             quality_only: mode === 'quality' || undefined,
             search: search.trim() || undefined,
             status:
-              mode === 'business' && !(manager && entity === 'enrollment')
-                ? status || undefined
-                : undefined,
-            ...(manager && entity === 'enrollment'
-              ? { enrollment_status: status || undefined }
-              : {}),
+              mode === 'business' && entity !== 'enrollment' ? status || undefined : undefined,
+            ...(entity === 'enrollment' ? { enrollment_status: status || undefined } : {}),
             processing_status: mode !== 'business' ? status || undefined : undefined,
             sort: registration ? undefined : sort || undefined,
             descending,
@@ -388,6 +481,15 @@ export function Workspace({
       ).data,
     enabled: (mode !== 'business' || Boolean(entity)) && (!needsDataset || Boolean(dataset)),
   })
+  const filterCatalog = useQuery({
+    queryKey: ['staff-business-options', domain, dataset],
+    queryFn: () => API_GetStaffDashboard(domain, dataset ? { dataset_id: dataset } : {}),
+    enabled: !manager && mode === 'business' && Boolean(page.data?.supported_filters?.length),
+    staleTime: 60_000,
+  })
+  const filterOptions = (filterCatalog.data?.filters ?? []).filter(({ key }) =>
+    page.data?.supported_filters?.includes(key)
+  )
   const detail = useQuery({
     queryKey: ['staff-workspace-detail', resource, selected, dataset, managerUserId],
     queryFn: async () =>
@@ -445,12 +547,12 @@ export function Workspace({
         : mode === 'files'
           ? manager
             ? 'Tệp dữ liệu'
-            : 'Quản lý tệp'
-          : mode === 'quality'
-            ? 'Kiểm tra dữ liệu'
-            : manager
-              ? 'Dữ liệu nghiệp vụ'
-              : 'Hồ sơ và danh mục'
+            : 'Quản lý dữ liệu nguồn'
+        : mode === 'quality'
+          ? 'Kiểm tra dữ liệu'
+          : manager
+            ? 'Dữ liệu nghiệp vụ'
+            : catalog[entity]?.[0] ?? 'Hồ sơ và danh mục'
   const fields =
     mode !== 'business'
       ? dataAdmin
@@ -474,6 +576,7 @@ export function Workspace({
       : String(row[catalog[kind]?.[1] ?? 'job_id'])
   const changeEntity = (kind: string) => {
     setEntity(kind)
+    setDimensions({})
     setOffset(0)
     setSelected('')
     setApplication(null)
@@ -607,6 +710,55 @@ export function Workspace({
         <Card>
           <div className="space-y-3 p-4">
             {heading !== title && <h2 className="text-lg font-semibold">{heading}</h2>}
+            {mode === 'business' && Object.values(dimensions).some(Boolean) && (
+              <div className="flex flex-wrap gap-2 text-sm">
+                {Object.entries(dimensions)
+                  .filter(([, value]) => value)
+                  .map(([key, value]) => (
+                    <Button
+                      key={key}
+                      variant="outline"
+                      onClick={() => {
+                        setDimensions((current) =>
+                          Object.fromEntries(
+                            Object.entries(current).filter(([field]) => field !== key)
+                          )
+                        )
+                        setOffset(0)
+                      }}
+                      aria-label={`Bỏ bộ lọc ${businessFilters[key]}`}
+                    >
+                      {businessFilters[key]} ·{' '}
+                      {businessSubsets[value] ?? managerStatusLabels[value] ?? value} ×
+                    </Button>
+                  ))}
+              </div>
+            )}
+            {filterOptions.length > 0 && (
+              <div className="flex flex-wrap gap-3">
+                {filterOptions.map(({ key, label, options }) => (
+                  <label key={key} className="grid gap-1 text-sm">
+                    {label}
+                    <select
+                      className={filterControlClassName}
+                      value={dimensions[key] ?? ''}
+                      onChange={(event) => {
+                        const value = event.target.value
+                        setDimensions((current) => ({ ...current, [key]: value }))
+                        setOffset(0)
+                      }}
+                    >
+                      <option value="">Tất cả</option>
+                      {options.map(({ value, label: title }) => (
+                        <option key={value} value={value}>
+                          {managerStatusLabels[value] ?? title ?? value}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+              </div>
+            )}
             <div className="flex flex-wrap gap-3">
               {(needsDataset || (manager && mode !== 'business')) && datasetPicker}
               {manager && mode !== 'business' && (
@@ -658,33 +810,31 @@ export function Workspace({
                   setOffset(0)
                 }}
               />
-              {mode === 'business' && manager ? (
-                registration && (
-                  <select
-                    aria-label="Trạng thái hồ sơ"
-                    className={filterControlClassName}
-                    value={status}
-                    onChange={(e) => {
-                      setStatus(e.target.value)
-                      setOffset(0)
-                    }}
-                  >
-                    <option value="">Tất cả trạng thái</option>
-                    {Object.entries(managerStatusLabels)
-                      .filter(([value]) =>
-                        (entity === 'enrollment'
-                          ? ['PENDING', 'CONFIRMED', 'DECLINED']
-                          : ['APPLIED', 'WAITLISTED', 'ACCEPTED', 'REJECTED']
-                        ).includes(value)
-                      )
-                      .map(([value, title]) => (
-                        <option value={value} key={value}>
-                          {title}
-                        </option>
-                      ))}
-                  </select>
-                )
-              ) : mode === 'business' ? (
+              {mode === 'business' && registration ? (
+                <select
+                  aria-label="Trạng thái hồ sơ"
+                  className={filterControlClassName}
+                  value={status}
+                  onChange={(e) => {
+                    setStatus(e.target.value)
+                    setOffset(0)
+                  }}
+                >
+                  <option value="">Tất cả trạng thái</option>
+                  {Object.entries(managerStatusLabels)
+                    .filter(([value]) =>
+                      (entity === 'enrollment'
+                        ? ['PENDING', 'CONFIRMED', 'DECLINED']
+                        : ['APPLIED', 'WAITLISTED', 'ACCEPTED', 'REJECTED']
+                      ).includes(value)
+                    )
+                    .map(([value, title]) => (
+                      <option value={value} key={value}>
+                        {title}
+                      </option>
+                    ))}
+                </select>
+              ) : mode === 'business' && !manager ? (
                 <input
                   aria-label="Lọc theo mã trạng thái"
                   placeholder="Mã trạng thái"
@@ -696,22 +846,24 @@ export function Workspace({
                   }}
                 />
               ) : (
-                <select
-                  aria-label="Trạng thái xử lý"
-                  className={filterControlClassName}
-                  value={status}
-                  onChange={(event) => {
-                    setStatus(event.target.value)
-                    setOffset(0)
-                  }}
-                >
-                  <option value="">Tất cả trạng thái</option>
-                  {Object.entries(fileStates).map(([value, state]) => (
-                    <option key={value} value={value}>
-                      {state.label}
-                    </option>
-                  ))}
-                </select>
+                mode !== 'business' && (
+                  <select
+                    aria-label="Trạng thái xử lý"
+                    className={filterControlClassName}
+                    value={status}
+                    onChange={(event) => {
+                      setStatus(event.target.value)
+                      setOffset(0)
+                    }}
+                  >
+                    <option value="">Tất cả trạng thái</option>
+                    {Object.entries(fileStates).map(([value, state]) => (
+                      <option key={value} value={value}>
+                        {state.label}
+                      </option>
+                    ))}
+                  </select>
+                )
               )}
               {!registration && (
                 <select
@@ -747,8 +899,10 @@ export function Workspace({
               dataset &&
               ['results', 'enrollment'].includes(entity) && (
                 <AdmissionsUpdateDownload
+                  key={JSON.stringify([dataset, entity, registrationFilter])}
                   datasetId={Number(dataset)}
                   workflow={entity === 'results' ? 'results' : 'enrollment'}
+                  filters={registrationFilter}
                 />
               )}
           </div>
@@ -772,6 +926,13 @@ export function Workspace({
                 actionLabel={mode === 'business' ? 'Chi tiết' : 'Thao tác'}
               />
               <div className="flex flex-wrap items-center justify-end gap-3 p-4">
+                {mode === 'business' && !manager && !registration && (
+                  <span className="mr-auto text-xs text-muted-foreground">
+                    {page.data.updated_at
+                      ? `Đồng bộ gần nhất · ${displayUploadedAt(page.data.updated_at)}`
+                      : 'Chưa ghi nhận thời điểm đồng bộ'}
+                  </span>
+                )}
                 <span>
                   {page.data.total.toLocaleString('vi-VN')}{' '}
                   {mode === 'business' ? 'bản ghi' : 'lần nạp'}
@@ -831,21 +992,53 @@ export function Workspace({
             />
           )}
           {item && (
-            <section aria-label="Chi tiết bản ghi" className="space-y-4">
-              <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {businessFields(item, manager).map((key) => (
-                  <div key={key}>
-                    <dt className="text-xs text-muted-foreground">{fieldTitle(key, manager)}</dt>
-                    <dd className="break-all text-sm">{display(key, item[key], manager)}</dd>
-                  </div>
-                ))}
-              </dl>
-              {canCorrectAdmissions &&
+            <BusinessEntityDetail
+              key={`${entity}-${selected}`}
+              heading={heading}
+              selectedId={selected}
+              item={item}
+              fields={businessFields(item, manager)}
+              fieldTitle={(key) => fieldTitle(key, manager)}
+              display={(key, value) => display(key, value, manager)}
+              relations={detail.data?.relations ?? []}
+              relation={relation}
+              onSelectRelation={(kind) => {
+                setRelation(kind)
+                setRelationOffset(0)
+              }}
+              relationLabel={(kind) => catalog[kind]?.[0] ?? kind}
+              relatedLoading={related.isPending}
+              relatedError={related.isError}
+              onRetryRelated={() => void related.refetch()}
+              relatedRows={related.data?.items ?? []}
+              relatedTotal={related.data?.total}
+              relatedOffset={relationOffset}
+              limit={limit}
+              onPrevRelated={() => setRelationOffset(relationOffset - limit)}
+              onNextRelated={() => setRelationOffset(relationOffset + limit)}
+              renderRelatedTable={(rows) => (
+                <Table
+                  rows={rows}
+                  manager={manager}
+                  fields={businessFields(rows[0] ?? {}, manager)}
+                  rowKey={(row) => keyFor(row, relation)}
+                  onOpen={
+                    relation === 'applications'
+                      ? undefined
+                      : (row) => {
+                          changeEntity(relation)
+                          setSelected(keyFor(row, relation))
+                        }
+                  }
+                />
+              )}
+              correctionSlot={
+                canCorrectAdmissions &&
                 application &&
                 dataset &&
                 (entity === 'results' || entity === 'enrollment') &&
                 typeof application.admission_id === 'number' &&
-                typeof application.revision === 'number' && (
+                typeof application.revision === 'number' ? (
                   <AdmissionCorrection
                     key={application.admission_id}
                     datasetId={Number(dataset)}
@@ -853,64 +1046,9 @@ export function Workspace({
                     revision={application.revision}
                     enrollment={entity === 'enrollment'}
                   />
-                )}
-              <div className="flex flex-wrap gap-2">
-                {(detail.data?.relations ?? []).map((kind) => (
-                  <Button
-                    key={kind}
-                    variant="outline"
-                    onClick={() => {
-                      setRelation(kind)
-                      setRelationOffset(0)
-                    }}
-                  >
-                    {catalog[kind]?.[0] ?? kind}
-                  </Button>
-                ))}
-              </div>
-              {relation &&
-                (related.isPending ? (
-                  <LoadingState />
-                ) : related.isError ? (
-                  <ErrorState
-                    message="Không thể đọc bản ghi liên quan."
-                    onRetry={() => void related.refetch()}
-                  />
-                ) : (
-                  <Table
-                    rows={related.data?.items ?? []}
-                    manager={manager}
-                    fields={businessFields(related.data?.items[0] ?? {}, manager)}
-                    rowKey={(row) => keyFor(row, relation)}
-                    onOpen={
-                      relation === 'applications'
-                        ? undefined
-                        : (row) => {
-                            changeEntity(relation)
-                            setSelected(keyFor(row, relation))
-                          }
-                    }
-                  />
-                ))}
-              {relation && related.data && related.data.total > limit && (
-                <div className="flex justify-end gap-3">
-                  <Button
-                    variant="outline"
-                    disabled={!relationOffset}
-                    onClick={() => setRelationOffset(relationOffset - limit)}
-                  >
-                    Trang trước
-                  </Button>
-                  <Button
-                    variant="outline"
-                    disabled={relationOffset + limit >= related.data.total}
-                    onClick={() => setRelationOffset(relationOffset + limit)}
-                  >
-                    Trang sau
-                  </Button>
-                </div>
-              )}
-            </section>
+                ) : undefined
+              }
+            />
           )}
         </DialogContent>
       </Dialog>
@@ -921,11 +1059,13 @@ export function Workspace({
 export function StaffWorkspaceView({
   mode,
   dataAdmin = false,
+  initial,
 }: {
   mode: Mode
   dataAdmin?: boolean
+  initial?: Record<string, string>
 }) {
-  const [chosen, setChosen] = useState('')
+  const [chosen, setChosen] = useState(initial?.domain ?? '')
   return (
     <StaffContextGate>
       {(context) => {
@@ -950,7 +1090,13 @@ export function StaffWorkspaceView({
                 ))}
               </select>
             )}
-            <Workspace key={domain} domain={domain} mode={mode} dataAdmin={dataAdmin} />
+            <Workspace
+              key={`${domain}:${JSON.stringify(initial)}`}
+              domain={domain}
+              mode={mode}
+              dataAdmin={dataAdmin}
+              initial={domain === initial?.domain ? initial : undefined}
+            />
           </>
         )
       }}
