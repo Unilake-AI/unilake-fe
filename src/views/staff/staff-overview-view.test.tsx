@@ -150,10 +150,12 @@ describe('StaffOverviewView', () => {
       try {
         const metric = await screen.findByRole('link', { name: new RegExp(indicator) })
         expect(metric).toHaveAttribute('href', `/staff/business?domain=${domain}&entity=${entity}`)
-        expect(screen.getByRole('link', { name: /Năm 2026/ })).toHaveAttribute(
-          'href',
-          `/staff/business?domain=${domain}&entity=${entity}&year_label=2026`
-        )
+        if (domain !== 'admissions') {
+          expect(screen.getByRole('link', { name: /Năm 2026/ })).toHaveAttribute(
+            'href',
+            `/staff/business?domain=${domain}&entity=${entity}&year_label=2026`
+          )
+        }
         fireEvent.change(screen.getByLabelText('Năm'), { target: { value: '2026' } })
         const updated = await screen.findByText('0')
         expect(updated.closest('a')).toHaveAttribute(

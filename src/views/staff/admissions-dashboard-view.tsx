@@ -47,7 +47,6 @@ import {
 } from '@/components/page/page-parts'
 import { Skeleton } from '@/components/ui/skeleton'
 
-import { StaffAnalyticsCharts } from './staff-analytics-charts'
 import { formatIssueMessage } from './staff-business-import'
 import { displayUploadedAt, fileStatus } from './staff-file-details'
 
@@ -57,6 +56,65 @@ type DashboardMetric = StaffDashboard['metrics'][number]
 type DashboardChart = StaffDashboard['charts'][number]
 
 const CHART_PALETTE = ['#2563EB', '#16A34A', '#EA580C', '#EAB308', '#BE123C', '#64748B']
+
+const MAJOR_CHART_KEYS = new Set([
+  'by_major',
+  'applications_by_major',
+  'admissions_by_major',
+  'major_distribution',
+  'major',
+])
+
+const METHOD_CHART_KEYS = new Set([
+  'by_method',
+  'applications_by_method',
+  'admissions_by_method',
+  'method_distribution',
+  'method',
+])
+
+const REDUNDANT_CHART_KEYS = new Set([
+  'admission_progress',
+  'application_progress',
+  'decided_results',
+  'final_results',
+  'enrollment_confirmation',
+  'confirmed_applications',
+  'registration_trend',
+])
+
+function chartIdentifier(chart: DashboardChart) {
+  return normalizeText(chart.key || chart.id || '')
+}
+
+function findAllowedChart(
+  charts: DashboardChart[],
+  allowedKeys: Set<string>,
+  drilldownParamKeys: string[],
+  fallbackLabelPattern: RegExp
+) {
+  const byKey = charts.find((chart) => {
+    const id = chartIdentifier(chart)
+    return id !== '' && allowedKeys.has(id)
+  })
+  if (byKey) return byKey
+
+  const byDrilldown = charts.find((chart) => {
+    const id = chartIdentifier(chart)
+    if (id !== '' && REDUNDANT_CHART_KEYS.has(id)) return false
+    return chart.points.some((point) =>
+      drilldownParamKeys.some((paramKey) => Object.hasOwn(point.drilldown.params, paramKey))
+    )
+  })
+  if (byDrilldown) return byDrilldown
+
+  return charts.find((chart) => {
+    const id = chartIdentifier(chart)
+    if (id !== '') return false
+    if (/tiến độ|kết quả.*chốt|xác nhận|thời gian|xu hướng/i.test(chart.label)) return false
+    return fallbackLabelPattern.test(chart.label)
+  })
+}
 
 const ELIGIBILITY_LABELS = {
   NO_SOURCE: 'Chưa có nguồn dữ liệu',
@@ -354,7 +412,13 @@ type ChartPoint = {
   value: number
 }
 
-function CompactMajorBarChart({ points }: { points: ChartPoint[] }) {
+function CompactMajorBarChart({
+  points,
+  overLimit = false,
+}: {
+  points: ChartPoint[]
+  overLimit?: boolean
+}) {
   const top5 = points.slice(0, 5)
 
   return (
@@ -371,8 +435,10 @@ function CompactMajorBarChart({ points }: { points: ChartPoint[] }) {
     >
       <div className="p-3.5">
         {top5.length === 0 ? (
-          <p className="py-4 text-center text-xs text-slate-500">
-            Chưa có số liệu phân bổ hồ sơ theo ngành.
+          <p className="py-2 text-xs text-slate-500">
+            {overLimit
+              ? 'Dữ liệu vượt quá 100 hồ sơ; API chưa trả thống kê tổng hợp theo ngành.'
+              : 'Chưa có số liệu phân bổ hồ sơ theo ngành.'}
           </p>
         ) : (
           <div className="h-[200px] w-full">
@@ -407,15 +473,23 @@ function CompactMajorBarChart({ points }: { points: ChartPoint[] }) {
   )
 }
 
-function CompactMethodCard({ points }: { points: ChartPoint[] }) {
+function CompactMethodCard({
+  points,
+  overLimit = false,
+}: {
+  points: ChartPoint[]
+  overLimit?: boolean
+}) {
   const total = points.reduce((sum, p) => sum + p.value, 0)
 
   return (
     <Card title="Hồ sơ theo phương thức">
       <div className="p-3.5">
         {points.length === 0 ? (
-          <p className="py-4 text-center text-xs text-slate-500">
-            Chưa có số liệu theo phương thức xét tuyển.
+          <p className="py-2 text-xs text-slate-500">
+            {overLimit
+              ? 'Dữ liệu vượt quá 100 hồ sơ; API chưa trả thống kê theo phương thức xét tuyển.'
+              : 'Chưa có số liệu theo phương thức xét tuyển.'}
           </p>
         ) : points.length === 1 && points[0] ? (
           <div className="space-y-2 py-2">
@@ -496,13 +570,17 @@ function AdmissionsAnalyticsRow({
   datasetId: number | null
   filters: Record<string, string>
 }) {
-  const majorChart = charts.find((c) => /ngành|major/i.test(c.label))
-  const methodChart = charts.find((c) => /phương thức|method/i.test(c.label))
-  const otherCharts = charts.filter(
-    (c) =>
-      c !== majorChart &&
-      c !== methodChart &&
-      !/thời gian|xu hướng|trend|ngày|tháng/i.test(c.label)
+  const majorChart = findAllowedChart(
+    charts,
+    MAJOR_CHART_KEYS,
+    ['major_code', 'major_id'],
+    /ngành|major/i
+  )
+  const methodChart = findAllowedChart(
+    charts,
+    METHOD_CHART_KEYS,
+    ['admission_method_code', 'admission_method_id', 'method_code'],
+    /phương thức|method/i
   )
 
   const needsFallback = !majorChart?.points.length || !methodChart?.points.length
@@ -601,15 +679,19 @@ function AdmissionsAnalyticsRow({
     }
   }
 
+  const isOverFallbackLimit =
+    fallbackApplications.data != null && fallbackApplications.data.total > 100
+
   return (
-    <div className="space-y-4">
-      <div className="grid gap-4 lg:grid-cols-2">
-        <CompactMajorBarChart points={majorPoints} />
-        <CompactMethodCard points={methodPoints} />
-      </div>
-      {otherCharts.length > 0 && (
-        <StaffAnalyticsCharts domain="admissions" charts={otherCharts} />
-      )}
+    <div className="grid gap-4 lg:grid-cols-2">
+      <CompactMajorBarChart
+        points={majorPoints}
+        overLimit={isOverFallbackLimit && !majorChart?.points.length}
+      />
+      <CompactMethodCard
+        points={methodPoints}
+        overLimit={isOverFallbackLimit && !methodChart?.points.length}
+      />
     </div>
   )
 }
@@ -770,7 +852,10 @@ export function AdmissionsDashboard() {
   )
   const completedEnrollmentMetric = findMetric(
     metrics,
-    (_, key, label) => key.includes('enrolled') || label.includes('hoàn tất nhập học')
+    (_, key, label) =>
+      key.includes('completed_enrollment') ||
+      key === 'enrolled_count' ||
+      label.includes('hoàn tất nhập học')
   )
   const explicitDecidedMetric = findMetric(
     metrics,
@@ -903,8 +988,8 @@ export function AdmissionsDashboard() {
                 icon={<ClipboardList className="size-4" />}
               />
               <CompactKpiCard
-                title="Đã xác nhận nhập học"
-                unitFallback="thí sinh"
+                title="Hồ sơ đã xác nhận nhập học"
+                unitFallback="hồ sơ"
                 metric={confirmedMetric}
                 icon={<UserCheck className="size-4" />}
               />
@@ -936,20 +1021,16 @@ export function AdmissionsDashboard() {
                       barColor="bg-emerald-600"
                     />
                     <ProgressRow
-                      label="Đã xác nhận nhập học"
-                      unitTag="Thí sinh"
+                      label="Hồ sơ đã xác nhận nhập học"
+                      unitTag="Hồ sơ"
                       value={confirmedCount}
-                      denominator={
-                        isAvailableValue(applicantsMetric)
-                          ? applicantsMetric.value
-                          : applicationsCount
-                      }
+                      denominator={applicationsCount}
                       barColor="bg-teal-600"
                     />
                     {isAvailableValue(completedEnrollmentMetric) && (
                       <ProgressRow
                         label="Hoàn tất nhập học"
-                        unitTag="Thí sinh"
+                        unitTag="Hồ sơ"
                         value={completedEnrollmentMetric.value}
                         denominator={confirmedCount ?? applicationsCount}
                         barColor="bg-indigo-600"

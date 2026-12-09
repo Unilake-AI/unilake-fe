@@ -21,6 +21,8 @@ export type StaffDashboard = {
     drilldown: StaffDrilldown
   }[]
   charts: {
+    key?: string
+    id?: string
     label: string
     unit: string
     points: { label: string | null; value: number; drilldown: StaffDrilldown }[]

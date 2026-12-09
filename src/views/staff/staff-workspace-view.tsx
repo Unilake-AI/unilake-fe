@@ -668,23 +668,6 @@ export function Workspace({
           ) : undefined
         }
       />
-      {mode === 'business' && (
-        <nav aria-label="Nghiệp vụ" className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => changeEntity('')}>
-            Tổng quan
-          </Button>
-          {Object.entries(catalog).map(([kind, [name]]) => (
-            <Button
-              key={kind}
-              variant="outline"
-              aria-pressed={kind === entity}
-              onClick={() => changeEntity(kind)}
-            >
-              {name}
-            </Button>
-          ))}
-        </nav>
-      )}
       {mode === 'business' && domain === 'admissions' && !entity && datasetPicker}
       {mode === 'business' && !entity ? (
         overview.isPending ? (
