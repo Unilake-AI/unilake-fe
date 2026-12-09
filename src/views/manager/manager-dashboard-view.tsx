@@ -7,7 +7,9 @@ import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
 import {
   AlertCircle,
+  BookOpen,
   Building2,
+  ClipboardCheck,
   Copy,
   GraduationCap,
   LayoutDashboard,
@@ -53,7 +55,6 @@ import {
 } from '@/components/page/page-parts'
 import { Skeleton } from '@/components/ui/skeleton'
 
-import { AcademicManagerDashboard } from './academic-dashboard/academic-manager-dashboard'
 import { ManagerKpiCard, formatMetricDisplay } from './metric-value'
 import { ManagerGate } from './report-parts'
 
@@ -246,27 +247,20 @@ function DomainDashboardContent({ domain }: { domain: DomainName }) {
   const dashboardQuery = useQuery({
     queryKey: ['manager', 'dashboard', domain, filters],
     queryFn: () => API_ManagerDashboard(queryParams),
-    enabled: domain !== 'academic',
     placeholderData: (prev) => prev,
   })
 
   const qualityQuery = useQuery({
     queryKey: ['manager', 'quality', 'datasets', domain],
     queryFn: () => API_ManagerQualityDatasets({ domain }),
-    enabled: domain !== 'academic',
     retry: false,
   })
 
   const issueStatsQuery = useQuery({
     queryKey: ['manager', 'issues', 'stats', domain],
     queryFn: () => API_ManagerIssueStats({ domain }),
-    enabled: domain !== 'academic',
     retry: false,
   })
-
-  if (domain === 'academic') {
-    return <AcademicManagerDashboard />
-  }
 
   const dashboard = dashboardQuery.data
   const header = DOMAIN_HEADER[domain]
@@ -304,7 +298,73 @@ function DomainDashboardContent({ domain }: { domain: DomainName }) {
   let rightChart: React.ReactNode = null
   let attentionItems: { label: string; value: string; href: string }[] = []
 
-  if (domain === 'admissions') {
+  if (domain === 'academic') {
+    const activeStudents = getMetric(metrics, 'active_students')
+    const totalClasses = getMetric(metrics, 'total_classes')
+    const passRate = getMetric(metrics, 'pass_rate')
+    const completionRate = getMetric(metrics, 'grade_completion_rate')
+    const passed = getMetric(metrics, 'passed_enrollments')
+    const failed = getMetric(metrics, 'failed_enrollments')
+    const ungraded = getMetric(metrics, 'ungraded_enrollments')
+
+    kpis = [
+      { metric: activeStudents, fallbackTitle: 'Sinh viên đang học', icon: <Users className="size-4" /> },
+      { metric: totalClasses, fallbackTitle: 'Lớp học phần', icon: <BookOpen className="size-4" /> },
+      { metric: passRate, fallbackTitle: 'Tỷ lệ học phần đạt', icon: <GraduationCap className="size-4" /> },
+      { metric: completionRate, fallbackTitle: 'Tiến độ có kết quả', icon: <ClipboardCheck className="size-4" /> },
+    ]
+
+    leftChart = (
+      <HorizontalBarCard
+        title="Sinh viên theo khoa"
+        chart={getChart(charts, 'students_by_faculty')}
+        emptyLabel="Chưa có số liệu phân bổ sinh viên theo khoa."
+      />
+    )
+
+    const gradeSegments =
+      passed?.availability_status === 'AVAILABLE' &&
+      failed?.availability_status === 'AVAILABLE' &&
+      passed.value != null &&
+      failed.value != null
+        ? [
+            { label: 'Đạt', value: passed.value, color: '#16A34A' },
+            { label: 'Không đạt', value: failed.value, color: '#BE123C' },
+          ]
+        : []
+
+    rightChart = (
+      <DonutBreakdownCard
+        title="Kết quả học tập"
+        segments={gradeSegments}
+        centerValue={
+          passRate?.availability_status === 'AVAILABLE' && passRate.value != null
+            ? `${formatNumber(passRate.value)}%`
+            : undefined
+        }
+        centerLabel="Tỷ lệ đạt"
+        emptyLabel="Chưa có dữ liệu điểm tổng kết để thống kê."
+      />
+    )
+
+    attentionItems = [
+      {
+        label: 'Lượt đăng ký chưa cập nhật điểm',
+        value: formatMetricDisplay(ungraded),
+        href: '/manager/academic/grades',
+      },
+      {
+        label: 'Yêu cầu hiệu chỉnh dữ liệu đang mở',
+        value: totalOpenIssues != null ? formatNumber(totalOpenIssues) : '—',
+        href: '/manager/issues',
+      },
+      {
+        label: 'Bộ dữ liệu có vấn đề chất lượng',
+        value: qualityItems.length > 0 ? `${formatNumber(datasetsWithIssues)} bộ` : '—',
+        href: '/manager/supervision',
+      },
+    ]
+  } else if (domain === 'admissions') {
     const uniqueApplicants = getMetric(metrics, 'unique_applicants')
     const totalApplications = getMetric(metrics, 'total_applications')
     const acceptanceRate = getMetric(metrics, 'acceptance_rate')
@@ -428,7 +488,7 @@ function DomainDashboardContent({ domain }: { domain: DomainName }) {
         <PageHeader
           icon={<LayoutDashboard />}
           title={header.title}
-          description={header.subtitle}
+          subtitle={header.subtitle}
         />
 
         {dashboard && dashboard.filters.length > 0 && (
