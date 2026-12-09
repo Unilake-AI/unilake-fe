@@ -1,7 +1,5 @@
-import { ManagerWorkspaceView } from '@/views/manager/workspace-view'
+import { redirect } from 'next/navigation'
 
-export const metadata = { title: 'Tệp dữ liệu | UniLake AI' }
-
-export default function ManagerPage() {
-  return <ManagerWorkspaceView mode="files" />
+export default function ManagerFilesRedirectPage() {
+  redirect('/manager/supervision?tab=ingestion')
 }

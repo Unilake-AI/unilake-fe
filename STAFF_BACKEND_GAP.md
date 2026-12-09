@@ -71,104 +71,45 @@ QA xác nhận workbook có tiêu đề tiếng Việt và cột đổi thứ t�
 | 13 | **Tổng hợp kết quả theo từng sinh viên** | `/staff/business/academic/students` (không có số môn đăng ký / đạt / rớt / GPA) | `GET /api/v1/staff/academic/results/students?semester_code=&faculty_code=&search=&limit=&offset=` trả về `registered_count`, `graded_count`, `passed_count`, `failed_count`, `ungraded_count` | `ACADEMIC_STAFF` | Cao |
 | 14 | **Tổng hợp kết quả theo từng lớp học phần** | `/staff/business/academic/classes` (không có sĩ số / số SV đạt / rớt / tiến độ) | `GET /api/v1/staff/academic/results/classes?semester_code=&search=&limit=&offset=` trả về `enrolled_count`, `graded_count`, `passed_count`, `failed_count`, `progress_pct` | `ACADEMIC_STAFF` | Cao |
 
-## 8. Admissions Staff Dashboard Analytics APIs (Cần bổ sung cho `/staff` – Phòng Tuyển sinh)
+## 8. Admissions Staff Dashboard – Đối chiếu Backend Thực Tế (`/staff` – Phòng Tuyển sinh)
 
-### 8.1. Phân bổ hồ sơ & kết quả xét tuyển theo ngành
-- **Nghiệp vụ cần hỗ trợ**: Trả lời "Ngành nào đang nhận nhiều hồ sơ?" và "Kết quả xét tuyển theo từng ngành như thế nào?" trên Dashboard Phòng Tuyển sinh.
-- **API hiện có**: `GET /staff/dashboard?domain=admissions` mới trả `metrics` tổng hợp và `charts` cơ bản (chưa đảm bảo có phân bổ theo ngành và kết quả theo ngành). `GET /staff/business/admissions/applications` phân trang tối đa 100 dòng, không aggregate toàn hệ thống.
-- **Dữ liệu còn thiếu**: Số lượng hồ sơ xét tuyển, trúng tuyển, không trúng tuyển, chưa có kết quả cuối theo từng ngành đào tạo.
-- **Endpoint đề xuất**: `GET /api/v1/staff/admissions/analytics/by-major` (hoặc bổ sung trực tiếp vào `charts[]` của `GET /api/v1/staff/dashboard?domain=admissions`).
-- **Bộ lọc**: `dataset_id`, `year_label`, `intake_code`, `major_code`, `admission_method_code`.
-- **Response schema**:
-  ```json
-  {
-    "items": [
-      {
-        "major_code": "CNTT",
-        "major_name": "Công nghệ thông tin",
-        "applications_count": 120,
-        "decided_count": 90,
-        "accepted_count": 75,
-        "rejected_count": 15,
-        "pending_count": 30,
-        "confirmed_count": 60
-      }
-    ]
-  }
-  ```
-- **Quy tắc tính toán**: Đếm trên bảng hồ sơ xét tuyển (`admissions_applications`) theo đúng phạm vi bộ lọc đang chọn; tách biệt số `applications_count` (hồ sơ) và `confirmed_count` (thí sinh xác nhận nhập học); không coi `pending` (`APPLIED`) là `rejected`.
-- **Mức độ ưu tiên**: Cao.
+### 8.1. Phần đã được Backend hỗ trợ (Không cần xây dựng lại)
+- `GET /staff/dashboard?domain=admissions` đã trả về `filters`, `metrics`, `charts` (bao gồm tổng hợp số lượng hồ sơ theo ngành và theo phương thức xét tuyển khi có dữ liệu) và `checks`.
+- `GET /staff/files/admissions`, `GET /data-quality-issues` và `GET /staff/business/admissions/*` đáp ứng đầy đủ công việc cần xử lý, tra cứu hồ sơ và lịch sử nhập liệu.
 
-### 8.2. Phân bổ hồ sơ theo phương thức xét tuyển
-- **Nghiệp vụ cần hỗ trợ**: Trả lời "Phương thức xét tuyển nào được sử dụng nhiều?".
-- **API hiện có**: `GET /staff/dashboard?domain=admissions`, `GET /staff/business/admissions/methods`.
-- **Dữ liệu còn thiếu**: Thống kê số lượng và tỷ trọng hồ sơ xét tuyển theo từng phương thức xét tuyển.
-- **Endpoint đề xuất**: `GET /api/v1/staff/admissions/analytics/by-method` (hoặc bổ sung vào `charts[]` của `/staff/dashboard?domain=admissions`).
-- **Bộ lọc**: `dataset_id`, `year_label`, `intake_code`, `major_code`, `admission_method_code`.
-- **Response schema**:
-  ```json
-  {
-    "items": [
-      {
-        "method_code": "HB",
-        "method_name": "Xét học bạ THPT",
-        "applications_count": 85,
-        "share_pct": 42.5
-      }
-    ]
-  }
-  ```
-- **Quy tắc tính toán**: Nhóm theo `admission_method_id` / `method_code` trên hồ sơ xét tuyển hợp lệ thuộc phạm vi bộ lọc; `share_pct = null` nếu tổng mẫu số bằng `0`.
-- **Mức độ ưu tiên**: Cao.
+### 8.2. Các phần thực sự còn thiếu (Bổ sung mở rộng nếu cần)
 
-### 8.3. Xu hướng hồ sơ đăng ký theo thời gian
-- **Nghiệp vụ cần hỗ trợ**: Theo dõi diễn biến tiếp nhận hồ sơ đăng ký xét tuyển theo ngày/tuần/tháng.
-- **API hiện có**: Chưa có API time-series cho tuyển sinh.
-- **Dữ liệu còn thiếu**: Chuỗi thời gian số hồ sơ đăng ký mới theo `registration_date` / `applied_at` thực tế.
-- **Endpoint đề xuất**: `GET /api/v1/staff/admissions/analytics/registration-trend?granularity=month`
-- **Bộ lọc**: `dataset_id`, `year_label`, `intake_code`, `major_code`, `admission_method_code`, `granularity` (`day` | `week` | `month`).
-- **Response schema**:
-  ```json
-  {
-    "granularity": "month",
-    "points": [
-      { "period": "2026-04", "label": "Tháng 4", "applications_count": 25 }
-    ]
-  }
-  ```
-- **Quy tắc tính toán**: Bắt buộc nhóm theo ngày đăng ký xét tuyển nghiệp vụ (`applied_at` / `registration_date`), **không** dùng `uploaded_at` của file import. Bỏ qua hoặc tách riêng bản ghi thiếu ngày đăng ký hợp lệ.
-- **Mức độ ưu tiên**: Trung bình.
+| STT | Nghiệp vụ còn thiếu | API hiện tại | Phần còn thiếu | Mức độ ưu tiên |
+| --- | --- | --- | --- | --- |
+| 1 | **Kết quả xét tuyển theo từng ngành** | `GET /staff/dashboard?domain=admissions` mới tổng hợp số hồ sơ theo ngành | Bổ sung breakdown `decided_count`, `accepted_count`, `rejected_count`, `pending_count`, `confirmed_count` theo từng ngành (tránh coi hồ sơ chờ kết quả là không trúng tuyển) | Cao |
+| 2 | **Tỷ trọng theo phương thức xét tuyển** | `GET /staff/dashboard?domain=admissions` trả số lượng theo phương thức | Bổ sung `share_pct` (tỷ trọng % trên tổng hồ sơ hợp lệ trong phạm vi lọc; trả `null` nếu mẫu số = 0) | Trung bình |
+| 3 | **Tổng hợp xu hướng theo `application_date`** | Chưa có chuỗi thời gian theo ngày đăng ký | Endpoint/series nhóm theo `application_date` thực tế (không dùng `uploaded_at` của file import) | Trung bình |
+| 4 | **Nguồn chỉ tiêu tuyển sinh** | Chưa có bảng/API chỉ tiêu tuyển sinh cho Staff | Dữ liệu `quota` theo năm/đợt/ngành để so sánh tiến độ hoàn thành chỉ tiêu | Trung bình |
+| 5 | **Mô hình đợt tuyển sinh (nếu cần)** | Bộ lọc hiện phụ thuộc dữ liệu năm/trạng thái | Bổ sung entity/filter đợt tuyển sinh (`intake_code`) đồng nhất giữa KPI và biểu đồ nếu quy chế tách nhiều đợt | Thấp |
+| 6 | **Định nghĩa hoàn tất nhập học** | `confirmed_count` hiện đếm số **hồ sơ** đã xác nhận nhập học | Tách biệt rõ `confirmed_count` (hồ sơ xác nhận) với chỉ số hoàn tất nhập học chính thức (`completed_enrollment`) và số thí sinh duy nhất (`DISTINCT applicant_id`) nếu nghiệp vụ yêu cầu | Cao |
 
-### 8.4. Tiến độ hoàn thành chỉ tiêu tuyển sinh
-- **Nghiệp vụ cần hỗ trợ**: So sánh số trúng tuyển / xác nhận nhập học với chỉ tiêu tuyển sinh theo ngành và đợt.
-- **API hiện có**: Chưa có entity hoặc API chỉ tiêu tuyển sinh (`admission_quotas`) cho Staff.
-- **Dữ liệu còn thiếu**: Chỉ tiêu tuyển sinh theo `year_label`, `intake_code`, `major_code`, và số thí sinh xác nhận nhập học so với chỉ tiêu.
-- **Endpoint đề xuất**: `GET /api/v1/staff/admissions/analytics/quota-progress`
-- **Bộ lọc**: `dataset_id`, `year_label`, `intake_code`, `major_code`.
-- **Response schema**:
-  ```json
-  {
-    "items": [
-      {
-        "major_code": "KTPM",
-        "major_name": "Kỹ thuật phần mềm",
-        "quota": 150,
-        "accepted_count": 140,
-        "confirmed_count": 112,
-        "fulfillment_pct": 74.67
-      }
-    ]
-  }
-  ```
-- **Quy tắc tính toán**: `fulfillment_pct = confirmed_count / quota * 100` (chỉ tính khi `quota > 0`; trả `null` nếu chưa thiết lập chỉ tiêu).
-- **Mức độ ưu tiên**: Trung bình.
+## 9. Admissions Business Workspace – Khái niệm Năm / Khóa & API Gaps
 
-### 8.5. Bộ lọc toàn cục đồng nhất & trạng thái hoàn tất nhập học
-- **Nghiệp vụ cần hỗ trợ**: Đảm bảo tất cả 4 KPI chính, `Tiến độ xét tuyển` (bao gồm bước `Hoàn tất nhập học`), và biểu đồ áp dụng đồng nhất 4 bộ lọc (`Năm tuyển sinh`, `Đợt tuyển sinh`, `Ngành đào tạo`, `Phương thức xét tuyển`).
-- **API hiện có**: `GET /staff/dashboard?domain=admissions` trả `filters[]` và `metrics[]` tùy theo cấu hình hiện tại.
-- **Dữ liệu còn thiếu**: Đảm bảo `filters[]` trả đủ 4 bộ lọc nghiệp vụ khi có dữ liệu và `metrics[]` trả thêm `completed_enrollment` (`Hoàn tất nhập học`) nếu phân biệt được giữa `Đã xác nhận nhập học` và `Đã nhập học chính thức`.
-- **Endpoint đề xuất**: Mở rộng trực tiếp `GET /api/v1/staff/dashboard?domain=admissions`.
-- **Bộ lọc**: `year_label`, `intake_code`, `major_code`, `admission_method_code`.
-- **Response schema**: Theo schema `StaffDashboard` hiện hành (`filters[]`, `metrics[]`, `charts[]`, `checks[]`).
-- **Quy tắc tính toán**: Mỗi metric không hỗ trợ bộ lọc nào phải trả `state = "NOT_APPLICABLE"` thay vì trả số sai phạm vi; phân biệt rõ đơn vị `thí sinh` và `hồ sơ`.
-- **Mức độ ưu tiên**: Cao.
+### 9.1. Rà soát sự dùng chung thuộc tính `year_label`
+- **Thực trạng Backend**: Trong `unilake-be` và các endpoint `/staff/business/admissions/*`, thuộc tính `year_label` đang được dùng chung cho **Năm tuyển sinh** (ví dụ `2026–2027`), đôi khi đồng thời đại diện cho **Khóa tuyển sinh** (`K26` / `2026`), trong khi domain Đào tạo (`/staff/business/academic/*`) sử dụng `academic_year` (năm học) và `admission_year` (khóa sinh viên).
+- **Rủi ro nghiệp vụ**: Một năm tuyển sinh (`2026–2027`) có thể tương ứng nhiều đợt tuyển sinh hoặc khác với năm học đào tạo của học phần; nếu gộp chung vào `year_label` sẽ dễ nhầm lẫn khi đối chiếu giữa Tuyển sinh và Đào tạo.
+- **Đề xuất Backend**: Chuẩn hóa tách biệt trường `admission_year_label` (năm tuyển sinh), `intake_code` (đợt tuyển sinh) và `cohort_year` (khóa tuyển sinh) ở tầng API contract, giữ `year_label` làm alias tương thích ngược. Không tự thay đổi schema tại Frontend.
+
+### 9.2. Thống kê & Lọc trạng thái trong Danh mục tuyển sinh
+- **Năm tuyển sinh (`GET /staff/business/admissions/years`)**: Chưa có tham số lọc `status_code` server-side và chưa trả sẵn số liệu tổng hợp theo năm (`applicants_count`, `applications_count`, `accepted_count`, `confirmed_count`). Hiện Frontend đang phải gọi `GET /staff/dashboard?domain=admissions&year_label=...` để lấy số liệu khi mở chi tiết năm.
+- **Phương thức xét tuyển (`GET /staff/business/admissions/methods`)**: Chưa trả sẵn `applications_count` và `status_code` trên từng phương thức; Frontend chỉ hiển thị `Số hồ sơ` khi có từ field API hoặc tổng hợp được trọn bộ khi tổng hồ sơ `<= 100`.
+
+## 10. HR Staff Business Workspace – Backend Gap Analysis (`/staff/hr/*`)
+
+| STT | Nghiệp vụ | API hiện tại | Dữ liệu / Chức năng còn thiếu | Endpoint đề xuất | Mức độ ưu tiên |
+| --- | --- | --- | --- | --- | --- |
+| 1 | **Employee–Lecturer relationship** | `/staff/business/hr/employees` và `/staff/business/hr/lecturers` | Đảm bảo mỗi bản ghi lecturer trả về `employee_id`, `employee_code`, `academic_rank`, `specialization`, `faculty_name` thống nhất với hồ sơ nhân viên | Mở rộng response `/staff/business/hr/lecturers` & `/employees/{id}` | Cao |
+| 2 | **Employee detail** | `GET /staff/business/hr/employees/{id}` | Bổ sung đầy đủ `department_name`, `position_name`, `hire_date`, `date_of_birth`, `gender`, `work_email` ngay trên danh sách & chi tiết (tránh phải gọi N+1) | Mở rộng `/staff/business/hr/employees` & `/employees/{id}` | Cao |
+| 3 | **Organizational structure** | Mới có `/staff/business/hr/positions` và filter `department_code` trên `/staff/dashboard?domain=hr` | Chưa có endpoint danh mục đơn vị/phòng ban/khoa (`/staff/business/hr/departments`) có `unit_type` (Khoa / Phòng ban) và quan hệ cha–con (`parent_department_id`) | `GET /api/v1/staff/business/hr/departments` | Cao |
+| 4 | **Position assignments & Employment history** | `/staff/business/hr/assignments` & `/employees/{id}/relations/assignments` | Chưa có lịch sử quá trình công tác riêng (`employment-history`) và chưa tách rõ lịch sử thay đổi chức vụ/đơn vị theo thời gian | `GET /api/v1/staff/business/hr/employees/{id}/relations/employment-history` | Trung bình |
+| 5 | **Qualification history** | `/staff/business/hr/employee-qualifications` & `/employees/{id}/relations/employee-qualifications` | Hỗ trợ đầy đủ nhiều văn bằng/chứng chỉ trên một nhân sự kèm `graduation_year`, `institution`, `specialization` | Mở rộng `/staff/business/hr/employee-qualifications` | Trung bình |
+| 6 | **Cross-domain teaching information** | `/staff/business/academic/teaching` (thuộc domain `academic`) | `HR_STAFF` không có quyền truy cập domain `academic`; cần relation `teaching` trên `/employees/{id}/relations/teaching` (chỉ đọc) nếu chính sách cho phép | `GET /api/v1/staff/business/hr/employees/{id}/relations/teaching` | Thấp |
+| 7 | **Source lineage cho hồ sơ nhân sự** | Chưa có trên `/staff/business/hr/*` | Truy xuất `job_id`, tên tệp nguồn và dòng dữ liệu đã tạo/cập nhật từng hồ sơ nhân sự | `GET /api/v1/staff/business/hr/{entity}/{id}/provenance` | Trung bình |
+
+### 9.3. Liên kết Sinh viên tại Nhập học Workspace
+- **Xác nhận nhập học (`GET /staff/business/admissions/enrollment`)**: Chưa trả trường `student_code` liên kết với hồ sơ sinh viên bên Đào tạo và chưa có quy tắc phân biệt `Đã xác nhận nhập học` với `Hoàn tất nhập học chính thức`. Frontend chỉ hiển thị mã sinh viên khi API trả về dữ liệu liên kết thực tế.

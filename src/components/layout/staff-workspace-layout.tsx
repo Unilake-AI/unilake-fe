@@ -8,26 +8,23 @@ import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
 
 import {
-  Activity,
   BookOpen,
-  BriefcaseBusiness,
   ChevronDown,
   ChevronRight,
   ClipboardCheck,
-  FileSpreadsheet,
   FileWarning,
   FolderOpen,
   GraduationCap,
-  History,
   Layers,
   LayoutDashboard,
   Menu,
+  Network,
   PanelLeftClose,
   PanelLeftOpen,
-  ShieldCheck,
+  Sparkles,
   Upload,
+  UserCheck,
   UserCircle,
-  UserPlus,
   Users,
   X,
 } from 'lucide-react'
@@ -85,51 +82,45 @@ const BUSINESS_ENTITIES_BY_ROLE: Partial<Record<RoleCode, NavItem[]>> = {
   ADMISSIONS_STAFF: [
     {
       title: 'Hồ sơ thí sinh',
-      href: '/staff/business?domain=admissions&entity=applicants',
+      href: '/staff/admissions/applicants',
       icon: Users,
-      matchEntity: 'applicants',
     },
     {
       title: 'Danh mục tuyển sinh',
+      href: '/staff/admissions/catalog',
       icon: Layers,
-      children: [
-        { title: 'Năm tuyển sinh', href: '/staff/business?domain=admissions&entity=years', icon: History, matchEntity: 'years' },
-        { title: 'Phương thức xét tuyển', href: '/staff/business?domain=admissions&entity=methods', icon: Layers, matchEntity: 'methods' },
-      ],
     },
     {
-      title: 'Xét tuyển & Nhập học',
-      icon: UserPlus,
-      children: [
-        { title: 'Hồ sơ đăng ký xét tuyển', href: '/staff/business?domain=admissions&entity=applications', icon: UserPlus, matchEntity: 'applications' },
-        { title: 'Kết quả xét tuyển', href: '/staff/business?domain=admissions&entity=results', icon: ClipboardCheck, matchEntity: 'results' },
-        { title: 'Xác nhận nhập học', href: '/staff/business?domain=admissions&entity=enrollment', icon: ShieldCheck, matchEntity: 'enrollment' },
-      ],
+      title: 'Xét tuyển',
+      href: '/staff/admissions/applications',
+      icon: ClipboardCheck,
+    },
+    {
+      title: 'Nhập học',
+      href: '/staff/admissions/enrollment',
+      icon: UserCheck,
     },
   ],
   HR_STAFF: [
     {
       title: 'Hồ sơ nhân sự',
+      href: '/staff/hr/employees',
       icon: Users,
-      children: [
-        { title: 'Hồ sơ nhân viên', href: '/staff/business?domain=hr&entity=employees', icon: Users, matchEntity: 'employees' },
-        { title: 'Hồ sơ giảng viên', href: '/staff/business?domain=hr&entity=lecturers', icon: GraduationCap, matchEntity: 'lecturers' },
-      ],
     },
     {
-      title: 'Tổ chức & Chức danh',
-      icon: BriefcaseBusiness,
-      children: [
-        { title: 'Chức vụ', href: '/staff/business?domain=hr&entity=positions', icon: BriefcaseBusiness, matchEntity: 'positions' },
-        { title: 'Trình độ chuyên môn', href: '/staff/business?domain=hr&entity=employee-qualifications', icon: BookOpen, matchEntity: 'employee-qualifications' },
-        { title: 'Danh mục trình độ', href: '/staff/business?domain=hr&entity=qualifications', icon: Layers, matchEntity: 'qualifications' },
-      ],
+      title: 'Cơ cấu tổ chức',
+      href: '/staff/hr/organization',
+      icon: Network,
+    },
+    {
+      title: 'Trình độ chuyên môn',
+      href: '/staff/hr/qualifications',
+      icon: GraduationCap,
     },
     {
       title: 'Phân công nhân sự',
-      href: '/staff/business?domain=hr&entity=assignments',
+      href: '/staff/hr/assignments',
       icon: ClipboardCheck,
-      matchEntity: 'assignments',
     },
   ],
 }
@@ -142,6 +133,7 @@ function getNavGroups(role: RoleCode): NavGroup[] {
       items: [
         { title: 'Tổng quan', href: '/staff', icon: LayoutDashboard },
         { title: 'Công việc cần xử lý', href: '/staff/quality-issues', icon: ClipboardCheck },
+        { title: 'Hỏi AI', href: '/staff/ask', icon: Sparkles },
       ],
     },
     {

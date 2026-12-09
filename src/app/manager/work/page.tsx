@@ -1,7 +1,5 @@
-import { ManagerWorkspaceView } from '@/views/manager/workspace-view'
+import { redirect } from 'next/navigation'
 
-export const metadata = { title: 'Theo dõi công việc | UniLake AI' }
-
-export default function ManagerPage() {
-  return <ManagerWorkspaceView mode="work" />
+export default function ManagerWorkRedirectPage() {
+  redirect('/manager/issues')
 }
