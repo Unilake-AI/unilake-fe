@@ -34,9 +34,9 @@ describe('Staff Workspace business records', () => {
         <StaffWorkspaceView mode="business" />
       </QueryClientProvider>
     )
-    expect(await screen.findByRole('navigation', { name: 'Nghiệp vụ' })).toBeTruthy()
+    const programButtons = await screen.findAllByRole('button', { name: /Chương trình đào tạo/ })
     expect(screen.queryByRole('button', { name: 'Nhân viên' })).toBeNull()
-    fireEvent.click(screen.getAllByRole('button', { name: 'Chương trình đào tạo' })[0]!)
+    fireEvent.click(programButtons[0]!)
     await screen.findByText('Chương trình A')
     fireEvent.change(screen.getByRole('textbox', { name: 'Tìm kiếm' }), {
       target: { value: 'QA-CT1' },

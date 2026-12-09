@@ -25,7 +25,7 @@ import type {
   ManagerMetric,
 } from '@/api/manager/reports'
 import { DetailDrawer } from '@/components/page/detail-drawer'
-import { FilterForm, filterControlClassName } from '@/components/page/filter-bar'
+import { filterBarClassName, filterControlClassName } from '@/components/page/filter-bar'
 import {
   PageHeader,
   Button,
@@ -568,7 +568,7 @@ function Issues({ domain, userId }: { domain: Domain; userId: number }) {
             </option>
           ))}
         </select>
-      </FilterForm>
+      </div>
 
       {/* Issues Card */}
       <div className="shadow-xs rounded-xl border border-slate-200/90 bg-white p-5">
