@@ -23,7 +23,7 @@ import {
   Tag,
   statusTone,
 } from '@/components/page/page-parts'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogTitle, RightDrawerContent } from '@/components/ui/dialog'
 import { AdmissionCorrection } from '@/views/manager/admission-correction'
 import { AdmissionsUpdateDownload } from '@/views/staff/staff-business-import'
 
@@ -950,8 +950,9 @@ export function Workspace({
           }
         }}
       >
-        <DialogContent
-          className="left-auto right-0 top-0 h-dvh max-h-dvh w-full max-w-[680px] translate-x-0 translate-y-0 content-start overflow-y-auto rounded-none sm:rounded-none"
+        <RightDrawerContent
+          showCloseButton
+          className="max-w-[680px] gap-4 overflow-y-auto overscroll-contain p-5"
           aria-describedby={undefined}
           onCloseAutoFocus={(event) => {
             event.preventDefault()
@@ -1033,7 +1034,7 @@ export function Workspace({
               }
             />
           )}
-        </DialogContent>
+        </RightDrawerContent>
       </Dialog>
     </div>
   )

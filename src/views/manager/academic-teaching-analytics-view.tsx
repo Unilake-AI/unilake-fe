@@ -4,15 +4,6 @@ import { useState } from 'react'
 
 import { useQuery } from '@tanstack/react-query'
 import { BarChart3, BookOpen, Calendar, ClipboardList, Search, Users } from 'lucide-react'
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
 
 import { getApiErrorMessage } from '@/api/http'
 import {
@@ -26,7 +17,10 @@ import type {
   ManagerMetricValue,
   TeachingSectionsFilters,
 } from '@/api/manager/analytics'
+import { ChartCard } from '@/components/charts/chart-card'
+import { ComparisonChart, TrendChart } from '@/components/charts/dashboard-charts'
 import { filterControlClassName } from '@/components/page/filter-bar'
+import { KpiStrip } from '@/components/page/kpi-strip'
 import {
   Button,
   Card,
@@ -40,6 +34,7 @@ import { cn } from '@/lib/utils'
 
 import { ManagerKpiCard } from './metric-value'
 import { ManagerGate } from './report-parts'
+import { semesterSeries } from './semester-series'
 
 type TeachingTab = 'scale' | 'sections' | 'lecturers'
 
@@ -93,90 +88,15 @@ function CompactBarChart({
   horizontal?: boolean
   onBarClick?: (key: string | null, label: string) => void
 }) {
-  const data = chart.items.slice(0, 8).map((item) => ({
-    key: item.key,
-    label: item.label.length > 22 ? `${item.label.slice(0, 21)}…` : item.label,
-    fullLabel: item.label,
-    value: item.value,
-  }))
-
   return (
-    <Card title={title}>
-      <div className="p-3.5">
-        <div className="h-[200px] w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            {horizontal ? (
-              <BarChart
-                data={data}
-                layout="vertical"
-                margin={{ top: 4, right: 16, left: 4, bottom: 4 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={false} />
-                <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: '#64748B' }} />
-                <YAxis
-                  type="category"
-                  dataKey="label"
-                  width={145}
-                  tick={{ fontSize: 11, fill: '#172033' }}
-                />
-                <Tooltip
-                  formatter={(value) => [
-                    `${formatNumber(Number(value ?? 0))} ${chart.unit_label}`,
-                    'Số lượng',
-                  ]}
-                  labelFormatter={(_, payload) => {
-                    const p = payload?.[0]?.payload as { fullLabel?: string } | undefined
-                    return p?.fullLabel ?? ''
-                  }}
-                />
-                <Bar
-                  dataKey="value"
-                  fill="#BE123C"
-                  radius={[0, 4, 4, 0]}
-                  maxBarSize={20}
-                  className={onBarClick ? 'cursor-pointer' : undefined}
-                  onClick={(entry) => {
-                    const payload = entry as unknown as { key?: string | null; fullLabel?: string }
-                    if (onBarClick && payload) {
-                      onBarClick(payload.key ?? null, payload.fullLabel ?? '')
-                    }
-                  }}
-                />
-              </BarChart>
-            ) : (
-              <BarChart data={data} margin={{ top: 8, right: 16, left: 0, bottom: 4 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#172033' }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#64748B' }} />
-                <Tooltip
-                  formatter={(value) => [
-                    `${formatNumber(Number(value ?? 0))} ${chart.unit_label}`,
-                    'Số lượng',
-                  ]}
-                  labelFormatter={(_, payload) => {
-                    const p = payload?.[0]?.payload as { fullLabel?: string } | undefined
-                    return p?.fullLabel ?? ''
-                  }}
-                />
-                <Bar
-                  dataKey="value"
-                  fill="#BE123C"
-                  radius={[4, 4, 0, 0]}
-                  maxBarSize={36}
-                  className={onBarClick ? 'cursor-pointer' : undefined}
-                  onClick={(entry) => {
-                    const payload = entry as unknown as { key?: string | null; fullLabel?: string }
-                    if (onBarClick && payload) {
-                      onBarClick(payload.key ?? null, payload.fullLabel ?? '')
-                    }
-                  }}
-                />
-              </BarChart>
-            )}
-          </ResponsiveContainer>
-        </div>
-      </div>
-    </Card>
+    <ChartCard title={title} subtitle={chart.unit_label}>
+      <ComparisonChart
+        points={chart.items}
+        unit={chart.unit_label}
+        orientation={horizontal ? 'horizontal' : 'column'}
+        onSelect={onBarClick ? ({ key, label }) => onBarClick(key ?? null, label) : undefined}
+      />
+    </ChartCard>
   )
 }
 
@@ -358,7 +278,9 @@ function TeachingAnalyticsContent() {
   }
 
   const classesBySemester = charts.find((c) => c.chart_id === 'classes_by_semester')
-  const sectionsByFaculty = charts.find((c) => c.chart_id === 'sections_by_faculty')
+  const sectionsByFaculty =
+    charts.find((c) => c.chart_id === 'sections_by_faculty') ??
+    charts.find((c) => c.chart_id === 'classes_by_faculty')
   const classSizeDistribution = charts.find((c) => c.chart_id === 'class_size_distribution')
   const enrollmentsByCourse = charts.find((c) => c.chart_id === 'enrollments_by_course')
   const avgClassSizeByFaculty = charts.find((c) => c.chart_id === 'avg_class_size_by_faculty')
@@ -404,6 +326,7 @@ function TeachingAnalyticsContent() {
     cleanLabel: formatSemesterLabel(item.key, item.label, item.extra?.academic_year),
   }))
 
+  const semesterTrend = semesterSeries(classesBySemester?.items ?? [])
   const hasFilters = Object.keys(filters).length > 0
 
   return (
@@ -411,7 +334,7 @@ function TeachingAnalyticsContent() {
       <PageHeader
         icon={<Calendar />}
         title="Tổ chức giảng dạy"
-        subtitle="Phân tích quy mô lớp học phần, lượt đăng ký và phân bổ nguồn lực giảng dạy."
+        description="Phân tích quy mô lớp học phần, lượt đăng ký và phân bổ nguồn lực giảng dạy."
       />
 
       {/* Business Filters */}
@@ -462,7 +385,7 @@ function TeachingAnalyticsContent() {
       ) : (
         <div aria-busy={dashboardQuery.isFetching} className="space-y-4">
           {/* 4 KPI Cards on 1 Row */}
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <KpiStrip>
             <ManagerKpiCard
               metric={totalClasses}
               fallbackTitle="Tổng lớp học phần"
@@ -483,7 +406,7 @@ function TeachingAnalyticsContent() {
               fallbackTitle="Sĩ số trung bình mỗi lớp"
               icon={<BarChart3 className="size-4" />}
             />
-          </div>
+          </KpiStrip>
 
           {/* Analytics Workspace Tabs */}
           <div className="rounded-xl border border-slate-200 bg-white">
@@ -527,26 +450,31 @@ function TeachingAnalyticsContent() {
                     </p>
                   </div>
                 ) : semesterItems.length > 1 && classesBySemester ? (
-                  <CompactBarChart
-                    title="So sánh số lớp học phần theo học kỳ"
-                    chart={{
-                      ...classesBySemester,
-                      items: semesterItems.map((i) => ({
-                        ...i,
-                        label: i.cleanLabel,
-                      })),
-                    }}
-                  />
+                  <ChartCard
+                    title="Số lớp học phần theo học kỳ"
+                    subtitle={classesBySemester.unit_label}
+                  >
+                    {semesterTrend.chronological ? (
+                      <TrendChart
+                        points={semesterTrend.points}
+                        unit={classesBySemester.unit_label}
+                      />
+                    ) : (
+                      <ComparisonChart
+                        points={semesterTrend.points}
+                        unit={classesBySemester.unit_label}
+                      />
+                    )}
+                  </ChartCard>
                 ) : null}
 
                 {/* Hàng 1: Lớp học phần theo khoa & Phân bố sĩ số lớp học phần */}
-                {(sectionsByFaculty?.items.length || classSizeDistribution?.items.length) ? (
+                {sectionsByFaculty?.items.length || classSizeDistribution?.items.length ? (
                   <div className="grid gap-4 lg:grid-cols-2">
                     {sectionsByFaculty && sectionsByFaculty.items.length > 0 && (
                       <CompactBarChart
                         title="Lớp học phần theo khoa"
                         chart={sectionsByFaculty}
-                        horizontal
                         onBarClick={(key) => {
                           if (key) drillDownToSections({ facultyCode: key })
                         }}
@@ -562,7 +490,7 @@ function TeachingAnalyticsContent() {
                 ) : null}
 
                 {/* Hàng 2: Lượt đăng ký theo học phần & Sĩ số trung bình theo khoa */}
-                {(enrollmentsByCourse?.items.length || avgClassSizeByFaculty?.items.length) ? (
+                {enrollmentsByCourse?.items.length || avgClassSizeByFaculty?.items.length ? (
                   <div className="grid gap-4 lg:grid-cols-2">
                     {enrollmentsByCourse && enrollmentsByCourse.items.length > 0 && (
                       <CompactBarChart
@@ -578,7 +506,6 @@ function TeachingAnalyticsContent() {
                       <CompactBarChart
                         title="Sĩ số trung bình theo khoa"
                         chart={avgClassSizeByFaculty}
-                        horizontal
                       />
                     )}
                   </div>
@@ -617,9 +544,7 @@ function TeachingAnalyticsContent() {
                             {coursesQuery.data.items.map((row) => (
                               <tr
                                 key={row.course_code}
-                                onClick={() =>
-                                  drillDownToSections({ courseCode: row.course_code })
-                                }
+                                onClick={() => drillDownToSections({ courseCode: row.course_code })}
                                 className="cursor-pointer transition-colors hover:bg-rose-50/40"
                               >
                                 <td className="px-4 py-2.5 font-medium text-[#BE123C]">
@@ -657,7 +582,7 @@ function TeachingAnalyticsContent() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="relative">
-                      <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-slate-400" />
+                      <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
                       <input
                         type="text"
                         value={sectionSearch}
@@ -759,7 +684,9 @@ function TeachingAnalyticsContent() {
                                 {sec.class_code}
                               </td>
                               <td className="px-4 py-2.5">
-                                <span className="font-medium text-[#172033]">{sec.course_name}</span>
+                                <span className="font-medium text-[#172033]">
+                                  {sec.course_name}
+                                </span>
                                 <span className="ml-1.5 text-xs text-slate-500">
                                   ({sec.course_code})
                                 </span>

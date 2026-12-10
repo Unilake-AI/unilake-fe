@@ -6,7 +6,6 @@ import Link from 'next/link'
 
 import { useQuery } from '@tanstack/react-query'
 import { LayoutDashboard } from 'lucide-react'
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 
 import { getApiErrorMessage } from '@/api/http'
 import { API_ManagerCatalog } from '@/api/manager/catalog'
@@ -24,8 +23,11 @@ import type {
   HRHeadcounts,
   ManagerMetric,
 } from '@/api/manager/reports'
+import { ChartCard } from '@/components/charts/chart-card'
+import { ComparisonChart } from '@/components/charts/dashboard-charts'
 import { DetailDrawer } from '@/components/page/detail-drawer'
 import { filterBarClassName, filterControlClassName } from '@/components/page/filter-bar'
+import { KpiItem, KpiStrip } from '@/components/page/kpi-strip'
 import {
   PageHeader,
   Button,
@@ -214,24 +216,21 @@ function Overview({ domain, userId }: { domain: Domain; userId: number }) {
 
   return (
     <div className="space-y-4">
-      <dl
-        aria-label="Chỉ số tổng quan"
-        className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-4"
-      >
+      <KpiStrip label="Chỉ số tổng quan">
         {DOMAIN_KPIS[domain].map((kpi) => {
           const headcount = kpi.headcount ? data.hr_headcounts?.[kpi.headcount] : undefined
           const value =
             headcount == null ? getKpiValue(data.kpis.items, kpi, isPending) : number(headcount)
           return (
-            <div key={kpi.label} className="min-w-0 bg-card px-3 py-2.5 sm:px-4 sm:py-3">
-              <dt className="text-xs font-medium text-muted-foreground sm:text-sm">{kpi.label}</dt>
-              <dd className="mt-1 text-2xl font-semibold tabular-nums tracking-tight text-foreground">
-                {value === '—' ? value : `${value} ${kpi.unit}`}
-              </dd>
-            </div>
+            <KpiItem
+              key={kpi.label}
+              label={kpi.label}
+              value={value}
+              subtitle={value === '—' ? undefined : kpi.unit}
+            />
           )
         })}
-      </dl>
+      </KpiStrip>
 
       {domain === 'hr' && data.hr_headcounts && (
         <p className="text-sm text-muted-foreground">
@@ -239,31 +238,12 @@ function Overview({ domain, userId }: { domain: Domain; userId: number }) {
         </p>
       )}
 
-      {/* Thông tin vận hành dữ liệu phòng ban */}
-      <div className="shadow-xs grid grid-cols-2 gap-3 rounded-xl border border-slate-200/80 bg-white p-4 text-xs sm:grid-cols-4">
-        <div>
-          <span className="text-slate-500">Bộ dữ liệu quản lý:</span>{' '}
-          <span className="font-semibold tabular-nums text-slate-800">{number(data.datasets)}</span>
-        </div>
-        <div>
-          <span className="text-slate-500">Yêu cầu cần xử lý:</span>{' '}
-          <span className="font-semibold tabular-nums text-amber-600">
-            {number(data.issues.assigned)}
-          </span>
-        </div>
-        <div>
-          <span className="text-slate-500">Chờ xác minh:</span>{' '}
-          <span className="font-semibold tabular-nums text-blue-600">
-            {number(data.issues.pending_verification)}
-          </span>
-        </div>
-        <div>
-          <span className="text-slate-500">Đã hoàn thành:</span>{' '}
-          <span className="font-semibold tabular-nums text-emerald-600">
-            {number(data.issues.verified)}
-          </span>
-        </div>
-      </div>
+      <KpiStrip label="Vận hành dữ liệu phòng ban">
+        <KpiItem label="Bộ dữ liệu quản lý" value={number(data.datasets)} />
+        <KpiItem label="Yêu cầu cần xử lý" value={number(data.issues.assigned)} tone="warning" />
+        <KpiItem label="Chờ xác minh" value={number(data.issues.pending_verification)} />
+        <KpiItem label="Đã hoàn thành" value={number(data.issues.verified)} tone="success" />
+      </KpiStrip>
 
       <Analytics domain={domain} userId={userId} />
 
@@ -340,93 +320,50 @@ function Analytics({ domain, userId }: { domain: Domain; userId: number }) {
     ...polling,
   })
 
-  return (
-    <Card
-      title={chart.title}
-      subtitle="Số bản ghi theo từng nguồn. Chưa hỗ trợ so sánh theo kỳ hoặc tính tỷ lệ."
-    >
-      {query.isPending ? (
-        <LoadingState />
-      ) : query.isError ? (
-        <ErrorState
-          message={getApiErrorMessage(query.error, 'Không thể tải biểu đồ.')}
-          onRetry={() => void query.refetch()}
-        />
-      ) : !query.data.items.length ? (
-        <EmptyState
-          title="Chưa có dữ liệu biểu đồ"
-          description="Báo cáo phân nhóm sẽ hiển thị khi pipeline tổng hợp xong dữ liệu tương ứng."
-        />
-      ) : (
-        <div className="space-y-6">
-          {query.data.items.length > 1 && (
-            <div className="h-64 w-full pt-2">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={query.data.items.map((item) => {
-                    const dim = Object.entries(item.dimensions)[0]
-                    return {
-                      name: dim ? `${label(dim[0])}: ${label(String(dim[1]))}` : 'Tổng số dòng',
-                      value: item.value,
-                    }
-                  })}
-                  margin={{ top: 10, right: 10, left: -20, bottom: 20 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                  <XAxis dataKey="name" stroke="#cbd5e1" tick={{ fill: '#64748b', fontSize: 11 }} />
-                  <YAxis stroke="#cbd5e1" tick={{ fill: '#64748b', fontSize: 11 }} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#ffffff',
-                      borderColor: '#e2e8f0',
-                      borderRadius: '0.5rem',
-                      boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
-                    }}
-                    formatter={(val) => [number(Number(val)), 'Số bản ghi']}
-                  />
-                  <Bar dataKey="value" fill="#ba1a3a" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
+  const items = query.data?.items ?? []
+  const sameSource = items.every(
+    (item) =>
+      item.dataset_id === items[0]?.dataset_id &&
+      item.scope === items[0]?.scope &&
+      item.unit === items[0]?.unit
+  )
+  const points = items.map((item) => {
+    const dim = Object.entries(item.dimensions)[0]
+    return {
+      label: dim ? `${label(dim[0])}: ${label(String(dim[1]))}` : 'Tổng số bản ghi',
+      value: item.value,
+    }
+  })
+  const canCompare =
+    sameSource &&
+    points.length > 1 &&
+    points.length === new Set(points.map((point) => point.label)).size
 
-          <div className="space-y-4">
-            {query.data.items.map((item) => {
-              const max = Math.max(...query.data.items.map((m) => m.value), 1)
-              const dim = Object.entries(item.dimensions)[0]
-              const dimLabel = dim ? `${label(dim[0])}: ${label(String(dim[1]))}` : 'Khác'
-              return (
-                <div
-                  key={JSON.stringify([item.scope, item.dimensions, item.value])}
-                  className="rounded-lg border border-slate-100 bg-slate-50/70 p-3"
-                >
-                  <div className="flex justify-between text-sm">
-                    <span className="font-medium text-slate-700">{dimLabel}</span>
-                    <span className="font-semibold tabular-nums text-primary">
-                      {number(item.value)}
-                    </span>
-                  </div>
-                  <div aria-hidden="true" className="mt-2 h-2 rounded bg-slate-200">
-                    <div
-                      className="h-2 rounded bg-primary"
-                      style={{ width: `${(item.value / max) * 100}%` }}
-                    />
-                  </div>
-                  <p className="mt-2 text-xs text-slate-500">
-                    {item.dataset_name} · Cập nhật: {formatDateTime(item.finished_at)}
-                  </p>
-                </div>
-              )
-            })}
-          </div>
-          <p className="text-xs text-slate-500">
-            Thanh biểu diễn tương đối giữa các nhóm cùng nguồn trong trang hiện tại; không cộng các
-            nguồn thành số người duy nhất.
-          </p>
-          <Paging page={page} setPage={setPage} total={query.data.total} />
-        </div>
-      )}
-    </Card>
+  return (
+    <ChartCard
+      title={chart.title}
+      subtitle="Số bản ghi theo từng nguồn"
+      loading={query.isPending}
+      onRetry={query.isError ? () => void query.refetch() : undefined}
+      retrying={query.isFetching}
+      empty={!items.length ? 'Chưa có dữ liệu biểu đồ' : undefined}
+    >
+      <div className="space-y-4">
+        {canCompare && <ComparisonChart points={points} unit="bản ghi" />}
+        <dl aria-label="Chi tiết nguồn" className="divide-y">
+          {items.map((item, index) => (
+            <div key={index} className="py-2.5">
+              <dt className="break-words font-medium">{points[index]?.label}</dt>
+              <dd className="shrink-0 font-semibold tabular-nums">{number(item.value)}</dd>
+              <dd className="mt-1 break-words text-xs text-muted-foreground">
+                {item.dataset_name} · Cập nhật {formatDateTime(item.finished_at)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <Paging page={page} setPage={setPage} total={query.data?.total ?? 0} />
+      </div>
+    </ChartCard>
   )
 }
 
@@ -434,7 +371,6 @@ function Issues({ domain, userId }: { domain: Domain; userId: number }) {
   const [page, setPage] = useState(0)
   const [status, setStatus] = useState('')
   const [assigneeInput, setAssigneeInput] = useState('')
-  const [assigneeFilter, setAssigneeFilter] = useState('')
   const [selected, setSelected] = useState('')
 
   const [dataset, setDataset] = useState('')

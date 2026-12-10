@@ -46,7 +46,7 @@ export const labelDomain = (domain: string) => DOMAIN_NAMES[domain] ?? domain
 export const labelStatus = (status: DomainStatus) => DOMAIN_STATUS_LABELS[status] ?? status
 export const labelIssueStatus = (status: string) => ISSUE_STATUS_LABELS[status] ?? status
 export const numberFormat = (val: number | undefined | null) =>
-  typeof val === 'number' ? val.toLocaleString('vi-VN') : '—'
+  typeof val === 'number' && Number.isFinite(val) ? val.toLocaleString('vi-VN') : '—'
 
 export function DomainStatusBadge({ status }: { status: DomainStatus }) {
   const tone = DOMAIN_STATUS_TONES[status] ?? 'slate'

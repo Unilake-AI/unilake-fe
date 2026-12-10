@@ -7,7 +7,6 @@ import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
 import {
   AlertCircle,
-  ArrowDownRight,
   CheckCircle2,
   ClipboardList,
   Copy,
@@ -17,24 +16,15 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react'
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
 
 import { getApiErrorMessage, http } from '@/api/http'
 import { API_ListQualityIssues } from '@/api/shared/quality-issues'
 import { API_GetStaffDashboard, staffBusinessHref } from '@/api/staff/dashboard'
 import type { StaffDashboard } from '@/api/staff/dashboard'
+import { ChartCard } from '@/components/charts/chart-card'
+import { ComparisonChart, DistributionChart } from '@/components/charts/dashboard-charts'
 import { filterControlClassName } from '@/components/page/filter-bar'
+import { KpiItem, KpiStrip, KpiStripSkeleton } from '@/components/page/kpi-strip'
 import {
   Button,
   Card,
@@ -45,7 +35,6 @@ import {
   Tag,
   formatNumber,
 } from '@/components/page/page-parts'
-import { Skeleton } from '@/components/ui/skeleton'
 
 import { formatIssueMessage } from './staff-business-import'
 import { displayUploadedAt, fileStatus } from './staff-file-details'
@@ -54,8 +43,6 @@ import type { StaffFileDetail } from './staff-file-details'
 
 type DashboardMetric = StaffDashboard['metrics'][number]
 type DashboardChart = StaffDashboard['charts'][number]
-
-const CHART_PALETTE = ['#2563EB', '#16A34A', '#EA580C', '#EAB308', '#BE123C', '#64748B']
 
 const MAJOR_CHART_KEYS = new Set([
   'by_major',
@@ -169,60 +156,33 @@ function CompactKpiCard({
   metric?: DashboardMetric
   icon: React.ReactNode
 }) {
-  const clickable = Boolean(metric && metric.value != null)
-  const unitLabel = metric?.unit || unitFallback
-  const accessibleName = metric?.label && metric.label !== title ? `${title} (${metric.label})` : title
-
-  const body = (
-    <div className="flex flex-col justify-between gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-slate-600">{title}</span>
-        <span className="text-slate-400" aria-hidden="true">
+  const value = metric?.value
+  return (
+    <KpiItem
+      label={title}
+      title={metric?.definition}
+      href={metric && value != null ? staffBusinessHref('admissions', metric.drilldown) : undefined}
+      linkLabel={metric?.label && metric.label !== title ? `${title} (${metric.label})` : title}
+      value={
+        value != null ? (
+          formatNumber(value)
+        ) : (
+          <span className="text-xs font-medium text-muted-foreground">
+            {!metric
+              ? 'Chưa có dữ liệu'
+              : metric.state === 'AVAILABLE'
+                ? 'Chưa xác định'
+                : ELIGIBILITY_LABELS[metric.state]}
+          </span>
+        )
+      }
+      subtitle={value != null ? metric?.unit || unitFallback : undefined}
+      icon={
+        <span aria-hidden="true" className="[&>svg]:size-3.5">
           {icon}
         </span>
-      </div>
-      <div className="flex items-baseline justify-between gap-2">
-        {!metric ? (
-          <span className="text-sm font-medium text-slate-500">Chưa có dữ liệu</span>
-        ) : metric.value == null ? (
-          <span className="text-sm font-medium text-slate-500">
-            {metric.state === 'AVAILABLE' ? 'Chưa xác định' : ELIGIBILITY_LABELS[metric.state]}
-          </span>
-        ) : (
-          <span className="flex items-baseline gap-1.5">
-            <strong className="text-2xl font-bold tabular-nums text-[#172033]">
-              {formatNumber(metric.value)}
-            </strong>
-            <span className="text-xs font-medium text-slate-500">{unitLabel}</span>
-          </span>
-        )}
-        {clickable && (
-          <ArrowDownRight
-            aria-hidden="true"
-            className="size-3.5 shrink-0 text-[#BE123C] opacity-75 transition-transform group-hover:translate-x-0.5 group-hover:translate-y-0.5"
-          />
-        )}
-      </div>
-    </div>
-  )
-
-  if (clickable && metric) {
-    return (
-      <Link
-        href={staffBusinessHref('admissions', metric.drilldown)}
-        aria-label={accessibleName}
-        title={metric.definition}
-        className="group block rounded-xl border border-slate-200 bg-white p-3.5 transition-colors hover:border-[#BE123C]/50 hover:bg-[#FFF1F2]/30"
-      >
-        {body}
-      </Link>
-    )
-  }
-
-  return (
-    <div title={metric?.definition} className="rounded-xl border border-slate-200 bg-white p-3.5">
-      {body}
-    </div>
+      }
+    />
   )
 }
 
@@ -240,9 +200,13 @@ function ProgressRow({
   barColor?: string
 }) {
   const pct =
-    value != null && denominator != null && denominator > 0
-      ? Math.min(100, Math.max(value > 0 ? 3 : 0, Math.round((value / denominator) * 100)))
-      : 0
+    value != null &&
+    Number.isFinite(value) &&
+    denominator != null &&
+    Number.isFinite(denominator) &&
+    denominator > 0
+      ? Math.min(100, Math.max(0, (value / denominator) * 100))
+      : null
 
   return (
     <div className="space-y-1">
@@ -257,12 +221,19 @@ function ProgressRow({
           {value != null ? formatNumber(value) : 'Chưa có dữ liệu'}
         </span>
       </div>
-      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+      {pct != null && (
         <div
-          className={`h-full rounded-full transition-all ${barColor}`}
-          style={{ width: `${pct}%` }}
-        />
-      </div>
+          role="progressbar"
+          aria-label={label}
+          aria-valuenow={pct}
+          className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100"
+        >
+          <div
+            className={`h-full rounded-full motion-safe:transition-[width] motion-safe:duration-500 ${barColor}`}
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+      )}
     </div>
   )
 }
@@ -314,9 +285,10 @@ function CompactActionRequired({ checks }: { checks: StaffDashboard['checks'] })
       id: `file-${file.job_id}`,
       title: file.filename,
       description: file.processing_error
-        ? formatIssueMessage(file.processing_error)
-        : FILE_ACTION_LABELS[file.processing_status as keyof typeof FILE_ACTION_LABELS] ??
-          file.dataset,
+        ? (formatIssueMessage(file.processing_error) ?? 'Tệp cần kiểm tra.')
+        : (FILE_ACTION_LABELS[file.processing_status as keyof typeof FILE_ACTION_LABELS] ??
+          file.dataset ??
+          'Tệp đang được xử lý.'),
       actionLabel: isError ? 'Xem lỗi' : 'Theo dõi',
       href: isError ? `/staff/files/${file.job_id}?tab=errors` : `/staff/files/${file.job_id}`,
       tone: isError ? 'rose' : 'amber',
@@ -379,7 +351,10 @@ function CompactActionRequired({ checks }: { checks: StaffDashboard['checks'] })
         ) : (
           <ul className="divide-y divide-slate-100">
             {topItems.map((item) => (
-              <li key={item.id} className="flex items-start justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+              <li
+                key={item.id}
+                className="flex items-start justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+              >
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex items-center gap-1.5">
                     <AlertCircle
@@ -412,152 +387,39 @@ type ChartPoint = {
   value: number
 }
 
-function CompactMajorBarChart({
-  points,
-  overLimit = false,
-}: {
-  points: ChartPoint[]
-  overLimit?: boolean
-}) {
-  const top5 = points.slice(0, 5)
+type BreakdownState = {
+  loading: boolean
+  onRetry?: () => void
+  retrying: boolean
+  empty?: string
+}
 
+function CompactMajorBarChart({ points, state }: { points: ChartPoint[]; state: BreakdownState }) {
+  const top5 = [...points].sort((a, b) => b.value - a.value).slice(0, 5)
   return (
-    <Card
+    <ChartCard
       title="Hồ sơ theo ngành"
+      subtitle={points.length > 5 ? '5 ngành có nhiều hồ sơ nhất' : undefined}
       right={
         <Link
           href="/staff/business?domain=admissions&entity=applications"
-          className="text-xs font-semibold text-[#BE123C] hover:underline"
+          className="text-xs font-semibold text-primary hover:underline"
         >
           Xem toàn bộ
         </Link>
       }
+      {...state}
     >
-      <div className="p-3.5">
-        {top5.length === 0 ? (
-          <p className="py-2 text-xs text-slate-500">
-            {overLimit
-              ? 'Dữ liệu vượt quá 100 hồ sơ; API chưa trả thống kê tổng hợp theo ngành.'
-              : 'Chưa có số liệu phân bổ hồ sơ theo ngành.'}
-          </p>
-        ) : (
-          <div className="h-[200px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={top5}
-                layout="vertical"
-                margin={{ top: 4, right: 16, left: 4, bottom: 4 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={false} />
-                <XAxis
-                  type="number"
-                  allowDecimals={false}
-                  tick={{ fontSize: 11, fill: '#64748B' }}
-                />
-                <YAxis
-                  type="category"
-                  dataKey="label"
-                  width={150}
-                  tick={{ fontSize: 11, fill: '#172033' }}
-                />
-                <Tooltip
-                  formatter={(value) => [`${formatNumber(Number(value ?? 0))} hồ sơ`, 'Số lượng']}
-                />
-                <Bar dataKey="value" fill="#2563EB" radius={[0, 4, 4, 0]} maxBarSize={20} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        )}
-      </div>
-    </Card>
+      <ComparisonChart points={top5} unit="hồ sơ" orientation="horizontal" />
+    </ChartCard>
   )
 }
 
-function CompactMethodCard({
-  points,
-  overLimit = false,
-}: {
-  points: ChartPoint[]
-  overLimit?: boolean
-}) {
-  const total = points.reduce((sum, p) => sum + p.value, 0)
-
+function CompactMethodCard({ points, state }: { points: ChartPoint[]; state: BreakdownState }) {
   return (
-    <Card title="Hồ sơ theo phương thức">
-      <div className="p-3.5">
-        {points.length === 0 ? (
-          <p className="py-2 text-xs text-slate-500">
-            {overLimit
-              ? 'Dữ liệu vượt quá 100 hồ sơ; API chưa trả thống kê theo phương thức xét tuyển.'
-              : 'Chưa có số liệu theo phương thức xét tuyển.'}
-          </p>
-        ) : points.length === 1 && points[0] ? (
-          <div className="space-y-2 py-2">
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-semibold text-[#172033]">{points[0].label}</span>
-              <span className="font-semibold tabular-nums text-[#172033]">
-                {formatNumber(points[0].value)} hồ sơ (100%)
-              </span>
-            </div>
-            <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
-              <div className="size-full rounded-full bg-[#2563EB]" />
-            </div>
-            <p className="text-[11px] text-slate-500">
-              Hiện tại toàn bộ hồ sơ thuộc 1 phương thức xét tuyển.
-            </p>
-          </div>
-        ) : (
-          <div className="grid items-center gap-3 sm:grid-cols-12">
-            <div className="h-[190px] w-full sm:col-span-6">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={points}
-                    dataKey="value"
-                    nameKey="label"
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={46}
-                    outerRadius={76}
-                    paddingAngle={2}
-                  >
-                    {points.map((p, idx) => (
-                      <Cell key={p.label} fill={CHART_PALETTE[idx % CHART_PALETTE.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    formatter={(value) => {
-                      const num = Number(value ?? 0)
-                      const pct = total > 0 ? Math.round((num / total) * 100) : 0
-                      return [`${formatNumber(num)} hồ sơ (${pct}%)`, 'Số lượng']
-                    }}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-            <ul className="space-y-2 text-xs sm:col-span-6">
-              {points.map((p, idx) => {
-                const pct = total > 0 ? Math.round((p.value / total) * 100) : 0
-                return (
-                  <li key={p.label} className="flex items-center justify-between gap-2">
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span
-                        className="size-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: CHART_PALETTE[idx % CHART_PALETTE.length] }}
-                      />
-                      <span className="truncate text-slate-700">{p.label}</span>
-                    </span>
-                    <span className="shrink-0 font-semibold tabular-nums text-[#172033]">
-                      {formatNumber(p.value)} ({pct}%)
-                    </span>
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
-        )}
-      </div>
-    </Card>
+    <ChartCard title="Hồ sơ theo phương thức" {...state}>
+      <DistributionChart points={points} unit="hồ sơ" />
+    </ChartCard>
   )
 }
 
@@ -610,15 +472,12 @@ function AdmissionsAnalyticsRow({
     retry: false,
     queryFn: async () =>
       (
-        await http.get<{ items: Record<string, unknown>[] }>(
-          '/staff/business/admissions/methods',
-          {
-            params: {
-              limit: 100,
-              ...(datasetId ? { dataset_id: datasetId } : {}),
-            },
-          }
-        )
+        await http.get<{ items: Record<string, unknown>[] }>('/staff/business/admissions/methods', {
+          params: {
+            limit: 100,
+            ...(datasetId ? { dataset_id: datasetId } : {}),
+          },
+        })
       )?.data?.items ?? [],
   })
 
@@ -679,18 +538,44 @@ function AdmissionsAnalyticsRow({
     }
   }
 
-  const isOverFallbackLimit =
-    fallbackApplications.data != null && fallbackApplications.data.total > 100
+  function breakdownState(points: ChartPoint[], empty: string, overLimit: string): BreakdownState {
+    const usesFallback = points.length === 0
+    const fallback = fallbackApplications.data
+    const incomplete = fallback && fallback.items.length < fallback.total
+    return {
+      loading: usesFallback && fallbackApplications.isPending,
+      retrying: fallbackApplications.isFetching,
+      onRetry:
+        usesFallback && fallbackApplications.isError
+          ? () => void fallbackApplications.refetch()
+          : undefined,
+      empty: usesFallback
+        ? fallback && fallback.total > 100
+          ? overLimit
+          : incomplete
+            ? 'Nguồn dữ liệu chỉ trả một phần danh sách hồ sơ.'
+            : empty
+        : undefined,
+    }
+  }
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <CompactMajorBarChart
         points={majorPoints}
-        overLimit={isOverFallbackLimit && !majorChart?.points.length}
+        state={breakdownState(
+          majorPoints,
+          'Chưa có số liệu phân bổ hồ sơ theo ngành.',
+          'Dữ liệu vượt quá 100 hồ sơ; API chưa trả thống kê tổng hợp theo ngành.'
+        )}
       />
       <CompactMethodCard
         points={methodPoints}
-        overLimit={isOverFallbackLimit && !methodChart?.points.length}
+        state={breakdownState(
+          methodPoints,
+          'Chưa có số liệu theo phương thức xét tuyển.',
+          'Dữ liệu vượt quá 100 hồ sơ; API chưa trả thống kê theo phương thức xét tuyển.'
+        )}
       />
     </div>
   )
@@ -711,10 +596,7 @@ function RecentAdmissionsImports() {
     <Card
       title="Dữ liệu cập nhật gần đây"
       right={
-        <Link
-          href="/staff/files"
-          className="text-xs font-semibold text-[#BE123C] hover:underline"
-        >
+        <Link href="/staff/files" className="text-xs font-semibold text-[#BE123C] hover:underline">
           Xem tất cả
         </Link>
       }
@@ -886,7 +768,7 @@ export function AdmissionsDashboard() {
         <PageHeader
           icon={<LayoutDashboard />}
           title="Tổng quan tuyển sinh"
-          subtitle="Theo dõi tình hình tuyển sinh và công việc cần xử lý"
+          description="Theo dõi tình hình tuyển sinh và công việc cần xử lý"
           actions={
             <Link
               className="inline-flex items-center gap-2 rounded-lg bg-[#BE123C] px-3.5 py-2 text-sm font-medium text-white hover:bg-[#9F1239]"
@@ -951,14 +833,7 @@ export function AdmissionsDashboard() {
       </div>
 
       {result.isPending ? (
-        <div
-          aria-label="Đang tải chỉ số nghiệp vụ"
-          className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
-        >
-          {Array.from({ length: 4 }, (_, index) => (
-            <Skeleton className="h-24" key={index} />
-          ))}
-        </div>
+        <KpiStripSkeleton label="Đang tải chỉ số nghiệp vụ" />
       ) : result.isError ? (
         <ErrorState
           message={getApiErrorMessage(result.error, 'Không tải được chỉ số nghiệp vụ.')}
@@ -968,7 +843,7 @@ export function AdmissionsDashboard() {
         dashboard && (
           <div aria-busy={result.isFetching} className="space-y-4">
             {/* Row 2: 4 Primary KPI Cards */}
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <KpiStrip>
               <CompactKpiCard
                 title="Tổng thí sinh"
                 unitFallback="người"
@@ -993,7 +868,7 @@ export function AdmissionsDashboard() {
                 metric={confirmedMetric}
                 icon={<UserCheck className="size-4" />}
               />
-            </div>
+            </KpiStrip>
 
             {/* Row 3: Admission Progress + Action Required (Side-by-Side) */}
             <div className="grid gap-4 lg:grid-cols-12">

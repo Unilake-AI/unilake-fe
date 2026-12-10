@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { AxiosError, AxiosHeaders } from 'axios'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -134,6 +134,8 @@ describe('StaffOverviewView', () => {
             ],
             checks: [],
           },
+          'get /staff/business/academic/grades': { items: [{ total_score: 7.254 }], total: 1 },
+          'get /staff/business/academic/enrollments': { items: [], total: 1 },
           [`get /staff/files/${domain}`]: { items: [], total: 0 },
           'get /data-quality-issues': [],
         }
@@ -156,12 +158,26 @@ describe('StaffOverviewView', () => {
             `/staff/business?domain=${domain}&entity=${entity}&year_label=2026`
           )
         }
+        if (domain === 'academic') {
+          expect(await screen.findByText('7,25')).toBeInTheDocument()
+        }
         fireEvent.change(screen.getByLabelText('Năm'), { target: { value: '2026' } })
-        const updated = await screen.findByText('0')
-        expect(updated.closest('a')).toHaveAttribute(
-          'href',
-          `/staff/business?domain=${domain}&entity=${entity}&year_label=2026`
-        )
+        await waitFor(() => {
+          const updated = screen.getByRole('link', { name: new RegExp(indicator) })
+          expect(updated).toHaveAttribute(
+            'href',
+            `/staff/business?domain=${domain}&entity=${entity}&year_label=2026`
+          )
+          expect(within(updated).getByText('0')).toBeInTheDocument()
+        })
+        if (domain === 'academic') {
+          expect(
+            screen.getByText('Phân bố điểm chỉ hỗ trợ lọc theo nguồn dữ liệu')
+          ).toBeInTheDocument()
+          expect(screen.queryByText('7,25')).not.toBeInTheDocument()
+          fireEvent.click(screen.getByRole('button', { name: 'Xóa bộ lọc' }))
+          expect(await screen.findByText('7,25')).toBeInTheDocument()
+        }
         expect(screen.getByRole('link', { name: 'Xem yêu cầu sửa dữ liệu' })).toHaveAttribute(
           'href',
           '/staff/quality-issues'

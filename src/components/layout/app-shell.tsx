@@ -1,30 +1,127 @@
 'use client'
 
-import { DomainProvider } from '@/hooks/use-domain'
-import type { AppShellProps } from '@/types/layout/app-shell'
+import { Suspense } from 'react'
+import type { ComponentType } from 'react'
 
-import { WorkspaceNavigation } from './workspace-navigation'
+import {
+  BarChart3,
+  Bell,
+  BookOpen,
+  Bot,
+  ClipboardCheck,
+  Database,
+  FileText,
+  FileWarning,
+  GitBranch,
+  History,
+  Layers,
+  LayoutDashboard,
+  ScrollText,
+  Settings,
+  ShieldCheck,
+  Upload,
+  UserCircle,
+  Users,
+  Workflow,
+} from 'lucide-react'
+
+import { ROLE_MENUS } from '@/config/menu'
+import { ROLE_DEFINITIONS, getWorkspaceForRole } from '@/config/roles'
+import type { AppShellProps } from '@/types/layout/app-shell'
+import type { RoleWorkspace } from '@/types/roles'
+
+import { DomainSelector } from './domain-selector'
+import { ManagerWorkspaceLayout } from './manager-workspace-layout'
+import { StaffWorkspaceLayout } from './staff-workspace-layout'
+import { WorkspaceShell } from './workspace-shell'
+import type { WorkspaceNavGroup } from './workspace-shell'
+
+const ICON_BY_NAME: Record<string, ComponentType<{ className?: string }>> = {
+  BarChart3,
+  Bell,
+  BookOpen,
+  Bot,
+  ClipboardCheck,
+  Database,
+  File: FileText,
+  FileWarning,
+  GitBranch,
+  History,
+  Layers,
+  LayoutDashboard,
+  ScrollText,
+  Settings,
+  ShieldCheck,
+  Upload,
+  User: UserCircle,
+  Users,
+  Workflow,
+}
+
+const WORKSPACE_LABELS: Record<RoleWorkspace, string> = {
+  ADMIN: 'Admin Workspace',
+  DATA_ADMIN: 'Data Workspace',
+  MANAGER: 'Manager Workspace',
+  STAFF: 'Staff Workspace',
+  VIEWER: 'Viewer Workspace',
+}
+
+function mapMenuGroups(workspace: RoleWorkspace): WorkspaceNavGroup[] {
+  return ROLE_MENUS[workspace].map((group) => ({
+    title: group.groupTitle,
+    items: group.items.map((item) => ({
+      title: item.title,
+      href: item.href,
+      icon: ICON_BY_NAME[item.iconName] ?? LayoutDashboard,
+      badge: item.badge,
+    })),
+  }))
+}
 
 export function AppShell({ role, children, showSkipLink = true }: AppShellProps) {
+  const workspace = getWorkspaceForRole(role)
+
+  if (workspace === 'STAFF') {
+    return (
+      <Suspense fallback={<div className="min-h-dvh bg-[#F5F6FA]" />}>
+        <StaffWorkspaceLayout role={role} showSkipLink={showSkipLink}>
+          {children}
+        </StaffWorkspaceLayout>
+      </Suspense>
+    )
+  }
+
+  if (workspace === 'MANAGER') {
+    return (
+      <ManagerWorkspaceLayout role={role} showSkipLink={showSkipLink}>
+        {children}
+      </ManagerWorkspaceLayout>
+    )
+  }
+
+  const definition = ROLE_DEFINITIONS[role]
+  const groups = mapMenuGroups(workspace)
+  const showNotifications = workspace !== 'VIEWER' && workspace !== 'ADMIN'
+  const headerActions =
+    workspace === 'VIEWER' ? (
+      <div className="w-44 rounded-lg border border-slate-200 bg-white sm:w-52">
+        <DomainSelector />
+      </div>
+    ) : undefined
+
   return (
-    <DomainProvider role={role}>
-      {showSkipLink && (
-        <a
-          href="#workspace-content"
-          data-workspace-surface=""
-          className="sr-only z-[70] focus:not-sr-only focus:fixed focus:left-3 focus:top-2 focus:rounded-md focus:bg-card focus:p-3 focus:text-card-foreground"
-        >
-          Chuyển đến nội dung
-        </a>
-      )}
-      <WorkspaceNavigation role={role} />
-      <main
-        id="workspace-content"
-        tabIndex={-1}
-        className="dashboard-content workspace-main min-h-dvh min-w-0 bg-background px-3 pb-6 text-foreground antialiased sm:px-6"
-      >
-        <div className="mx-auto w-full max-w-7xl">{children}</div>
-      </main>
-    </DomainProvider>
+    <WorkspaceShell
+      role={role}
+      homeHref={definition.homePath}
+      subtitle={definition.name}
+      workspaceLabel={WORKSPACE_LABELS[workspace]}
+      navLabel={`Điều hướng ${definition.name}`}
+      groups={groups}
+      showNotifications={showNotifications}
+      headerActions={headerActions}
+      showSkipLink={showSkipLink}
+    >
+      {children}
+    </WorkspaceShell>
   )
 }

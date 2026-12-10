@@ -119,7 +119,7 @@ export function UserMenu({ role, onNavigate }: UserMenuProps) {
         >
           {getInitials(displayName)}
         </span>
-        <span className="flex min-w-0 max-w-32 items-center gap-2">
+        <span className="hidden min-w-0 max-w-32 items-center gap-2 sm:flex">
           <span className="min-w-0 truncate">{displayName}</span>
           <ChevronDown
             className="hidden size-4 shrink-0 opacity-75 transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none sm:block"
@@ -131,7 +131,7 @@ export function UserMenu({ role, onNavigate }: UserMenuProps) {
       <div
         id={actionsId}
         hidden={!expanded}
-        className="absolute bottom-full right-0 z-10 mb-2 w-52 space-y-1 rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-xl md:bottom-auto md:top-full md:mb-0 md:mt-2"
+        className="absolute right-0 top-full z-30 mt-2 w-52 space-y-1 rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-xl"
       >
         <Link
           href={profileHref}

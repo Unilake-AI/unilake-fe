@@ -4,23 +4,14 @@ import { useMemo, useState } from 'react'
 
 import { useQuery } from '@tanstack/react-query'
 import { ArrowRight, ClipboardList, GraduationCap, Search, Users } from 'lucide-react'
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
 
 import { getApiErrorMessage } from '@/api/http'
 import { API_ManagerDashboard } from '@/api/manager/analytics'
 import type { BreakdownItem } from '@/api/manager/analytics'
+import { ChartCard } from '@/components/charts/chart-card'
+import { ComparisonChart } from '@/components/charts/dashboard-charts'
 import { filterControlClassName } from '@/components/page/filter-bar'
+import { KpiStrip } from '@/components/page/kpi-strip'
 import {
   Button,
   Card,
@@ -39,12 +30,6 @@ type ScaleTab = 'faculty' | 'major' | 'cohort'
 type SortOrder = 'value_desc' | 'value_asc' | 'label_asc'
 
 const FILTER_KEYS = ['academic_year', 'semester_code', 'faculty_code', 'major_code', 'year_label']
-const DONUT_COLORS = ['#BE123C', '#64748B', '#E11D48', '#0F766E', '#D97706']
-
-function pct(part: number, total: number) {
-  if (total <= 0) return 0
-  return Math.round((part / total) * 1000) / 10
-}
 
 function FacultyDistributionCard({
   items,
@@ -55,148 +40,27 @@ function FacultyDistributionCard({
   selectedFaculty: string
   onSelectFaculty: (code: string) => void
 }) {
-  const total = items.reduce((sum, it) => sum + it.value, 0)
-  const useDonut = items.length > 0 && items.length <= 5
-
   return (
-    <Card title="Cơ cấu sinh viên theo khoa">
-      <div className="p-4">
-        {items.length === 0 ? (
-          <EmptyState title="Chưa có dữ liệu phân bổ theo khoa" />
-        ) : items.length === 1 && items[0] ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/70 px-4 py-3">
-            <div>
-              <p className="text-xs font-medium text-slate-500">Khoa trong phạm vi lọc</p>
-              <p className="mt-0.5 text-sm font-semibold text-[#172033]">{items[0].label}</p>
-            </div>
-            <p className="text-lg font-bold tabular-nums text-[#BE123C]">
-              {formatNumber(items[0].value)} sinh viên
-            </p>
-          </div>
-        ) : useDonut ? (
-          <div className="grid items-center gap-4 sm:grid-cols-[180px_1fr]">
-            <div className="relative h-[180px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={items}
-                    dataKey="value"
-                    nameKey="label"
-                    innerRadius={54}
-                    outerRadius={78}
-                    paddingAngle={2}
-                    onClick={(entry: BreakdownItem) => {
-                      if (entry.key) {
-                        onSelectFaculty(selectedFaculty === entry.key ? '' : entry.key)
-                      }
-                    }}
-                    className="cursor-pointer outline-none"
-                  >
-                    {items.map((item, idx) => (
-                      <Cell
-                        key={item.key ?? item.label}
-                        fill={DONUT_COLORS[idx % DONUT_COLORS.length]}
-                        opacity={
-                          selectedFaculty && item.key && selectedFaculty !== item.key ? 0.35 : 1
-                        }
-                      />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    formatter={(value) => [
-                      `${formatNumber(Number(value ?? 0))} sinh viên`,
-                      'Quy mô',
-                    ]}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
-              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                <span className="text-xl font-bold tabular-nums text-[#172033]">
-                  {formatNumber(total)}
-                </span>
-                <span className="text-[11px] text-slate-500">Sinh viên</span>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              {items.map((item, idx) => {
-                const share = pct(item.value, total)
-                const isSelected = Boolean(item.key && selectedFaculty === item.key)
-                return (
-                  <button
-                    key={item.key ?? item.label}
-                    type="button"
-                    onClick={() => {
-                      if (item.key) onSelectFaculty(isSelected ? '' : item.key)
-                    }}
-                    className={cn(
-                      'flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors',
-                      isSelected
-                        ? 'bg-rose-50 font-semibold text-[#BE123C]'
-                        : 'hover:bg-slate-50 text-[#172033]'
-                    )}
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span
-                        className="size-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: DONUT_COLORS[idx % DONUT_COLORS.length] }}
-                      />
-                      <span className="truncate">{item.label}</span>
-                    </span>
-                    <span className="shrink-0 tabular-nums text-slate-600">
-                      {formatNumber(item.value)} ({share}%)
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-        ) : (
-          <div className="h-[220px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={items.slice(0, 8).map((it) => ({
-                  ...it,
-                  shortLabel: it.label.length > 24 ? `${it.label.slice(0, 23)}…` : it.label,
-                }))}
-                layout="vertical"
-                margin={{ top: 4, right: 16, left: 4, bottom: 4 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={false} />
-                <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: '#64748B' }} />
-                <YAxis
-                  type="category"
-                  dataKey="shortLabel"
-                  width={150}
-                  tick={{ fontSize: 11, fill: '#172033' }}
-                />
-                <Tooltip
-                  formatter={(value) => [
-                    `${formatNumber(Number(value ?? 0))} sinh viên`,
-                    'Quy mô',
-                  ]}
-                  labelFormatter={(_, payload) => {
-                    const p = payload?.[0]?.payload as BreakdownItem | undefined
-                    return p?.label ?? ''
-                  }}
-                />
-                <Bar
-                  dataKey="value"
-                  fill="#BE123C"
-                  radius={[0, 4, 4, 0]}
-                  maxBarSize={18}
-                  className="cursor-pointer"
-                  onClick={(entry) => {
-                    const p = entry as unknown as BreakdownItem
-                    if (p?.key) onSelectFaculty(selectedFaculty === p.key ? '' : p.key)
-                  }}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        )}
-      </div>
-    </Card>
+    <ChartCard
+      title="Sinh viên theo khoa"
+      subtitle="Quy mô theo đơn vị"
+      empty={!items.length ? 'Chưa có dữ liệu phân bổ theo khoa' : undefined}
+    >
+      {items.length === 1 ? (
+        <ComparisonChart points={items} unit="sinh viên" />
+      ) : (
+        <ComparisonChart
+          points={items.map((item) => ({
+            ...item,
+            color: selectedFaculty && item.key === selectedFaculty ? '#881337' : undefined,
+          }))}
+          unit="sinh viên"
+          onSelect={({ key }) => {
+            if (key) onSelectFaculty(selectedFaculty === key ? '' : key)
+          }}
+        />
+      )}
+    </ChartCard>
   )
 }
 
@@ -217,7 +81,6 @@ function StatusAndCohortCard({
     uniqueStudents != null && uniqueStudents > 0 && activeStudents != null
       ? Math.min(100, Math.round((activeStudents / uniqueStudents) * 1000) / 10)
       : null
-  const cohortTotal = cohorts.reduce((sum, c) => sum + c.value, 0)
 
   return (
     <Card title="Tình hình đào tạo & Khóa tuyển sinh">
@@ -239,7 +102,7 @@ function StatusAndCohortCard({
           {activeShare != null && (
             <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
               <div
-                className="h-full rounded-full bg-emerald-600 transition-all"
+                className="h-full rounded-full bg-emerald-600 motion-safe:transition-[width]"
                 style={{ width: `${activeShare}%` }}
               />
             </div>
@@ -265,40 +128,16 @@ function StatusAndCohortCard({
               </span>
             </div>
           ) : (
-            <div className="space-y-1.5">
-              {cohorts.map((cohort) => {
-                const share = pct(cohort.value, cohortTotal)
-                const isSelected = Boolean(cohort.key && selectedCohort === cohort.key)
-                return (
-                  <button
-                    key={cohort.key ?? cohort.label}
-                    type="button"
-                    onClick={() => {
-                      if (cohort.key) onSelectCohort(isSelected ? '' : cohort.key)
-                    }}
-                    className={cn(
-                      'w-full rounded-lg border px-3 py-2 text-left transition-colors',
-                      isSelected
-                        ? 'border-[#BE123C]/40 bg-rose-50/70'
-                        : 'border-slate-200 hover:bg-slate-50'
-                    )}
-                  >
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-[#172033]">{cohort.label}</span>
-                      <span className="tabular-nums text-slate-600">
-                        {formatNumber(cohort.value)} SV ({share}%)
-                      </span>
-                    </div>
-                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                      <div
-                        className="h-full rounded-full bg-[#BE123C]"
-                        style={{ width: `${share}%` }}
-                      />
-                    </div>
-                  </button>
-                )
-              })}
-            </div>
+            <ComparisonChart
+              points={cohorts.map((cohort) => ({
+                ...cohort,
+                color: cohort.key && cohort.key === selectedCohort ? '#881337' : undefined,
+              }))}
+              unit="sinh viên"
+              onSelect={({ key }) => {
+                if (key) onSelectCohort(key === selectedCohort ? '' : key)
+              }}
+            />
           )}
         </div>
       </div>
@@ -371,16 +210,6 @@ function ScaleAnalyticsContent() {
     })
   }, [tab, byFaculty, byMajor, byCohort, search, sortOrder])
 
-  const activeTotal = useMemo(() => {
-    const source =
-      tab === 'faculty'
-        ? (byFaculty?.items ?? [])
-        : tab === 'major'
-          ? (byMajor?.items ?? [])
-          : (byCohort?.items ?? [])
-    return source.reduce((sum, item) => sum + item.value, 0)
-  }, [tab, byFaculty, byMajor, byCohort])
-
   const hasFilters = Object.keys(filters).length > 0
   const selectedFacultyLabel =
     filterGroups
@@ -392,7 +221,7 @@ function ScaleAnalyticsContent() {
       <PageHeader
         icon={<Users />}
         title="Quy mô đào tạo"
-        subtitle="Phân tích cơ cấu sinh viên theo khoa, ngành đào tạo và khóa tuyển sinh."
+        description="Phân tích cơ cấu sinh viên theo khoa, ngành đào tạo và khóa tuyển sinh."
       />
 
       {/* Business Filters */}
@@ -441,7 +270,7 @@ function ScaleAnalyticsContent() {
       ) : (
         <div aria-busy={dashboardQuery.isFetching} className="space-y-4">
           {/* 3 Primary KPI Cards on 1 Row */}
-          <div className="grid gap-3 md:grid-cols-3">
+          <KpiStrip columns={3}>
             <ManagerKpiCard
               metric={uniqueStudents}
               fallbackTitle="Tổng sinh viên duy nhất"
@@ -457,7 +286,7 @@ function ScaleAnalyticsContent() {
               fallbackTitle="Sinh viên đăng ký trong kỳ"
               icon={<ClipboardList className="size-4" />}
             />
-          </div>
+          </KpiStrip>
 
           {/* Contextual Drill-down Banner when faculty selected */}
           {filters.faculty_code && (
@@ -536,8 +365,8 @@ function ScaleAnalyticsContent() {
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
-              <div className="relative flex-1 min-w-[220px]">
-                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-slate-400" />
+              <div className="relative min-w-[220px] flex-1">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
                   value={search}
@@ -581,31 +410,16 @@ function ScaleAnalyticsContent() {
                             : 'Khóa tuyển sinh'}
                       </th>
                       <th className="px-4 py-2.5 text-right">Sinh viên</th>
-                      <th className="w-48 px-4 py-2.5">Tỷ trọng</th>
                       <th className="px-4 py-2.5 text-right">Khai thác</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {activeItems.map((row) => {
-                      const share = pct(row.value, activeTotal)
                       return (
                         <tr key={row.key ?? row.label} className="hover:bg-slate-50/70">
                           <td className="px-4 py-2.5 font-medium text-[#172033]">{row.label}</td>
                           <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-[#172033]">
                             {formatNumber(row.value)}
-                          </td>
-                          <td className="px-4 py-2.5">
-                            <div className="flex items-center gap-2">
-                              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
-                                <div
-                                  className="h-full rounded-full bg-[#BE123C]"
-                                  style={{ width: `${share}%` }}
-                                />
-                              </div>
-                              <span className="w-11 text-right text-xs tabular-nums text-slate-600">
-                                {share}%
-                              </span>
-                            </div>
                           </td>
                           <td className="px-4 py-2.5 text-right">
                             {row.key ? (

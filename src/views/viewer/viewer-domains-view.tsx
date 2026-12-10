@@ -1,12 +1,11 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { useSearchParams } from 'next/navigation'
 
 import { useQuery } from '@tanstack/react-query'
 import { BarChart3, Clock, Filter, Info, Sparkles, Table as TableIcon } from 'lucide-react'
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 
 import { getApiErrorMessage } from '@/api/http'
 import {
@@ -30,7 +29,9 @@ import {
 } from '@/components/page/page-parts'
 import { useDomain } from '@/hooks/use-domain'
 import { cn } from '@/lib/utils'
+import { label } from '@/views/manager/report-parts'
 
+import { viewerDatasetLabel, viewerEntityLabel } from './viewer-business-labels'
 import {
   DomainStatusBadge,
   ViewerGate,
@@ -40,6 +41,10 @@ import {
 } from './viewer-parts'
 
 type DomainCode = 'academic' | 'hr' | 'admissions'
+
+function dashboardDomain(value: string | null): DomainCode | null {
+  return value === 'academic' || value === 'admissions' || value === 'hr' ? value : null
+}
 
 const DOMAIN_CONFIG: Record<
   DomainCode,
@@ -99,14 +104,13 @@ export function ViewerDomainsView() {
 function ViewerDomainsWorkspace({ context: _context }: { context: ViewerContext }) {
   const { domain, setDomain } = useDomain()
   const searchParams = useSearchParams()
-  const initialDomain = searchParams.get('domain') as DomainCode | null
+  const requestedDomain = dashboardDomain(searchParams.get('domain'))
+  const globalDomain = dashboardDomain(domain.code)
   const [selectedDomain, setSelectedDomain] = useState<DomainCode>(
-    initialDomain && ['academic', 'hr', 'admissions'].includes(initialDomain)
-      ? initialDomain
-      : domain.code !== 'all' && ['academic', 'hr', 'admissions'].includes(domain.code)
-        ? domain.code
-        : 'academic'
+    requestedDomain ?? globalDomain ?? 'academic'
   )
+  const previousRequestedDomain = useRef<DomainCode | null>(null)
+  const previousGlobalDomain = useRef(globalDomain)
 
   const cfg = DOMAIN_CONFIG[selectedDomain]
 
@@ -140,17 +144,18 @@ function ViewerDomainsWorkspace({ context: _context }: { context: ViewerContext 
     [setDomain]
   )
 
-  // Đồng bộ khi người dùng đổi phân hệ từ DomainSelector (header / sidebar)
   useEffect(() => {
-    if (
-      domain.code !== 'all' &&
-      (domain.code === 'academic' || domain.code === 'hr' || domain.code === 'admissions')
-    ) {
-      if (domain.code !== selectedDomain) {
-        handleDomainChange(domain.code, false)
-      }
+    const locationChanged = previousRequestedDomain.current !== requestedDomain
+    const domainChanged = previousGlobalDomain.current !== globalDomain
+    previousRequestedDomain.current = requestedDomain
+    previousGlobalDomain.current = globalDomain
+
+    if (locationChanged && requestedDomain) {
+      handleDomainChange(requestedDomain)
+    } else if (domainChanged && globalDomain && globalDomain !== selectedDomain) {
+      handleDomainChange(globalDomain, false)
     }
-  }, [domain.code, selectedDomain, handleDomainChange])
+  }, [globalDomain, requestedDomain, selectedDomain, handleDomainChange])
 
   // 1. Overview per domain
   const domainOverviewQuery = useQuery({
@@ -203,11 +208,15 @@ function ViewerDomainsWorkspace({ context: _context }: { context: ViewerContext 
 
   const domainOverview = domainOverviewQuery.data
   const metrics = [...new Set(['record_count', ...(domainOverview?.published_metrics ?? [])])].map(
-    (id) => ({ id, label: cfg.metrics.find((entry) => entry.id === id)?.label ?? id })
+    (id) => ({
+      id,
+      label: cfg.metrics.find((entry) => entry.id === id)?.label ?? 'Chỉ số chưa có tên diễn giải',
+    })
   )
   const entities = (domainOverview?.published_entities ?? []).map((entity) => ({
     entity,
-    label: cfg.entities.find((entry) => entry.entity === entity)?.label ?? entity,
+    label:
+      cfg.entities.find((entry) => entry.entity === entity)?.label ?? viewerEntityLabel(entity),
   }))
 
   return (
@@ -276,7 +285,7 @@ function ViewerDomainsWorkspace({ context: _context }: { context: ViewerContext 
                 <Sparkles className="size-5 text-emerald-600" />
                 <div>
                   <p className="text-xs font-medium uppercase tracking-wider text-emerald-700">
-                    Chỉ số nổi bật ({domainOverview.highlight_metric.entity})
+                    Chỉ số nổi bật ({viewerEntityLabel(domainOverview.highlight_metric.entity)})
                   </p>
                   <p className="text-xl font-bold tabular-nums text-emerald-900">
                     {numberFormat(domainOverview.highlight_metric.value)}{' '}
@@ -314,6 +323,7 @@ function ViewerDomainsWorkspace({ context: _context }: { context: ViewerContext 
               <span>Thực thể:</span>
               <select
                 className="shadow-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-700 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                aria-label="Thực thể"
                 value={selectedEntity}
                 onChange={(e) => {
                   setSelectedEntity(e.target.value)
@@ -334,9 +344,12 @@ function ViewerDomainsWorkspace({ context: _context }: { context: ViewerContext 
               <span>Chỉ số:</span>
               <select
                 className="shadow-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-700 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                aria-label="Chỉ số"
                 value={selectedMetric}
                 onChange={(e) => {
                   setSelectedMetric(e.target.value)
+                  setDimensionValueInput('')
+                  setDimensionValue('')
                   setAnalyticsPage(0)
                 }}
               >
@@ -395,74 +408,100 @@ function ViewerDomainsWorkspace({ context: _context }: { context: ViewerContext 
           />
         ) : (
           <div className="space-y-6">
-            {/* Chart visualization */}
-            {analyticsQuery.data.items.length > 1 && (
-              <div className="h-64 w-full pt-2">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={analyticsQuery.data.items.map((item, idx) => {
-                      const dimKey = Object.keys(item.dimensions)[0]
-                      const dimVal = dimKey ? String(item.dimensions[dimKey]) : ''
-                      return {
-                        name: dimVal ? dimVal : `${item.entity} #${idx + 1}`,
-                        value: item.value,
-                        dataset: item.dataset_name,
-                      }
-                    })}
-                    margin={{ top: 10, right: 10, left: -20, bottom: 25 }}
-                  >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                    <XAxis
-                      dataKey="name"
-                      stroke="#cbd5e1"
-                      tick={{ fill: '#64748b', fontSize: 11 }}
-                      interval={0}
-                      angle={-20}
-                      textAnchor="end"
-                    />
-                    <YAxis stroke="#cbd5e1" tick={{ fill: '#64748b', fontSize: 11 }} />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: '#ffffff',
-                        borderColor: '#e2e8f0',
-                        borderRadius: '0.5rem',
-                        boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
-                      }}
-                      formatter={(val) => [numberFormat(Number(val)), 'Bản ghi']}
-                    />
-                    <Bar dataKey="value" fill="#ba1a3a" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-
-            {/* Breakdown item list */}
-            <div className="divide-y divide-slate-100 overflow-hidden rounded-lg border border-slate-100">
-              {analyticsQuery.data.items.map((item) => {
-                const dimKey = Object.keys(item.dimensions)[0]
-                const dimLabel = dimKey
-                  ? `${dimKey}: ${String(item.dimensions[dimKey])}`
-                  : item.scope
-                return (
-                  <div
-                    key={JSON.stringify([item.dataset_id, item.scope, item.dimensions, item.value])}
-                    className="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 transition-colors hover:bg-slate-50/70"
-                  >
-                    <div>
-                      <p className="text-sm font-semibold text-slate-800">{dimLabel}</p>
-                      <p className="mt-0.5 text-xs text-slate-500">
-                        {item.dataset_name} · Thực thể: {item.entity} · Chỉ số: {item.metric}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <span className="text-base font-bold tabular-nums text-slate-900">
-                        {numberFormat(item.value)}
-                      </span>
-                      <span className="ml-1 text-xs text-slate-500">{item.unit ?? 'bản ghi'}</span>
-                    </div>
-                  </div>
-                )
-              })}
+            <div className="overflow-x-auto rounded-lg border">
+              <table className="w-full min-w-96 text-left text-sm">
+                <thead className="border-b bg-muted/60 text-xs text-muted-foreground">
+                  <tr>
+                    <th scope="col" className="px-3 py-2 font-medium">
+                      Bộ dữ liệu
+                    </th>
+                    <th scope="col" className="px-3 py-2 font-medium">
+                      Chỉ số
+                    </th>
+                    <th scope="col" className="px-3 py-2 text-right font-medium">
+                      Giá trị
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {analyticsQuery.data.items.map((item, index) => {
+                    const metric = metrics.find(({ id }) => id === item.metric)?.label
+                    const dimensions = Object.entries(item.dimensions).filter(
+                      ([key, value]) =>
+                        !/(?:^|_)(?:id|uuid|code)$/.test(key) &&
+                        ((typeof value === 'number' && Number.isFinite(value)) ||
+                          (typeof value === 'string' &&
+                            !/[_{}[\]]/.test(value) &&
+                            !/^[0-9a-f-]{36}$/i.test(value)))
+                    )
+                    return (
+                      <tr key={index} className="align-top hover:bg-muted/40">
+                        <th scope="row" className="px-3 py-2 font-medium">
+                          {viewerDatasetLabel(item.dataset_name, item.entity)}
+                          <p className="text-xs font-normal text-muted-foreground">
+                            {viewerEntityLabel(item.entity)}
+                          </p>
+                        </th>
+                        <td className="px-3 py-2">
+                          {metric ?? 'Chỉ số chưa có tên diễn giải'}
+                          {dimensions.map(([name, value]) => (
+                            <p
+                              key={name}
+                              className="mt-0.5 break-words text-xs text-muted-foreground"
+                            >
+                              {label(name)} ·{' '}
+                              {typeof value === 'number'
+                                ? numberFormat(value)
+                                : label(String(value))}
+                            </p>
+                          ))}
+                          <details className="mt-1 text-xs text-muted-foreground">
+                            <summary className="cursor-pointer text-primary">
+                              Thông tin nguồn
+                            </summary>
+                            <dl className="mt-1 max-w-64 space-y-1 break-words">
+                              <div>
+                                <dt className="inline font-medium">Nguồn · </dt>
+                                <dd className="inline">{item.dataset_name}</dd>
+                              </div>
+                              <div>
+                                <dt className="inline font-medium">Phạm vi · </dt>
+                                <dd className="inline">{item.scope}</dd>
+                              </div>
+                              <div>
+                                <dt className="inline font-medium">Thực thể · </dt>
+                                <dd className="inline">{item.entity}</dd>
+                              </div>
+                              <div>
+                                <dt className="inline font-medium">Chỉ số · </dt>
+                                <dd className="inline">{item.metric}</dd>
+                              </div>
+                              {Object.entries(item.dimensions).map(([name, value]) => (
+                                <div key={name}>
+                                  <dt className="inline font-medium">{name} · </dt>
+                                  <dd className="inline">
+                                    {typeof value === 'number'
+                                      ? numberFormat(value)
+                                      : typeof value === 'string'
+                                        ? value
+                                        : '—'}
+                                  </dd>
+                                </div>
+                              ))}
+                            </dl>
+                          </details>
+                        </td>
+                        <td className="px-3 py-2 text-right font-semibold tabular-nums">
+                          <span>{numberFormat(item.value)}</span>
+                          <span className="ml-1 text-xs font-normal text-muted-foreground">
+                            {!item.unit || item.unit === 'records' ? 'bản ghi' : item.unit}
+                          </span>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
             </div>
 
             <ViewerPaging

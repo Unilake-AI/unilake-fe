@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { http } from '@/api/http'
@@ -45,7 +45,9 @@ describe('AcademicTeachingAnalyticsView', () => {
   })
 
   it('hiển thị 4 KPI, bảng học phần, tab Lớp học phần và tab Phân bổ giảng viên từ API thật', async () => {
+    const sectionFilters: unknown[] = []
     const adapter: AxiosAdapter = (config) => {
+      if (config.url === '/manager/academic/teaching/sections') sectionFilters.push(config.params)
       const key = `${config.method} ${config.url}`
       const map: Record<string, unknown> = {
         'get /manager/context': makeAcademicContext(),
@@ -146,15 +148,24 @@ describe('AcademicTeachingAnalyticsView', () => {
                   value: 24,
                   extra: { academic_year: '2026-2027' },
                 },
+                {
+                  key: 'HK2-2526',
+                  label: 'HK2',
+                  value: 20,
+                  extra: { academic_year: '2025-2026' },
+                },
               ],
             },
             {
-              chart_id: 'sections_by_faculty',
+              chart_id: 'classes_by_faculty',
               label: 'Lớp học phần theo khoa',
               counting_unit: 'class',
               unit_label: 'lớp',
               data_source: 'app.class',
-              items: [{ key: 'CNTT', label: 'Công nghệ thông tin', value: 12 }],
+              items: [
+                { key: 'CNTT', label: 'Công nghệ thông tin', value: 12 },
+                { key: 'KT', label: 'Kinh tế', value: 12 },
+              ],
             },
           ],
           note: null,
@@ -223,15 +234,18 @@ describe('AcademicTeachingAnalyticsView', () => {
     http.defaults.adapter = adapter
     renderWithClient(<AcademicTeachingAnalyticsView />)
 
-    expect(await screen.findByText('24')).toBeInTheDocument()
+    expect(await screen.findByText('Tổng lớp học phần')).toBeInTheDocument()
     expect(screen.getByText('300')).toBeInTheDocument()
     expect(screen.getByText('100')).toBeInTheDocument()
     expect(screen.getByText('12,5')).toBeInTheDocument()
-    expect(screen.getByText('HK1 · 2026-2027')).toBeInTheDocument()
+    expect(screen.getByText('HK2 · 2025-2026: 20 lớp. HK1 (2026-2027): 24 lớp')).toBeInTheDocument()
     expect(await screen.findByText('Nhập môn lập trình')).toBeInTheDocument()
 
-    // Chuyển sang tab Lớp học phần
-    fireEvent.click(screen.getByRole('button', { name: 'Lớp học phần' }))
+    const facultyFilters = screen.getByRole('list', { name: 'Lọc theo nhóm' })
+    fireEvent.click(within(facultyFilters).getByRole('button', { name: 'Công nghệ thông tin' }))
+    await waitFor(() =>
+      expect(sectionFilters).toContainEqual(expect.objectContaining({ faculty_code: 'CNTT' }))
+    )
     expect(await screen.findByText('IT101-01')).toBeInTheDocument()
     expect(screen.getByText('Chưa phân công')).toBeInTheDocument()
 
@@ -313,7 +327,9 @@ describe('AcademicTeachingAnalyticsView', () => {
           user_id: 31,
           roles: ['HR_MANAGER'],
           domains: [{ domain: 'hr', name: 'Nhân sự' }],
-          departments: [{ department_id: 3, department_code: 'PNS', department_name: 'Phòng Nhân sự' }],
+          departments: [
+            { department_id: 3, department_code: 'PNS', department_name: 'Phòng Nhân sự' },
+          ],
           default_domain: 'hr',
           needs_department_assignment: false,
           needs_department_configuration: false,

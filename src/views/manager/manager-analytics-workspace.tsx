@@ -4,39 +4,31 @@ import { useState } from 'react'
 
 import { useQuery } from '@tanstack/react-query'
 import { BarChart3 } from 'lucide-react'
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
 
 import { getApiErrorMessage } from '@/api/http'
 import { API_ManagerDashboard } from '@/api/manager/analytics'
-import type {
-  DomainName,
-  ManagerChart,
-  ManagerMetricValue,
-} from '@/api/manager/analytics'
+import type { DomainName, ManagerChart, ManagerMetricValue } from '@/api/manager/analytics'
+import { ChartCard } from '@/components/charts/chart-card'
+import { chartValue, orderedPeriods } from '@/components/charts/chart-format'
+import {
+  ComparisonChart,
+  DistributionChart,
+  TrendChart,
+} from '@/components/charts/dashboard-charts'
 import { filterControlClassName } from '@/components/page/filter-bar'
+import { KpiStrip } from '@/components/page/kpi-strip'
 import {
   Button,
-  Card,
   EmptyState,
   ErrorState,
   LoadingState,
   PageHeader,
-  formatNumber,
 } from '@/components/page/page-parts'
 import { cn } from '@/lib/utils'
 
 import { ManagerKpiCard } from './metric-value'
 import { ManagerGate } from './report-parts'
+import { semesterSeries } from './semester-series'
 
 export type AnalyticsPageKey =
   | 'academic_scale'
@@ -140,7 +132,11 @@ const PAGE_SPECS: Record<AnalyticsPageKey, PageSpec> = {
     title: 'Đội ngũ giảng viên',
     subtitle: 'Phân bổ giảng viên theo khoa quản lý, học hàm và học vị.',
     metricKeys: ['total_lecturers', 'unique_employees'],
-    chartIds: ['lecturers_by_faculty', 'lecturers_by_academic_title', 'lecturers_by_academic_degree'],
+    chartIds: [
+      'lecturers_by_faculty',
+      'lecturers_by_academic_title',
+      'lecturers_by_academic_degree',
+    ],
   },
   hr_qualifications: {
     domain: 'hr',
@@ -159,98 +155,72 @@ const PAGE_SPECS: Record<AnalyticsPageKey, PageSpec> = {
 }
 
 function ChartTableCard({ chart }: { chart: ManagerChart }) {
-  const isTrend = chart.chart_id === 'registration_trend'
-  const items = chart.items
-  const total = items.reduce((sum, item) => sum + item.value, 0)
+  const isRegistration = chart.chart_id === 'registration_trend'
+  const semesters = chart.chart_id === 'classes_by_semester' ? semesterSeries(chart.items) : null
+  const periods = isRegistration
+    ? (orderedPeriods(chart.items, (item) => item.key ?? item.label) ??
+      orderedPeriods(chart.items, (item) => item.label))
+    : semesters?.chronological
+      ? semesters.points
+      : null
+  const items = periods ?? semesters?.points ?? chart.items
+  const distribution = chart.chart_id === 'breakdown_by_method'
+  const total =
+    distribution && items.every((item) => Number.isFinite(item.value) && item.value >= 0)
+      ? items.reduce((sum, item) => sum + item.value, 0)
+      : 0
 
   return (
-    <Card title={`${chart.label} (${chart.unit_label})`}>
-      <div className="space-y-4 p-4">
-        {items.length === 0 ? (
-          <EmptyState title="Chưa có dữ liệu phân bổ phù hợp" />
-        ) : (
-          <>
-            <div className="h-[220px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                {isTrend ? (
-                  <LineChart data={items} margin={{ top: 8, right: 20, left: 0, bottom: 8 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                    <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748B' }} />
-                    <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#64748B' }} />
-                    <Tooltip
-                      formatter={(value) => [
-                        `${formatNumber(Number(value ?? 0))} ${chart.unit_label}`,
-                        'Số lượng',
-                      ]}
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey="value"
-                      stroke="#BE123C"
-                      strokeWidth={2}
-                      dot={{ r: 3, fill: '#BE123C' }}
-                    />
-                  </LineChart>
-                ) : (
-                  <BarChart
-                    data={items.slice(0, 8)}
-                    layout="vertical"
-                    margin={{ top: 4, right: 20, left: 4, bottom: 4 }}
-                  >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={false} />
-                    <XAxis
-                      type="number"
-                      allowDecimals={false}
-                      tick={{ fontSize: 11, fill: '#64748B' }}
-                    />
-                    <YAxis
-                      type="category"
-                      dataKey="label"
-                      width={150}
-                      tick={{ fontSize: 11, fill: '#172033' }}
-                    />
-                    <Tooltip
-                      formatter={(value) => [
-                        `${formatNumber(Number(value ?? 0))} ${chart.unit_label}`,
-                        'Số lượng',
-                      ]}
-                    />
-                    <Bar dataKey="value" fill="#BE123C" radius={[0, 4, 4, 0]} maxBarSize={20} />
-                  </BarChart>
-                )}
-              </ResponsiveContainer>
-            </div>
+    <ChartCard
+      title={chart.label}
+      subtitle={chart.unit_label}
+      empty={!items.length ? 'Chưa có dữ liệu phân bổ phù hợp' : undefined}
+    >
+      <div className="space-y-4">
+        {periods && periods.length > 1 ? (
+          <TrendChart points={periods} unit={chart.unit_label} />
+        ) : distribution ? (
+          <DistributionChart points={items} unit={chart.unit_label} />
+        ) : !isRegistration && !periods ? (
+          <ComparisonChart
+            points={items}
+            unit={chart.unit_label}
+            orientation={
+              chart.chart_id === 'breakdown_by_major' || chart.chart_id === 'students_by_major'
+                ? 'horizontal'
+                : 'column'
+            }
+          />
+        ) : null}
 
-            <div className="overflow-x-auto border-t border-slate-100 pt-3">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-slate-200 text-xs font-semibold text-slate-600">
-                  <tr>
-                    <th className="py-2 pr-4">Nhóm</th>
-                    <th className="px-3 py-2 text-right">Số lượng ({chart.unit_label})</th>
-                    {!isTrend && <th className="py-2 pl-3 text-right">Tỷ trọng</th>}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {items.map((item) => (
-                    <tr key={`${item.key ?? ''}-${item.label}`}>
-                      <td className="py-2 pr-4 font-medium text-[#172033]">{item.label}</td>
-                      <td className="px-3 py-2 text-right font-semibold tabular-nums text-[#172033]">
-                        {formatNumber(item.value)}
-                      </td>
-                      {!isTrend && (
-                        <td className="py-2 pl-3 text-right tabular-nums text-slate-600">
-                          {total > 0 ? `${((item.value / total) * 100).toFixed(1)}%` : '—'}
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
+        <div className="overflow-x-auto border-t border-slate-100 pt-3">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200 text-xs font-semibold text-slate-600">
+              <tr>
+                <th className="py-2 pr-4">Nhóm</th>
+                <th className="px-3 py-2 text-right">Số lượng ({chart.unit_label})</th>
+                {distribution && <th className="py-2 pl-3 text-right">Tỷ trọng</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {items.map((item) => (
+                <tr key={`${item.key ?? ''}-${item.label}`}>
+                  <td className="py-2 pr-4 font-medium text-[#172033]">{item.label}</td>
+                  <td className="px-3 py-2 text-right font-semibold tabular-nums text-[#172033]">
+                    {chartValue(item.value, '')}
+                  </td>
+                  {distribution && (
+                    <td className="py-2 pl-3 text-right tabular-nums text-slate-600">
+                      {total > 0 ? chartValue((item.value / total) * 100, '%') : '—'}
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
-    </Card>
+    </ChartCard>
   )
 }
 
@@ -296,7 +266,7 @@ function ManagerAnalyticsContent({ pageKey }: { pageKey: AnalyticsPageKey }) {
 
   return (
     <div className="space-y-4">
-      <PageHeader icon={<BarChart3 />} title={spec.title} subtitle={spec.subtitle} />
+      <PageHeader icon={<BarChart3 />} title={spec.title} description={spec.subtitle} />
 
       {dashboard && dashboard.filters.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3">
@@ -334,11 +304,11 @@ function ManagerAnalyticsContent({ pageKey }: { pageKey: AnalyticsPageKey }) {
       ) : (
         <>
           {selectedMetrics.length > 0 && (
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <KpiStrip>
               {selectedMetrics.map((m) => (
                 <ManagerKpiCard key={m.metric_key} metric={m} fallbackTitle={m.business_label} />
               ))}
-            </div>
+            </KpiStrip>
           )}
 
           {pageKey === 'admissions_analytics' && (

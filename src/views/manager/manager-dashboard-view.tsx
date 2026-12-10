@@ -17,24 +17,9 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react'
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
 
 import { getApiErrorMessage } from '@/api/http'
-import {
-  API_ManagerDashboard,
-  API_ManagerQualityDatasets,
-} from '@/api/manager/analytics'
+import { API_ManagerDashboard, API_ManagerQualityDatasets } from '@/api/manager/analytics'
 import type {
   DomainName,
   ManagerChart,
@@ -43,7 +28,12 @@ import type {
 } from '@/api/manager/analytics'
 import { API_ManagerIssueStats } from '@/api/manager/reports'
 import type { ManagerContext } from '@/api/manager/reports'
+import { ChartCard } from '@/components/charts/chart-card'
+import { chartStatus, chartValue } from '@/components/charts/chart-format'
+import { ComparisonChart, DistributionChart } from '@/components/charts/dashboard-charts'
+import type { DashboardPoint } from '@/components/charts/dashboard-charts'
 import { filterControlClassName } from '@/components/page/filter-bar'
+import { KpiStrip, KpiStripSkeleton } from '@/components/page/kpi-strip'
 import {
   Button,
   Card,
@@ -53,12 +43,9 @@ import {
   formatDateTime,
   formatNumber,
 } from '@/components/page/page-parts'
-import { Skeleton } from '@/components/ui/skeleton'
 
 import { ManagerKpiCard, formatMetricDisplay } from './metric-value'
 import { ManagerGate } from './report-parts'
-
-const DONUT_PALETTE = ['#BE123C', '#2563EB', '#16A34A', '#D97706', '#64748B']
 
 const DOMAIN_HEADER: Record<DomainName, { title: string; subtitle: string }> = {
   academic: {
@@ -87,63 +74,32 @@ function getChart(charts: ManagerChart[], ...ids: string[]) {
   return undefined
 }
 
-function HorizontalBarCard({
+function ComparisonCard({
   title,
   chart,
   emptyLabel,
+  unit,
+  orientation,
 }: {
   title: string
   chart?: ManagerChart
   emptyLabel: string
+  unit?: string
+  orientation?: 'column' | 'horizontal'
 }) {
-  const items = (chart?.items ?? []).slice(0, 6).map((item) => ({
-    label: item.label.length > 22 ? `${item.label.slice(0, 21)}…` : item.label,
-    fullLabel: item.label,
-    value: item.value,
-  }))
-
+  const items = chart?.items ?? []
   return (
-    <Card title={title}>
-      <div className="p-3.5">
-        {items.length === 0 ? (
-          <p className="py-6 text-center text-xs text-slate-500">{emptyLabel}</p>
-        ) : (
-          <div className="h-[200px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={items}
-                layout="vertical"
-                margin={{ top: 4, right: 16, left: 4, bottom: 4 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={false} />
-                <XAxis
-                  type="number"
-                  allowDecimals={false}
-                  tick={{ fontSize: 11, fill: '#64748B' }}
-                />
-                <YAxis
-                  type="category"
-                  dataKey="label"
-                  width={145}
-                  tick={{ fontSize: 11, fill: '#172033' }}
-                />
-                <Tooltip
-                  formatter={(value) => [
-                    `${formatNumber(Number(value ?? 0))} ${chart?.unit_label ?? ''}`.trim(),
-                    'Số lượng',
-                  ]}
-                  labelFormatter={(_, payload) => {
-                    const p = payload?.[0]?.payload as { fullLabel?: string } | undefined
-                    return p?.fullLabel ?? ''
-                  }}
-                />
-                <Bar dataKey="value" fill="#BE123C" radius={[0, 4, 4, 0]} maxBarSize={20} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        )}
-      </div>
-    </Card>
+    <ChartCard
+      title={title}
+      subtitle={chart?.unit_label ?? unit}
+      empty={!items.length ? emptyLabel : undefined}
+    >
+      <ComparisonChart
+        points={items}
+        unit={chart?.unit_label ?? unit ?? ''}
+        orientation={orientation}
+      />
+    </ChartCard>
   )
 }
 
@@ -153,85 +109,24 @@ function DonutBreakdownCard({
   centerValue,
   centerLabel,
   emptyLabel,
+  unit,
 }: {
   title: string
-  segments: { label: string; value: number; color?: string }[]
+  segments: DashboardPoint[]
   centerValue?: string
   centerLabel?: string
   emptyLabel: string
+  unit: string
 }) {
-  const total = segments.reduce((sum, s) => sum + s.value, 0)
-
   return (
-    <Card title={title}>
-      <div className="p-3.5">
-        {segments.length === 0 || total === 0 ? (
-          <p className="py-6 text-center text-xs text-slate-500">{emptyLabel}</p>
-        ) : (
-          <div className="grid items-center gap-3 sm:grid-cols-12">
-            <div className="relative h-[190px] w-full sm:col-span-6">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={segments}
-                    dataKey="value"
-                    nameKey="label"
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={48}
-                    outerRadius={76}
-                    paddingAngle={segments.length > 1 ? 2 : 0}
-                  >
-                    {segments.map((s, idx) => (
-                      <Cell
-                        key={s.label}
-                        fill={s.color ?? DONUT_PALETTE[idx % DONUT_PALETTE.length]}
-                      />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    formatter={(value) => {
-                      const num = Number(value ?? 0)
-                      const pct = total > 0 ? Math.round((num / total) * 100) : 0
-                      return [`${formatNumber(num)} (${pct}%)`, 'Số lượng']
-                    }}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
-              {centerValue && (
-                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-                  <span className="text-base font-bold tabular-nums text-[#172033]">
-                    {centerValue}
-                  </span>
-                  {centerLabel && <span className="text-[10px] text-slate-500">{centerLabel}</span>}
-                </div>
-              )}
-            </div>
-            <ul className="space-y-2 text-xs sm:col-span-6">
-              {segments.map((s, idx) => {
-                const pct = total > 0 ? Math.round((s.value / total) * 100) : 0
-                return (
-                  <li key={s.label} className="flex items-center justify-between gap-2">
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span
-                        className="size-2.5 shrink-0 rounded-full"
-                        style={{
-                          backgroundColor: s.color ?? DONUT_PALETTE[idx % DONUT_PALETTE.length],
-                        }}
-                      />
-                      <span className="truncate text-slate-700">{s.label}</span>
-                    </span>
-                    <span className="shrink-0 font-semibold tabular-nums text-[#172033]">
-                      {formatNumber(s.value)} ({pct}%)
-                    </span>
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
-        )}
-      </div>
-    </Card>
+    <ChartCard title={title} subtitle={unit} empty={!segments.length ? emptyLabel : undefined}>
+      <DistributionChart
+        points={segments}
+        unit={unit}
+        centerValue={centerValue}
+        centerLabel={centerLabel}
+      />
+    </ChartCard>
   )
 }
 
@@ -308,14 +203,30 @@ function DomainDashboardContent({ domain }: { domain: DomainName }) {
     const ungraded = getMetric(metrics, 'ungraded_enrollments')
 
     kpis = [
-      { metric: activeStudents, fallbackTitle: 'Sinh viên đang học', icon: <Users className="size-4" /> },
-      { metric: totalClasses, fallbackTitle: 'Lớp học phần', icon: <BookOpen className="size-4" /> },
-      { metric: passRate, fallbackTitle: 'Tỷ lệ học phần đạt', icon: <GraduationCap className="size-4" /> },
-      { metric: completionRate, fallbackTitle: 'Tiến độ có kết quả', icon: <ClipboardCheck className="size-4" /> },
+      {
+        metric: activeStudents,
+        fallbackTitle: 'Sinh viên đang học',
+        icon: <Users className="size-4" />,
+      },
+      {
+        metric: totalClasses,
+        fallbackTitle: 'Lớp học phần',
+        icon: <BookOpen className="size-4" />,
+      },
+      {
+        metric: passRate,
+        fallbackTitle: 'Tỷ lệ học phần đạt',
+        icon: <GraduationCap className="size-4" />,
+      },
+      {
+        metric: completionRate,
+        fallbackTitle: 'Tiến độ có kết quả',
+        icon: <ClipboardCheck className="size-4" />,
+      },
     ]
 
     leftChart = (
-      <HorizontalBarCard
+      <ComparisonCard
         title="Sinh viên theo khoa"
         chart={getChart(charts, 'students_by_faculty')}
         emptyLabel="Chưa có số liệu phân bổ sinh viên theo khoa."
@@ -328,8 +239,8 @@ function DomainDashboardContent({ domain }: { domain: DomainName }) {
       passed.value != null &&
       failed.value != null
         ? [
-            { label: 'Đạt', value: passed.value, color: '#16A34A' },
-            { label: 'Không đạt', value: failed.value, color: '#BE123C' },
+            { label: 'Đạt', value: passed.value, color: chartStatus.success },
+            { label: 'Không đạt', value: failed.value, color: chartStatus.error },
           ]
         : []
 
@@ -337,9 +248,10 @@ function DomainDashboardContent({ domain }: { domain: DomainName }) {
       <DonutBreakdownCard
         title="Kết quả học tập"
         segments={gradeSegments}
+        unit="lượt"
         centerValue={
           passRate?.availability_status === 'AVAILABLE' && passRate.value != null
-            ? `${formatNumber(passRate.value)}%`
+            ? chartValue(passRate.value, '%')
             : undefined
         }
         centerLabel="Tỷ lệ đạt"
@@ -374,15 +286,32 @@ function DomainDashboardContent({ domain }: { domain: DomainName }) {
     const confirmedCount = getMetric(metrics, 'confirmed_count')
 
     kpis = [
-      { metric: uniqueApplicants, fallbackTitle: 'Thí sinh duy nhất', icon: <Users className="size-4" /> },
-      { metric: totalApplications, fallbackTitle: 'Tổng hồ sơ xét tuyển', icon: <Copy className="size-4" /> },
-      { metric: acceptanceRate, fallbackTitle: 'Tỷ lệ trúng tuyển', icon: <Percent className="size-4" /> },
-      { metric: confirmationRate, fallbackTitle: 'Tỷ lệ xác nhận nhập học', icon: <UserCheck className="size-4" /> },
+      {
+        metric: uniqueApplicants,
+        fallbackTitle: 'Thí sinh duy nhất',
+        icon: <Users className="size-4" />,
+      },
+      {
+        metric: totalApplications,
+        fallbackTitle: 'Tổng hồ sơ xét tuyển',
+        icon: <Copy className="size-4" />,
+      },
+      {
+        metric: acceptanceRate,
+        fallbackTitle: 'Tỷ lệ trúng tuyển',
+        icon: <Percent className="size-4" />,
+      },
+      {
+        metric: confirmationRate,
+        fallbackTitle: 'Tỷ lệ xác nhận nhập học',
+        icon: <UserCheck className="size-4" />,
+      },
     ]
 
     leftChart = (
-      <HorizontalBarCard
+      <ComparisonCard
         title="Hồ sơ theo ngành"
+        orientation="horizontal"
         chart={getChart(charts, 'breakdown_by_major')}
         emptyLabel="Chưa có số liệu hồ sơ theo ngành."
       />
@@ -392,6 +321,7 @@ function DomainDashboardContent({ domain }: { domain: DomainName }) {
     rightChart = (
       <DonutBreakdownCard
         title="Phương thức xét tuyển"
+        unit={methodChart?.unit_label ?? 'hồ sơ'}
         segments={(methodChart?.items ?? []).map((item) => ({
           label: item.label,
           value: item.value,
@@ -433,14 +363,30 @@ function DomainDashboardContent({ domain }: { domain: DomainName }) {
     const activeAssignments = getMetric(metrics, 'active_assignments')
 
     kpis = [
-      { metric: uniqueEmployees, fallbackTitle: 'Tổng nhân sự duy nhất', icon: <Users className="size-4" /> },
-      { metric: activeEmployees, fallbackTitle: 'Nhân sự đang công tác', icon: <UserCheck className="size-4" /> },
-      { metric: totalLecturers, fallbackTitle: 'Số giảng viên', icon: <GraduationCap className="size-4" /> },
-      { metric: totalDepartments, fallbackTitle: 'Đơn vị công tác', icon: <Building2 className="size-4" /> },
+      {
+        metric: uniqueEmployees,
+        fallbackTitle: 'Tổng nhân sự duy nhất',
+        icon: <Users className="size-4" />,
+      },
+      {
+        metric: activeEmployees,
+        fallbackTitle: 'Nhân sự đang công tác',
+        icon: <UserCheck className="size-4" />,
+      },
+      {
+        metric: totalLecturers,
+        fallbackTitle: 'Số giảng viên',
+        icon: <GraduationCap className="size-4" />,
+      },
+      {
+        metric: totalDepartments,
+        fallbackTitle: 'Đơn vị công tác',
+        icon: <Building2 className="size-4" />,
+      },
     ]
 
     leftChart = (
-      <HorizontalBarCard
+      <ComparisonCard
         title="Nhân sự theo đơn vị"
         chart={getChart(charts, 'employees_by_department')}
         emptyLabel="Chưa có số liệu phân bổ nhân sự theo đơn vị."
@@ -453,12 +399,13 @@ function DomainDashboardContent({ domain }: { domain: DomainName }) {
       'lecturers_by_academic_title'
     )
     rightChart = (
-      <DonutBreakdownCard
-        title="Trình độ giảng viên"
-        segments={(degreeChart?.items ?? []).map((item) => ({
-          label: item.label,
-          value: item.value,
-        }))}
+      <ComparisonCard
+        title={
+          degreeChart?.chart_id === 'lecturers_by_academic_title'
+            ? 'Học hàm giảng viên'
+            : 'Trình độ giảng viên'
+        }
+        chart={degreeChart}
         emptyLabel="Chưa có số liệu trình độ / học vị giảng viên."
       />
     )
@@ -485,11 +432,7 @@ function DomainDashboardContent({ domain }: { domain: DomainName }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <PageHeader
-          icon={<LayoutDashboard />}
-          title={header.title}
-          subtitle={header.subtitle}
-        />
+        <PageHeader icon={<LayoutDashboard />} title={header.title} description={header.subtitle} />
 
         {dashboard && dashboard.filters.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
@@ -519,10 +462,12 @@ function DomainDashboardContent({ domain }: { domain: DomainName }) {
       </div>
 
       {dashboardQuery.isPending ? (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {Array.from({ length: 4 }, (_, i) => (
-            <Skeleton key={i} className="h-24" />
-          ))}
+        <div className="space-y-4">
+          <KpiStripSkeleton label="Đang tải chỉ số nghiệp vụ" />
+          <div className="grid gap-4 lg:grid-cols-2">
+            <ChartCard loading />
+            <ChartCard loading />
+          </div>
         </div>
       ) : dashboardQuery.isError ? (
         <ErrorState
@@ -536,7 +481,7 @@ function DomainDashboardContent({ domain }: { domain: DomainName }) {
         dashboard && (
           <div aria-busy={dashboardQuery.isFetching} className="space-y-4">
             {/* 4 Primary KPI Cards */}
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <KpiStrip>
               {kpis.map((item) => (
                 <ManagerKpiCard
                   key={item.metric?.metric_key ?? item.fallbackTitle}
@@ -545,7 +490,7 @@ function DomainDashboardContent({ domain }: { domain: DomainName }) {
                   icon={item.icon}
                 />
               ))}
-            </div>
+            </KpiStrip>
 
             {/* 2 Primary Business Charts */}
             <div className="grid gap-4 lg:grid-cols-2">
@@ -567,7 +512,10 @@ function DomainDashboardContent({ domain }: { domain: DomainName }) {
             >
               <ul className="divide-y divide-slate-100 px-4">
                 {attentionItems.map((item) => (
-                  <li key={item.label} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                  <li
+                    key={item.label}
+                    className="flex items-center justify-between gap-3 py-2.5 text-sm"
+                  >
                     <Link
                       href={item.href}
                       className="flex items-center gap-2 text-slate-700 hover:text-[#BE123C]"
@@ -625,11 +573,9 @@ function DomainDashboardContent({ domain }: { domain: DomainName }) {
 
 function ManagerDashboardGateContent({ context }: { context: ManagerContext }) {
   const [chosen, setChosen] = useState('')
-  const domain = (
-    context.domains.find((d) => d.domain === chosen)?.domain ??
+  const domain = (context.domains.find((d) => d.domain === chosen)?.domain ??
     context.default_domain ??
-    context.domains[0]?.domain
-  ) as DomainName | undefined
+    context.domains[0]?.domain) as DomainName | undefined
 
   if (!domain) {
     return <EmptyState title="Chưa có phòng ban được phân công" />
