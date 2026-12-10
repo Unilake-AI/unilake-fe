@@ -5,13 +5,14 @@ import { useState } from 'react'
 import Link from 'next/link'
 
 import { useQuery } from '@tanstack/react-query'
-import { AlertCircle, ArrowDownRight, CheckCircle2, LayoutDashboard, Upload } from 'lucide-react'
+import { AlertCircle, CheckCircle2, LayoutDashboard, Upload } from 'lucide-react'
 
 import { getApiErrorMessage, http } from '@/api/http'
 import { API_ListQualityIssues } from '@/api/shared/quality-issues'
 import { API_GetStaffDashboard, staffBusinessHref } from '@/api/staff/dashboard'
 import type { StaffDashboard } from '@/api/staff/dashboard'
 import { filterControlClassName } from '@/components/page/filter-bar'
+import { KpiItem, KpiStrip, KpiStripSkeleton } from '@/components/page/kpi-strip'
 import {
   Button,
   Card,
@@ -22,7 +23,6 @@ import {
   Tag,
   formatNumber,
 } from '@/components/page/page-parts'
-import { Skeleton } from '@/components/ui/skeleton'
 import type { StaffContext } from '@/types/staff-context'
 
 import { AcademicPerformanceAnalytics } from './academic-performance-analytics'
@@ -110,7 +110,7 @@ function CompactActionWork({
       title: file.filename,
       description: file.processing_error
         ? formatIssueMessage(file.processing_error)
-        : fileActions[file.processing_status as keyof typeof fileActions] ?? file.dataset,
+        : (fileActions[file.processing_status as keyof typeof fileActions] ?? file.dataset),
       actionLabel: isError ? 'Xem lỗi' : 'Theo dõi',
       href: isError ? `/staff/files/${file.job_id}?tab=errors` : `/staff/files/${file.job_id}`,
       tone: isError ? 'rose' : 'amber',
@@ -373,14 +373,7 @@ function DepartmentDashboard({ domain, name }: { domain: string; name: string })
       </div>
 
       {result.isPending ? (
-        <div
-          aria-label="Đang tải chỉ số nghiệp vụ"
-          className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
-        >
-          {Array.from({ length: 4 }, (_, index) => (
-            <Skeleton className="h-24" key={index} />
-          ))}
-        </div>
+        <KpiStripSkeleton label="Đang tải chỉ số nghiệp vụ" />
       ) : result.isError ? (
         <ErrorState
           message={getApiErrorMessage(result.error, 'Không tải được chỉ số nghiệp vụ.')}
@@ -389,56 +382,38 @@ function DepartmentDashboard({ domain, name }: { domain: string; name: string })
       ) : (
         dashboard && (
           <div aria-busy={result.isFetching} className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              {dashboard.metrics.slice(0, 4).map((metric) => {
-                const info = (
-                  <div className="flex flex-col justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-600">{metric.label}</span>
-                    {metric.value == null ? (
-                      <span className="text-sm font-medium text-slate-500">
+            <KpiStrip>
+              {dashboard.metrics.slice(0, 4).map((metric) => (
+                <KpiItem
+                  key={metric.key}
+                  label={metric.label}
+                  title={metric.definition}
+                  href={
+                    metric.value != null ? staffBusinessHref(domain, metric.drilldown) : undefined
+                  }
+                  value={
+                    metric.value != null ? (
+                      formatNumber(metric.value)
+                    ) : (
+                      <span className="text-xs font-medium text-muted-foreground">
                         {metric.state === 'AVAILABLE'
                           ? 'Chưa xác định'
                           : ELIGIBILITY_LABELS[metric.state]}
                       </span>
-                    ) : (
-                      <span className="flex items-baseline gap-1.5">
-                        <strong className="text-2xl font-bold tabular-nums text-[#172033]">
-                          {formatNumber(metric.value)}
-                        </strong>
-                        <span className="text-xs font-medium text-slate-500">{metric.unit}</span>
-                      </span>
-                    )}
-                  </div>
-                )
-                return metric.value == null ? (
-                  <div
-                    className="rounded-xl border border-slate-200 bg-white p-3.5"
-                    key={metric.key}
-                    title={metric.definition}
-                  >
-                    {info}
-                  </div>
-                ) : (
-                  <Link
-                    className="group relative block rounded-xl border border-slate-200 bg-white p-3.5 pr-9 transition-colors hover:border-[#BE123C]/50 hover:bg-[#FFF1F2]/30"
-                    key={metric.key}
-                    title={metric.definition}
-                    href={staffBusinessHref(domain, metric.drilldown)}
-                  >
-                    {info}
-                    <ArrowDownRight
-                      aria-hidden="true"
-                      className="absolute bottom-3.5 right-3.5 size-3.5 text-[#BE123C] opacity-75"
-                    />
-                  </Link>
-                )
-              })}
-            </div>
+                    )
+                  }
+                  subtitle={metric.value != null ? metric.unit : undefined}
+                />
+              ))}
+            </KpiStrip>
 
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
               <section aria-label="Tổng quan nghiệp vụ" className="min-w-0 xl:col-span-7">
                 {domain === 'academic' ? (
-                  <AcademicPerformanceAnalytics dashboard={dashboard} />
+                  <AcademicPerformanceAnalytics
+                    dashboard={dashboard}
+                    hasBusinessFilters={Object.keys(filters).some((key) => key !== 'dataset_id')}
+                  />
                 ) : dashboard.charts.length === 0 ? (
                   <EmptyState title="Chưa có dữ liệu để lập biểu đồ" />
                 ) : (

@@ -143,7 +143,7 @@ describe('ManagerReportsView', () => {
           ? page([])
           : overview
     )
-    expect(await screen.findByText('1.234')).toBeInTheDocument()
+    expect((await screen.findAllByText('1.234')).length).toBeGreaterThan(0)
     expect(calls.find((call) => call.url === '/manager/overview')?.params).toMatchObject({ domain })
     expect(screen.queryByText('4.520')).not.toBeInTheDocument()
     client.clear()
@@ -157,7 +157,9 @@ describe('ManagerReportsView', () => {
           ? page([])
           : overview
     )
-    expect(await screen.findByText('1.234')).toBeInTheDocument()
+    expect(
+      within(await screen.findByLabelText('Chỉ số tổng quan')).getByText('1.234')
+    ).toBeInTheDocument()
     expect(screen.queryByText('Cần cấu hình phòng theo vai trò')).not.toBeInTheDocument()
     expect(screen.queryByText(/Một số lĩnh vực chưa có phân công/)).not.toBeInTheDocument()
     client.clear()
@@ -208,10 +210,14 @@ describe('ManagerReportsView', () => {
             }
     )
     const cards = within(await screen.findByLabelText('Chỉ số tổng quan'))
-    expect(cards.getByText('42 nhân sự')).toBeInTheDocument()
-    expect(cards.getByText('1 đơn vị')).toBeInTheDocument()
-    expect(cards.getByText('12 lượt')).toBeInTheDocument()
-    expect(cards.getByText('0 giảng viên')).toBeInTheDocument()
+    expect(cards.getByText('42', { exact: true })).toBeInTheDocument()
+    expect(cards.getByText('nhân sự')).toBeInTheDocument()
+    expect(cards.getByText('1', { exact: true })).toBeInTheDocument()
+    expect(cards.getByText('đơn vị')).toBeInTheDocument()
+    expect(cards.getByText('12', { exact: true })).toBeInTheDocument()
+    expect(cards.getByText('lượt')).toBeInTheDocument()
+    expect(cards.getByText('0', { exact: true })).toBeInTheDocument()
+    expect(cards.getByText('giảng viên')).toBeInTheDocument()
     client.clear()
   })
 
@@ -223,7 +229,7 @@ describe('ManagerReportsView', () => {
           ? page([])
           : { ...overview, kpis: page([metric], 21) }
     )
-    await screen.findByText('1.234')
+    await within(await screen.findByLabelText('Chỉ số tổng quan')).findByText('1.234')
     fireEvent.click(screen.getAllByRole('button', { name: 'Trang sau' })[0]!)
     await waitFor(() =>
       expect(
@@ -257,11 +263,14 @@ describe('ManagerReportsView', () => {
         },
       ])
     })
-    expect(await screen.findByText('100 nhân sự')).toBeInTheDocument()
-    expect(await screen.findByText('Trạng thái nhân sự: Đang hoạt động')).toBeInTheDocument()
-    expect(screen.getByText('80')).toBeInTheDocument()
-    expect(screen.getByText('Trạng thái nhân sự: Đã nghỉ việc')).toBeInTheDocument()
-    expect(screen.getByText('20')).toBeInTheDocument()
+    expect(
+      within(await screen.findByLabelText('Chỉ số tổng quan')).getByText('100')
+    ).toBeInTheDocument()
+    const source = within(await screen.findByLabelText('Chi tiết nguồn'))
+    expect(source.getByText('Trạng thái nhân sự: Đang hoạt động')).toBeInTheDocument()
+    expect(source.getByText('80')).toBeInTheDocument()
+    expect(source.getByText('Trạng thái nhân sự: Đã nghỉ việc')).toBeInTheDocument()
+    expect(source.getByText('20')).toBeInTheDocument()
     client.clear()
   })
 

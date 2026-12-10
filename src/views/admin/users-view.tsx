@@ -49,7 +49,8 @@ import { getApiErrorCode, getApiErrorMessage } from '@/api/http'
 import { approvalManagementKey, grantDomainOwner } from '@/api/shared/domain-owners'
 import { DomainOwners } from '@/components/page/domain-owners'
 import { FilterForm, filterControlClassName } from '@/components/page/filter-bar'
-import { Card, EmptyState, KpiCard, PageHeader, Tag } from '@/components/page/page-parts'
+import { KpiItem, KpiStrip } from '@/components/page/kpi-strip'
+import { Card, EmptyState, PageHeader, Tag, formatNumber } from '@/components/page/page-parts'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -1321,34 +1322,24 @@ export function UsersView() {
         </div>
       )}
 
-      {/* KPI Summary Cards */}
       {summary.data && (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <KpiCard
-            label="Tổng số tài khoản"
-            value={summary.data.total}
-            hint="Tất cả tài khoản trong hệ thống"
-            tone="slate"
-          />
-          <KpiCard
+        <KpiStrip label="Chỉ số tài khoản">
+          <KpiItem label="Tổng số tài khoản" value={formatNumber(summary.data.total)} />
+          <KpiItem
             label="Đang hoạt động"
-            value={summary.data.active}
-            hint="Có quyền đăng nhập và thao tác"
-            tone="emerald"
+            value={formatNumber(summary.data.active)}
+            tone="success"
           />
-          <KpiCard
+          <KpiItem
             label="Đã khóa"
-            value={summary.data.total - summary.data.active}
-            hint="Đã thu hồi phiên và vô hiệu hóa token"
-            tone="rose"
+            value={formatNumber(summary.data.total - summary.data.active)}
+            tone="danger"
           />
-          <KpiCard
+          <KpiItem
             label="Phòng ban có phân công"
-            value={summary.data.departments.length}
-            hint="Phòng ban có nhân sự hoạt động"
-            tone="indigo"
+            value={formatNumber(summary.data.departments.length)}
           />
-        </div>
+        </KpiStrip>
       )}
 
       {/* Main Tabs Navigation */}

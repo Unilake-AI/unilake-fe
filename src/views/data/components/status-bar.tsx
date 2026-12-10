@@ -1,6 +1,7 @@
 'use client'
 
-import { EmptyState, formatNumber } from '@/components/page/page-parts'
+import { chartValue } from '@/components/charts/chart-format'
+import { ChartValuesTable } from '@/components/charts/dashboard-charts'
 import { Skeleton } from '@/components/ui/skeleton'
 
 export interface StatusBarSegment {
@@ -32,8 +33,20 @@ export function StatusBar({ segments, total, loading = false }: StatusBarProps) 
     )
   }
 
-  if (total <= 0) {
-    return <EmptyState title="Chưa có dữ liệu lượt nạp" />
+  const complete =
+    total > 0 &&
+    Number.isFinite(total) &&
+    segments.every(({ count }) => Number.isFinite(count) && count >= 0) &&
+    segments.reduce((sum, segment) => sum + segment.count, 0) === total
+
+  if (!complete) {
+    return (
+      <ChartValuesTable
+        points={segments.map(({ count, ...segment }) => ({ ...segment, value: count }))}
+        unit="lượt"
+        label="Trạng thái"
+      />
+    )
   }
 
   return (
@@ -49,9 +62,9 @@ export function StatusBar({ segments, total, loading = false }: StatusBarProps) 
           return (
             <div
               key={segment.key}
-              className={`h-full transition-all ${segment.barClass}`}
+              className={`h-full motion-safe:transition-[width] motion-safe:duration-500 ${segment.barClass}`}
               style={{ width: `${widthPercent}%` }}
-              title={`${segment.label}: ${formatNumber(segment.count)} (${widthPercent.toFixed(1)}%)`}
+              title={`${segment.label}: ${chartValue(segment.count, 'lượt')} (${chartValue(widthPercent, '%')})`}
             />
           )
         })}
@@ -60,10 +73,13 @@ export function StatusBar({ segments, total, loading = false }: StatusBarProps) 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
         {segments.map((segment) => (
           <div key={segment.key} className="flex items-center gap-1.5 text-muted-foreground">
-            <span className={`size-2 shrink-0 rounded-full ${segment.dotClass}`} aria-hidden="true" />
+            <span
+              className={`size-2 shrink-0 rounded-full ${segment.dotClass}`}
+              aria-hidden="true"
+            />
             <span>{segment.label}:</span>
             <span className="font-semibold tabular-nums text-foreground">
-              {formatNumber(segment.count)}
+              {chartValue(segment.count, '')} · {chartValue((segment.count / total) * 100, '%')}
             </span>
           </div>
         ))}

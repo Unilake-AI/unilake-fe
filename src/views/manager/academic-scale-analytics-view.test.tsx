@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { http } from '@/api/http'
@@ -152,7 +152,7 @@ describe('AcademicScaleAnalyticsView', () => {
     http.defaults.adapter = adapter
     renderWithClient(<AcademicScaleAnalyticsView />)
 
-    expect(await screen.findByText('Cơ cấu sinh viên theo khoa')).toBeInTheDocument()
+    expect(await screen.findByText('Sinh viên theo khoa')).toBeInTheDocument()
     expect(screen.getAllByText('Khoa Công nghệ thông tin').length).toBeGreaterThan(0)
     expect(screen.getByText('Chưa có nhiều khóa để so sánh biến động')).toBeInTheDocument()
     expect(screen.getByText('An toàn thông tin')).toBeInTheDocument()
@@ -166,7 +166,7 @@ describe('AcademicScaleAnalyticsView', () => {
 
     // Chuyển tab Theo khoa
     fireEvent.click(screen.getByRole('button', { name: 'Theo khoa' }))
-    expect(screen.getByText('80')).toBeInTheDocument()
+    expect(within(screen.getByRole('table')).getByText('80')).toBeInTheDocument()
   })
 
   it('chặn truy cập nếu Manager không thuộc phân hệ Đào tạo', async () => {
@@ -176,7 +176,9 @@ describe('AcademicScaleAnalyticsView', () => {
           user_id: 31,
           roles: ['ADMISSIONS_MANAGER'],
           domains: [{ domain: 'admissions', name: 'Tuyển sinh' }],
-          departments: [{ department_id: 1, department_code: 'PTS', department_name: 'Phòng Tuyển sinh' }],
+          departments: [
+            { department_id: 1, department_code: 'PTS', department_name: 'Phòng Tuyển sinh' },
+          ],
           default_domain: 'admissions',
           needs_department_assignment: false,
           needs_department_configuration: false,

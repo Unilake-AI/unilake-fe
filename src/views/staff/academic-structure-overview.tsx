@@ -6,7 +6,13 @@ import { useQuery } from '@tanstack/react-query'
 
 import { http } from '@/api/http'
 import type { StaffDashboard } from '@/api/staff/dashboard'
-import { Card, EmptyState, ErrorState, LoadingState, formatNumber } from '@/components/page/page-parts'
+import {
+  Card,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  formatNumber,
+} from '@/components/page/page-parts'
 
 import { StaffAnalyticsCharts } from './staff-analytics-charts'
 
@@ -17,11 +23,7 @@ function str(val: unknown) {
   return typeof val === 'string' || typeof val === 'number' ? String(val) : ''
 }
 
-export function AcademicStructureOverview({
-  dashboard,
-}: {
-  dashboard: StaffDashboard
-}) {
+export function AcademicStructureOverview({ dashboard }: { dashboard: StaffDashboard }) {
   const faculties = useQuery({
     queryKey: ['academic-overview-faculties'],
     queryFn: async () =>
@@ -52,7 +54,6 @@ export function AcademicStructureOverview({
 
   // Lấy số sinh viên theo khoa từ biểu đồ đầu tiên của dashboard (nếu có)
   const studentPoints = dashboard.charts[0]?.points ?? []
-  const maxStudents = Math.max(1, ...studentPoints.map((p) => p.value))
 
   if (facultyList.length === 0 && dashboard.charts.length > 0) {
     return <StaffAnalyticsCharts domain="academic" charts={dashboard.charts.slice(0, 1)} />
@@ -103,15 +104,9 @@ export function AcademicStructureOverview({
                 const majorCodes = new Set(fMajors.map((m) => str(m.major_code || m.major_id)))
                 const fCohorts = cohortList.filter((c) => majorCodes.has(str(c.major_code)))
 
-                const point = studentPoints.find(
-                  (p) => p.label === fName || p.label === fCode
-                )
+                const point = studentPoints.find((p) => p.label === fName || p.label === fCode)
 
-                if (facultyList.length === 0 && dashboard.charts.length > 0) {
-    return <StaffAnalyticsCharts domain="academic" charts={dashboard.charts.slice(0, 1)} />
-  }
-
-  return (
+                return (
                   <tr key={fCode} className="hover:bg-slate-50/70">
                     <td className="px-4 py-2.5">
                       <Link
@@ -129,17 +124,9 @@ export function AcademicStructureOverview({
                     </td>
                     <td className="px-4 py-2.5 text-right">
                       {point ? (
-                        <div className="inline-flex items-center gap-2">
-                          <div className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-slate-100 sm:block">
-                            <div
-                              className="h-full rounded-full bg-[#2563EB]"
-                              style={{ width: `${(point.value / maxStudents) * 100}%` }}
-                            />
-                          </div>
-                          <span className="font-semibold tabular-nums text-[#172033]">
-                            {formatNumber(point.value)}
-                          </span>
-                        </div>
+                        <span className="font-semibold tabular-nums text-foreground">
+                          {formatNumber(point.value)}
+                        </span>
                       ) : (
                         <span className="text-xs text-slate-400">Chưa có</span>
                       )}

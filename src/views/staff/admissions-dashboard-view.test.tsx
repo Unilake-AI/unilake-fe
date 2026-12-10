@@ -178,7 +178,7 @@ describe('AdmissionsDashboard', () => {
       expect(screen.getAllByText('28').length).toBeGreaterThanOrEqual(1)
       expect(screen.getByText('Hồ sơ theo ngành')).toBeInTheDocument()
       expect(screen.getByText('Hồ sơ theo phương thức')).toBeInTheDocument()
-      expect(screen.getByText('40 (67%)')).toBeInTheDocument()
+      expect(screen.getByText('66,67%').parentElement).toHaveTextContent('40 hồ sơ')
 
       // Không render 3 chart trùng lặp hoặc chart xu hướng trên Dashboard chính
       expect(screen.queryByText('Tiến độ hồ sơ xét tuyển')).not.toBeInTheDocument()
@@ -275,7 +275,7 @@ describe('AdmissionsDashboard', () => {
     const { client } = renderDashboard()
     try {
       expect(await screen.findByText('20 hồ sơ chưa có kết quả cuối.')).toBeInTheDocument()
-      expect(screen.getByText('Chưa có số liệu phân bổ hồ sơ theo ngành.')).toBeInTheDocument()
+      expect(await screen.findByText('Chưa có số liệu phân bổ hồ sơ theo ngành.')).toBeInTheDocument()
       expect(screen.getByText('Chưa có số liệu theo phương thức xét tuyển.')).toBeInTheDocument()
       expect(screen.queryByText('Kết quả xét tuyển đã chốt')).not.toBeInTheDocument()
       expect(screen.queryByText('Xác nhận của hồ sơ trúng tuyển')).not.toBeInTheDocument()

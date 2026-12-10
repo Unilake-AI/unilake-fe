@@ -13,19 +13,20 @@ import {
   API_ListIngestionJobs,
 } from '@/api/shared/ingestion'
 import { API_GetQualityIssueStats } from '@/api/shared/quality-issues'
+import { chartValue } from '@/components/charts/chart-format'
+import { KpiItem, KpiStrip } from '@/components/page/kpi-strip'
 import { Card, ErrorState, PageHeader, formatNumber } from '@/components/page/page-parts'
 import { Skeleton } from '@/components/ui/skeleton'
 
 import { AlertBanner } from './components/alert-banner'
 import { ImportTable } from './components/import-table'
-import { StatCard } from './components/stat-card'
 import { StatusBar } from './components/status-bar'
 import { formatSeconds } from './data-helpers'
 import { GovernanceOverview } from './governance-overview'
 
 function formatPercent(part: number, total: number) {
   if (total <= 0) return '0%'
-  return `${((part / total) * 100).toFixed(1)}%`
+  return chartValue((part / total) * 100, '%')
 }
 
 export function DataDashboardView() {
@@ -98,8 +99,6 @@ export function DataDashboardView() {
         }
       />
 
-      <GovernanceOverview />
-
       {!statsQuery.isPending && !statsQuery.isError && (
         <AlertBanner
           failedCount={failedCount}
@@ -109,7 +108,6 @@ export function DataDashboardView() {
         />
       )}
 
-      {/* 4 thẻ KPI */}
       <section aria-label="Tổng quan nạp dữ liệu">
         {statsQuery.isPending && (
           <span role="status" className="sr-only">
@@ -123,37 +121,38 @@ export function DataDashboardView() {
             onRetry={() => void statsQuery.refetch()}
           />
         ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard
+          <KpiStrip>
+            <KpiItem
               label="Tổng lượt nạp"
               value={formatNumber(total)}
-              subtitle="Toàn hệ thống"
               loading={statsQuery.isPending}
             />
-            <StatCard
+            <KpiItem
               label="Thành công"
               value={formatNumber(successCount)}
               subtitle={`Tỷ lệ ${formatPercent(successCount, total)}`}
               tone="success"
               loading={statsQuery.isPending}
             />
-            <StatCard
+            <KpiItem
               label="Thất bại"
               value={formatNumber(failedCount)}
               subtitle={`Tỷ lệ ${formatPercent(failedCount, total)}`}
               tone={failedCount > 0 ? 'danger' : 'default'}
               loading={statsQuery.isPending}
             />
-            <StatCard
+            <KpiItem
               label="Đang chờ / chạy"
               value={formatNumber(activeCount)}
               subtitle={`Thử lại: ${formatNumber(retryWaitCount)}`}
               tone={activeCount > 0 ? 'warning' : 'default'}
               loading={statsQuery.isPending}
             />
-          </div>
+          </KpiStrip>
         )}
       </section>
+
+      <GovernanceOverview />
 
       {/* Thanh phân bố trạng thái */}
       <Card
@@ -203,8 +202,8 @@ export function DataDashboardView() {
                 key: 'queued',
                 label: 'Đang chờ',
                 count: queuedCount,
-                barClass: 'bg-sky-500 dark:bg-sky-400',
-                dotClass: 'bg-sky-500 dark:bg-sky-400',
+                barClass: 'bg-slate-500 dark:bg-slate-400',
+                dotClass: 'bg-slate-500 dark:bg-slate-400',
               },
               {
                 key: 'retry_wait',

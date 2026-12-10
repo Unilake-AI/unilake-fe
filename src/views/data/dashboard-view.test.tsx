@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { AxiosError, AxiosHeaders } from 'axios'
 import { afterEach, describe, expect, it } from 'vitest'
 
@@ -84,7 +84,7 @@ describe('DataDashboardView', () => {
       expect(screen.getByText('Đang tải thống kê lượt nạp…')).toBeInTheDocument()
       expect(container.querySelector('.database-loader')).not.toBeInTheDocument()
       expect(await screen.findByText('25')).toBeInTheDocument()
-      expect(screen.getByText('12.0%')).toBeInTheDocument()
+      expect(screen.getByText('12%')).toBeInTheDocument()
       expect(screen.getByText('1 (1 đang chạy job)')).toBeInTheDocument()
       expect(screen.getByText('9')).toBeInTheDocument()
       expect(screen.queryByText(/96,8%/)).not.toBeInTheDocument()
@@ -92,6 +92,88 @@ describe('DataDashboardView', () => {
       finishRecentJobs()
       expect(await screen.findByText('Chưa có lần nạp dữ liệu nào')).toBeInTheDocument()
       expect(screen.queryByText('Đang tải các lần nạp gần đây…')).not.toBeInTheDocument()
+    } finally {
+      client.clear()
+    }
+  })
+
+  it('dùng các kỳ từ báo cáo tiếp nhận và giữ giá trị 0 theo thứ tự thời gian', async () => {
+    http.defaults.adapter = (config) =>
+      Promise.resolve({
+        config,
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        data:
+          config.url === '/governance/reports/overview'
+            ? {
+                chart_rows: [
+                  ['2026-12-03', 12],
+                  ['2026-12-01', 0],
+                  ['2026-12-02', null],
+                ],
+                columns: ['Ngày', 'Lượt tiếp nhận'],
+              }
+            : undefined,
+      })
+
+    const { client } = renderDashboard()
+    try {
+      expect(
+        screen.getByRole('heading', { name: 'Xu hướng tiếp nhận dữ liệu' })
+      ).toBeInTheDocument()
+      expect(
+        screen.getByText('Số lượt nạp dữ liệu theo kỳ, bao gồm cả lượt thành công và thất bại.')
+      ).toBeInTheDocument()
+      const dateSummary = await screen.findByText(
+        '01/12/2026: 0 lượt nạp. 02/12/2026: —. 03/12/2026: 12 lượt nạp'
+      )
+      expect(dateSummary.tagName).toBe('FIGCAPTION')
+    } finally {
+      client.clear()
+    }
+  })
+
+  it.each([
+    { total: 5, hasShare: true },
+    { total: 6, hasShare: false },
+  ])('chỉ tính tỷ trọng đồng bộ khi số liệu khớp tổng $total', async ({ total, hasShare }) => {
+    http.defaults.adapter = (config) =>
+      Promise.resolve({
+        config,
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        data:
+          config.url === '/governance/reports/synchronization-status'
+            ? {
+                columns: ['Trạng thái đồng bộ', 'Số bộ dữ liệu'],
+                chart_rows: [
+                  ['Thành công', 3],
+                  ['Thất bại', 2],
+                ],
+                summary: [['Tổng bộ dữ liệu', total]],
+                status: 'READY',
+                offset: 0,
+                total: 2,
+              }
+            : undefined,
+      })
+
+    const { client } = renderDashboard()
+    try {
+      const heading = await screen.findByRole('heading', {
+        name: 'Kết quả cập nhật dữ liệu nghiệp vụ',
+      })
+      const section = within(heading.closest('section')!)
+      if (hasShare) {
+        expect(await section.findByText('60%')).toBeInTheDocument()
+      } else {
+        expect(
+          await section.findByText('Thành công: 3 bộ dữ liệu. Thất bại: 2 bộ dữ liệu')
+        ).toBeInTheDocument()
+        expect(section.queryByText('60%')).not.toBeInTheDocument()
+      }
     } finally {
       client.clear()
     }

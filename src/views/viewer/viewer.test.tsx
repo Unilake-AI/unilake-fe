@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { http } from '@/api/http'
+import { DOMAIN_STORAGE_KEY } from '@/config/domains'
 import { DomainProvider } from '@/hooks/use-domain'
 
 import { ViewerDomainsView } from './viewer-domains-view'
@@ -104,7 +105,7 @@ const mockIssues = {
 const mockDomainOverviewAcademic = {
   ...mockOverview.domains[0],
   published_entities: ['import_academic_major_v2'],
-  published_metrics: ['record_count', 'record_count_by_faculty_code'],
+  published_metrics: ['record_count', 'record_count_by_faculty_code', 'record_count_by_program_id'],
   highlight_metric: {
     dataset_id: 1,
     scope: 'academic_core',
@@ -272,7 +273,7 @@ describe('Viewer UI & API Suite', () => {
     expect(await screen.findByText(/14.250/)).toBeInTheDocument()
 
     // Analytics data
-    expect(await screen.findByText('program: Chính quy')).toBeInTheDocument()
+    expect(await screen.findByText('Chương trình · Chính quy')).toBeInTheDocument()
     expect(screen.getByText('12.500')).toBeInTheDocument()
     expect(screen.getByText('0')).toBeInTheDocument()
     expect(calls.find((c) => c.url?.endsWith('/analytics'))?.params.entity).toBeUndefined()
@@ -290,6 +291,59 @@ describe('Viewer UI & API Suite', () => {
     expect(screen.getByText('Họ và tên')).toBeInTheDocument()
 
     expect(calls.some((c) => c.url === '/viewer/datasets/1')).toBe(true)
+  })
+
+  it('ưu tiên phân hệ trên đường dẫn và bỏ bộ lọc nhóm khi đổi chỉ số', async () => {
+    const calls = setupAdapter()
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    sessionStorage.setItem(DOMAIN_STORAGE_KEY, 'admissions')
+
+    try {
+      render(
+        <QueryClientProvider client={client}>
+          <DomainProvider>
+            <ViewerDomainsView />
+          </DomainProvider>
+        </QueryClientProvider>
+      )
+      expect(
+        await screen.findByRole('heading', { name: 'Phân tích dữ liệu Đào tạo' })
+      ).toBeInTheDocument()
+      const metric = screen.getByRole('combobox', { name: 'Chỉ số' })
+      expect(
+        await screen.findByRole('option', { name: 'Theo chương trình đào tạo' })
+      ).toBeInTheDocument()
+      fireEvent.change(metric, { target: { value: 'record_count_by_program_id' } })
+      fireEvent.change(screen.getByRole('searchbox', { name: 'Nhóm' }), {
+        target: { value: 'Chính quy' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Tìm kiếm' }))
+      await waitFor(() =>
+        expect(calls).toContainEqual(
+          expect.objectContaining({
+            params: expect.objectContaining({ dimension_value: 'Chính quy' }),
+          })
+        )
+      )
+      client.removeQueries({
+        queryKey: ['viewer', 'domains', 'academic', 'analytics', '', 'record_count', '', 0],
+        exact: true,
+      })
+      const previousLength = calls.length
+      fireEvent.change(metric, { target: { value: 'record_count' } })
+      expect(screen.queryByRole('searchbox', { name: 'Nhóm' })).not.toBeInTheDocument()
+      await waitFor(() =>
+        expect(calls.slice(previousLength)).toContainEqual(
+          expect.objectContaining({
+            url: '/viewer/domains/academic/analytics',
+            params: expect.objectContaining({ metric: 'record_count', dimension_value: undefined }),
+          })
+        )
+      )
+    } finally {
+      client.clear()
+      sessionStorage.removeItem(DOMAIN_STORAGE_KEY)
+    }
   })
 
   it('thay đổi giao diện khi chuyển đổi phân hệ (Đào tạo / Nhân sự / Tuyển sinh)', async () => {

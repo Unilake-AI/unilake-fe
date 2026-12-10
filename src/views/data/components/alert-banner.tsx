@@ -4,6 +4,7 @@ import Link from 'next/link'
 
 import { AlertTriangle, ArrowRight } from 'lucide-react'
 
+import { chartValue } from '@/components/charts/chart-format'
 import { formatNumber } from '@/components/page/page-parts'
 
 export interface AlertBannerProps {
@@ -21,7 +22,9 @@ export function AlertBanner({
 }: AlertBannerProps) {
   if (failedCount <= 0) return null
 
-  const errorHref = latestFailedJobId ? `/data/ingestion?jobId=${latestFailedJobId}` : '/data/ingestion'
+  const errorHref = latestFailedJobId
+    ? `/data/ingestion?jobId=${latestFailedJobId}`
+    : '/data/ingestion'
 
   return (
     <div
@@ -33,7 +36,10 @@ export function AlertBanner({
         <p className="min-w-0 leading-snug">
           <span className="font-semibold">{formatNumber(failedCount)} lượt nạp thất bại</span>
           {failureRatePercent != null && (
-            <span> · Tỷ lệ lỗi <strong>{failureRatePercent.toFixed(1)}%</strong></span>
+            <span>
+              {' '}
+              · Tỷ lệ lỗi <strong>{chartValue(failureRatePercent, '%')}</strong>
+            </span>
           )}
           {latestFailedLabel && (
             <span className="text-destructive/90"> · Mới nhất: {latestFailedLabel}</span>
