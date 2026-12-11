@@ -66,6 +66,7 @@ function dashboard(report: string, kpis: HrKpi[], charts: HrChart[], warnings: s
     },
     kpis,
     charts,
+    tables: [],
     warnings,
   } satisfies HrDashboard
 }

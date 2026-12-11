@@ -36,6 +36,30 @@ export type HrChart = {
   note: string | null
 }
 
+/** Bảng chéo: mỗi hàng một nhóm, mỗi cột một nhóm của chiều thứ hai. */
+export type HrTable = {
+  table_id: string
+  title: string
+  description: string
+  row_header: string
+  unit_label: string
+  availability_status: HrAvailability
+  columns: { key: string; label: string }[]
+  rows: {
+    key: string
+    label: string
+    /** Cùng thứ tự với `columns`. */
+    values: number[]
+    total: number
+    extra: Record<string, number | string | null>
+  }[]
+  /** Tên các số trong `rows[].extra`, theo thứ tự hiển thị. */
+  extra_columns: { key: string; label: string }[]
+  /** false khi cộng các cột không có nghĩa. */
+  show_total: boolean
+  note: string | null
+}
+
 export type HrDashboard = {
   meta: {
     audience: 'manager' | 'staff'
@@ -48,6 +72,7 @@ export type HrDashboard = {
   }
   kpis: HrKpi[]
   charts: HrChart[]
+  tables: HrTable[]
   warnings: string[]
 }
 
@@ -89,6 +114,47 @@ export type HrAssignmentAlerts = HrDashboard & {
   total: number
   limit: number
   offset: number
+}
+
+export type HrLecturerRow = {
+  employee_id: number
+  employee_code: string
+  full_name: string
+  degree_label: string
+  title_label: string
+  research_field: string | null
+  /** Số lớp học phần được phân công trong học kỳ `semester_code`. */
+  classes: number
+}
+
+export type HrLecturerPage = {
+  semester_code: string | null
+  items: HrLecturerRow[]
+  total: number
+  limit: number
+  offset: number
+}
+
+export type HrTeachingRow = {
+  employee_id: number
+  employee_code: string
+  full_name: string
+  degree_label: string
+  classes: number
+  credits: number
+  students: number
+}
+
+export type HrTeachingLoad = HrDashboard & {
+  semester_code: string | null
+  items: HrTeachingRow[]
+  total: number
+  limit: number
+  offset: number
+}
+
+export function findTable(dashboard: HrDashboard | undefined, tableId: string) {
+  return dashboard?.tables.find((table) => table.table_id === tableId)
 }
 
 export function findKpi(dashboard: HrDashboard | undefined, key: string) {

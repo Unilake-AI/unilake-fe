@@ -8,7 +8,6 @@ import { useQuery } from '@tanstack/react-query'
 import { CalendarClock, LayoutDashboard, Upload, UserCheck, UserX, Users } from 'lucide-react'
 
 import { findChart, findKpi } from '@/api/shared/hr-dashboard'
-import type { HrAssignmentAlert } from '@/api/shared/hr-dashboard'
 import {
   API_StaffHrAssignmentAlerts,
   API_StaffHrOverview,
@@ -27,23 +26,9 @@ import {
   formatDateTime,
 } from '@/components/page/page-parts'
 
-import { formatDateDDMMYYYY } from './hr-helpers'
+import { HR_ALERT_TONE, formatAlertTiming } from './hr-helpers'
 
 const PREVIEW_ROWS = 5
-
-const ALERT_TONE: Record<HrAssignmentAlert['reason_code'], 'rose' | 'amber' | 'slate'> = {
-  DEPARTED_ACTIVE: 'rose',
-  OVERDUE_ACTIVE: 'rose',
-  EXPIRING_SOON: 'amber',
-  UNASSIGNED: 'slate',
-}
-
-function alertTiming(alert: HrAssignmentAlert) {
-  if (alert.days_remaining == null) return alert.end_date ? formatDateDDMMYYYY(alert.end_date) : '—'
-  if (alert.days_remaining < 0) return `Quá ${-alert.days_remaining} ngày`
-  if (alert.days_remaining === 0) return 'Hết hạn hôm nay'
-  return `Còn ${alert.days_remaining} ngày`
-}
 
 function ListCard({
   title,
@@ -223,9 +208,9 @@ export function HrStaffOverview({
                     </p>
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">
-                    <Tag tone={ALERT_TONE[alert.reason_code]}>{alert.reason_label}</Tag>
+                    <Tag tone={HR_ALERT_TONE[alert.reason_code]}>{alert.reason_label}</Tag>
                     <span className="text-xs tabular-nums text-slate-600">
-                      {alertTiming(alert)}
+                      {formatAlertTiming(alert)}
                     </span>
                   </div>
                 </li>

@@ -113,7 +113,7 @@ export function HrManagerOverview() {
             kpi={findKpi(lecturers.data, 'doctor_rate')}
             label="Giảng viên có học vị Tiến sĩ"
             loading={lecturers.isPending}
-            href="/manager/hr/qualifications"
+            href="/manager/hr/lecturers"
           />
           <HrKpiItem
             kpi={findKpi(organization.data, 'assigned_rate')}

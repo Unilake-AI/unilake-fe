@@ -71,6 +71,7 @@ function dashboard(report: string, kpis: HrKpi[], charts: HrChart[]): HrDashboar
     },
     kpis,
     charts,
+    tables: [],
     warnings: [],
   }
 }

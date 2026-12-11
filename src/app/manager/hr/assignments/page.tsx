@@ -1,7 +1,7 @@
-import { ManagerAnalyticsWorkspace } from '@/views/manager/manager-analytics-workspace'
+import { HrAssignmentsView } from '@/views/manager/hr-assignments-view'
 
 export const metadata = { title: 'Phân bổ nhân sự | UniLake AI' }
 
 export default function Page() {
-  return <ManagerAnalyticsWorkspace pageKey="hr_assignments" />
+  return <HrAssignmentsView />
 }
