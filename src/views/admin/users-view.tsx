@@ -46,7 +46,11 @@ import type {
   ValidationErrorItem,
 } from '@/api/admin/client'
 import { getApiErrorCode, getApiErrorMessage } from '@/api/http'
-import { approvalManagementKey, grantDomainOwner } from '@/api/shared/domain-owners'
+import {
+  approvalManagementKey,
+  getApprovalManagement,
+  grantDomainOwner,
+} from '@/api/shared/domain-owners'
 import { DomainOwners } from '@/components/page/domain-owners'
 import { FilterForm, filterControlClassName } from '@/components/page/filter-bar'
 import { KpiItem, KpiStrip } from '@/components/page/kpi-strip'
@@ -67,10 +71,20 @@ import type { StatusTone } from '@/types/page/page-parts'
 import type { RoleCode } from '@/types/roles'
 
 import { AccountEmployeePicker } from './account-employee-picker'
+import {
+  AdminTodoList,
+  READINESS_ORDER,
+  accountReadiness,
+  adminTodos,
+  assignmentMismatch,
+  formatDate,
+} from './account-readiness'
 import { SessionsPanel } from './sessions-panel'
 
+import type { AdminTodo } from './account-readiness'
+
 const ROLE_TONE: Record<RoleCode, StatusTone> = {
-  ADMIN: 'rose',
+  ADMIN: 'indigo',
   DATA_ADMIN: 'indigo',
   VIEWER: 'slate',
   ADMISSIONS_MANAGER: 'amber',
@@ -79,15 +93,6 @@ const ROLE_TONE: Record<RoleCode, StatusTone> = {
   ACADEMIC_STAFF: 'emerald',
   HR_MANAGER: 'amber',
   HR_STAFF: 'emerald',
-}
-
-const ROLE_INFERRED_DEPARTMENT: Partial<Record<RoleCode, string>> = {
-  HR_MANAGER: 'Phòng Nhân sự',
-  HR_STAFF: 'Phòng Nhân sự',
-  ACADEMIC_MANAGER: 'Phòng Đào tạo',
-  ACADEMIC_STAFF: 'Phòng Đào tạo',
-  ADMISSIONS_MANAGER: 'Phòng Tuyển sinh',
-  ADMISSIONS_STAFF: 'Phòng Tuyển sinh',
 }
 
 const ROLE_INFERRED_DEPARTMENT_CODE: Partial<Record<RoleCode, string>> = {
@@ -470,7 +475,7 @@ function CreateAccountModal({
                       onChange={(e) => setIsPrimary(e.target.checked)}
                       className="size-4 rounded text-indigo-600"
                     />
-                    Phân công chính (Primary Assignment)
+                    Phân công chính
                   </label>
                 </div>
               )}
@@ -863,6 +868,7 @@ function CreateAssignmentModal({
   const departmentCode = orgQuery.data?.departments.find(
     (department) => String(department.department_id) === departmentId
   )?.department_code
+  const mismatch = initialAccount ? assignmentMismatch(initialAccount.roles, departmentCode) : null
   const approvalDomain =
     departmentCode === 'PNS' && initialAccount?.roles.includes('HR_MANAGER')
       ? 'hr'
@@ -990,7 +996,7 @@ function CreateAssignmentModal({
                     </span>
                   )}
                 </p>
-                <p className="text-[11px] text-slate-500">Mã hồ sơ NV: #{employeeId}</p>
+                <p className="text-[11px] text-slate-500">Mã hồ sơ: #{employeeId}</p>
               </div>
               {!initialAccount?.employee_id && (
                 <Button
@@ -1161,8 +1167,17 @@ function CreateAssignmentModal({
               onChange={(e) => setIsPrimary(e.target.checked)}
               className="size-4 rounded text-indigo-600"
             />
-            Phân công chính (Primary Assignment)
+            Phân công chính
           </label>
+
+          {mismatch && (
+            <p
+              className="rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800"
+              data-testid="assignment-mismatch"
+            >
+              {mismatch}
+            </p>
+          )}
 
           {approvalDomain && !assignmentSaved && (
             <div className="space-y-2 rounded-lg border p-3">
@@ -1207,7 +1222,7 @@ function CreateAssignmentModal({
               {assignmentSaved ? 'Đóng' : 'Hủy'}
             </Button>
             <Button type="submit" disabled={pending || assignmentSaved}>
-              {pending ? 'Đang tạo…' : 'Xác nhận phân công'}
+              {pending ? 'Đang tạo…' : mismatch ? 'Vẫn phân công' : 'Xác nhận phân công'}
             </Button>
           </div>
         </form>
@@ -1250,6 +1265,45 @@ export function UsersView() {
     queryKey: ['admin', 'accounts', search, offset],
     queryFn: () => listAccounts(search, offset, limit),
   })
+  // Toàn bộ tài khoản (tối đa 100) để tìm việc cần xử lý, không phụ thuộc trang đang xem.
+  const allAccounts = useQuery({
+    queryKey: ['admin', 'accounts', 'all'],
+    queryFn: () => listAccounts('', 0, 100),
+  })
+  const approvals = useQuery({ queryKey: approvalManagementKey, queryFn: getApprovalManagement })
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' })
+  const todos = allAccounts.data
+    ? adminTodos(allAccounts.data, approvals.data?.grants, today, approvals.data?.candidates)
+    : []
+  const readinessCounts = (allAccounts.data ?? []).reduce(
+    (counts, account) => {
+      const { state } = accountReadiness(account, today)
+      if (state === 'ready') counts.ready += 1
+      else if (state === 'locked') counts.locked += 1
+      else counts.issues += 1
+      return counts
+    },
+    { ready: 0, issues: 0, locked: 0 }
+  )
+  const [readinessFilter, setReadinessFilter] = useState<'all' | 'issues' | 'locked'>('all')
+  const visibleAccounts = (accounts.data ?? [])
+    .map((account) => ({ account, readiness: accountReadiness(account, today) }))
+    .filter(({ readiness }) =>
+      readinessFilter === 'all'
+        ? true
+        : readinessFilter === 'locked'
+          ? readiness.state === 'locked'
+          : readiness.state !== 'ready' && readiness.state !== 'locked'
+    )
+    .sort((a, b) => READINESS_ORDER[a.readiness.state] - READINESS_ORDER[b.readiness.state])
+
+  function fixTodo(todo: AdminTodo) {
+    if (todo.fix === 'approvers') setActiveTab('owners')
+    else if (todo.account && todo.fix === 'edit') setEditingAccount(todo.account)
+    else if (todo.account && todo.fix === 'link') setLinkingAccount(todo.account)
+    else if (todo.account && todo.fix === 'assign') setAssigningAccount(todo.account)
+  }
+
   const auditLogs = useQuery({
     queryKey: ['admin', 'audit-events', auditOffset],
     queryFn: () => listAuditEvents(auditOffset, 20),
@@ -1282,7 +1336,7 @@ export function UsersView() {
         icon={<Users />}
         breadcrumb={['Quản trị hệ thống', 'Quản lý tài khoản & phân quyền']}
         title="Quản trị tài khoản & Phân quyền"
-        description="Quản lý danh tính, phân công, quyền truy cập hệ thống và lịch sử kiểm toán bảo mật (IAM)."
+        description="Tạo tài khoản, gán vai trò và phân công phòng ban để nhân viên vào được trang làm việc."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="positive" onClick={() => setShowCreateModal(true)}>
@@ -1322,23 +1376,22 @@ export function UsersView() {
         </div>
       )}
 
+      {allAccounts.data && <AdminTodoList todos={todos} onFix={fixTodo} />}
+
       {summary.data && (
         <KpiStrip label="Chỉ số tài khoản">
           <KpiItem label="Tổng số tài khoản" value={formatNumber(summary.data.total)} />
           <KpiItem
-            label="Đang hoạt động"
-            value={formatNumber(summary.data.active)}
+            label="Sẵn sàng làm việc"
+            value={formatNumber(readinessCounts.ready)}
             tone="success"
           />
           <KpiItem
-            label="Đã khóa"
-            value={formatNumber(summary.data.total - summary.data.active)}
-            tone="danger"
+            label="Chưa dùng được"
+            value={formatNumber(readinessCounts.issues)}
+            tone={readinessCounts.issues > 0 ? 'warning' : undefined}
           />
-          <KpiItem
-            label="Phòng ban có phân công"
-            value={formatNumber(summary.data.departments.length)}
-          />
+          <KpiItem label="Đã khóa" value={formatNumber(summary.data.total - summary.data.active)} />
         </KpiStrip>
       )}
 
@@ -1351,7 +1404,7 @@ export function UsersView() {
             className="gap-2 text-xs font-semibold"
           >
             <Users className="size-4" />
-            Danh sách tài khoản ({summary.data?.total ?? accounts.data?.length ?? '…'})
+            Tài khoản ({summary.data?.total ?? accounts.data?.length ?? '…'})
           </TabsTrigger>
           <TabsTrigger
             value="owners"
@@ -1367,7 +1420,7 @@ export function UsersView() {
             className="gap-2 text-xs font-semibold"
           >
             <History className="size-4" />
-            Nhật ký kiểm toán (Audit Log)
+            Nhật ký thay đổi quyền
           </TabsTrigger>
           <TabsTrigger
             value="sessions"
@@ -1403,17 +1456,28 @@ export function UsersView() {
               />
             </label>
           </FilterForm>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Lọc theo tình trạng">
+            {(
+              [
+                ['all', 'Tất cả'],
+                ['issues', `Chưa dùng được (${readinessCounts.issues})`],
+                ['locked', `Đã khóa (${readinessCounts.locked})`],
+              ] as const
+            ).map(([value, label]) => (
+              <Button
+                key={value}
+                size="sm"
+                variant={readinessFilter === value ? 'default' : 'outline'}
+                aria-pressed={readinessFilter === value}
+                onClick={() => setReadinessFilter(value)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
           <Card
-            title="Danh sách tài khoản và phân quyền"
-            subtitle="Xem xét, gán vai trò, quản lý trạng thái tài khoản và liên kết hồ sơ nhân sự"
-            right={
-              <div className="flex items-center gap-2">
-                <Button size="sm" variant="positive" onClick={() => setShowCreateModal(true)}>
-                  <UserPlus className="mr-1.5 size-4" />
-                  Tạo tài khoản
-                </Button>
-              </div>
-            }
+            title="Tài khoản"
+            subtitle="Tài khoản chưa dùng được xếp lên đầu. Nhân viên cần cả vai trò và phân công đúng phòng."
           >
             <p className="mb-4 text-xs text-slate-500">
               Hiển thị từ {offset + 1} đến {offset + (accounts.data?.length ?? 0)}
@@ -1439,53 +1503,51 @@ export function UsersView() {
             )}
 
             {/* Table */}
-            {accounts.data && accounts.data.length > 0 && (
-              <div className="overflow-x-auto rounded-md border">
-                <table className="w-full min-w-[760px] text-left text-xs">
+            {accounts.data && accounts.data.length > 0 && visibleAccounts.length === 0 && (
+              <EmptyState title="Không có tài khoản nào ở tình trạng này trên trang đang xem" />
+            )}
+            {visibleAccounts.length > 0 && (
+              <div className="rounded-md border">
+                <table className="w-full table-fixed text-left text-xs">
                   <thead className="bg-slate-50 font-semibold text-slate-700">
                     <tr>
-                      <th scope="col" className="p-3">
+                      <th scope="col" className="w-[22%] p-3">
                         Tài khoản
                       </th>
-                      <th scope="col" className="p-3">
-                        Vai trò (Roles)
+                      <th scope="col" className="hidden w-[17%] p-3 md:table-cell">
+                        Vai trò
+                      </th>
+                      <th scope="col" className="hidden w-[17%] p-3 lg:table-cell">
+                        Phòng ban
                       </th>
                       <th scope="col" className="p-3">
-                        Phòng ban phân công
+                        Dùng được
                       </th>
-                      <th scope="col" className="p-3">
-                        Trạng thái
-                      </th>
-                      <th scope="col" className="p-3 text-right">
+                      <th scope="col" className="w-[13%] p-3 text-right">
                         Thao tác
                       </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {accounts.data.map((acc) => {
+                    {visibleAccounts.map(({ account: acc, readiness }) => {
                       const isSelf = String(acc.user_id) === String(user?.id)
                       return (
-                        <tr
-                          key={acc.user_id}
-                          className={`transition-colors hover:bg-slate-50/70 ${
-                            isSelf ? 'bg-rose-50/20' : ''
-                          }`}
-                        >
+                        <tr key={acc.user_id} className="align-top hover:bg-slate-50/70">
                           <td className="p-3">
-                            <div className="flex items-center gap-2">
-                              <p className="font-semibold text-slate-900">
-                                {acc.username}
-                                <span className="ml-1 text-[11px] font-normal text-slate-500">
-                                  #{acc.user_id}
-                                </span>
-                              </p>
-                              {isSelf && <Tag tone="rose">Bạn</Tag>}
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <p className="font-semibold text-slate-900">{acc.username}</p>
+                              {isSelf && <Tag tone="slate">Bạn</Tag>}
                             </div>
                             {acc.full_name && (
-                              <p className="text-[11px] text-slate-600">{acc.full_name}</p>
+                              <p className="truncate text-[11px] text-slate-600">{acc.full_name}</p>
                             )}
+                            <p className="text-[11px] text-slate-500">
+                              {acc.last_login_at
+                                ? `Đăng nhập ${formatDate(acc.last_login_at)}`
+                                : 'Chưa đăng nhập lần nào'}
+                            </p>
                           </td>
-                          <td className="p-3">
+                          <td className="hidden p-3 md:table-cell">
                             <div className="flex flex-wrap gap-1">
                               {acc.roles.length > 0 ? (
                                 acc.roles.map((role) => (
@@ -1494,99 +1556,75 @@ export function UsersView() {
                                   </Tag>
                                 ))
                               ) : (
-                                <span className="text-slate-400">Chưa gán vai trò</span>
+                                <span className="text-slate-400">Chưa có vai trò</span>
                               )}
                             </div>
                           </td>
-                          <td className="p-3">
-                            {acc.departments && acc.departments.length > 0 ? (
-                              <div className="flex flex-wrap gap-1">
+                          <td className="hidden p-3 lg:table-cell">
+                            {acc.departments.length > 0 ? (
+                              <ul className="space-y-0.5">
                                 {acc.departments.map((d) => (
-                                  <Tag key={d.department_id} tone="emerald">
+                                  <li key={d.department_id} className="text-slate-800">
                                     {d.department_name}
-                                  </Tag>
+                                    <span className="block text-[11px] text-slate-500">
+                                      {d.end_date
+                                        ? `đến ${formatDate(d.end_date)}`
+                                        : 'không thời hạn'}
+                                    </span>
+                                  </li>
                                 ))}
-                              </div>
+                              </ul>
                             ) : (
-                              (() => {
-                                const inferred = acc.roles
-                                  .map((r) => ROLE_INFERRED_DEPARTMENT[r as RoleCode])
-                                  .filter((d): d is string => Boolean(d))
-                                const uniqueInferred = Array.from(new Set(inferred))
-
-                                if (acc.employee_id) {
-                                  return (
-                                    <div className="space-y-1">
-                                      <Tag tone="amber">Chưa phân công đơn vị</Tag>
-                                      {uniqueInferred.length > 0 && (
-                                        <p className="text-[10px] text-slate-500">
-                                          Gợi ý theo vai trò: {uniqueInferred.join(', ')}
-                                        </p>
-                                      )}
-                                    </div>
-                                  )
-                                }
-
-                                if (uniqueInferred.length > 0) {
-                                  return (
-                                    <div className="space-y-1">
-                                      <Tag tone="slate">Chưa gán hồ sơ</Tag>
-                                      <p className="text-[10px] text-slate-500">
-                                        Cần phân công: {uniqueInferred.join(', ')}
-                                      </p>
-                                      <button
-                                        type="button"
-                                        onClick={() => setLinkingAccount(acc)}
-                                        className="block text-[11px] font-medium text-indigo-700 hover:underline"
-                                      >
-                                        + Gán hồ sơ nhân sự
-                                      </button>
-                                    </div>
-                                  )
-                                }
-
-                                return (
-                                  <div>
-                                    <span className="text-slate-400">—</span>
-                                    <button
-                                      type="button"
-                                      onClick={() => setLinkingAccount(acc)}
-                                      className="block text-[10px] text-slate-500 hover:text-primary hover:underline"
-                                    >
-                                      + Gán hồ sơ
-                                    </button>
-                                  </div>
-                                )
-                              })()
+                              <span className="text-slate-400">
+                                {readiness.fix === 'link' || readiness.fix === 'assign'
+                                  ? acc.employee_id
+                                    ? 'Chưa phân công'
+                                    : 'Chưa gắn hồ sơ'
+                                  : 'Không cần'}
+                              </span>
                             )}
                           </td>
-                          <td className="p-3">
-                            <Tag tone={acc.is_active ? 'emerald' : 'rose'}>
-                              {acc.is_active ? 'Đang hoạt động' : 'Đã khóa'}
+                          <td className="p-3" data-testid={`readiness-${acc.username}`}>
+                            <Tag tone={readiness.tone}>
+                              {readiness.state === 'ready' ? '✓ ' : ''}
+                              {readiness.label}
                             </Tag>
+                            {readiness.detail && (
+                              <p className="mt-1 text-[11px] text-slate-600">{readiness.detail}</p>
+                            )}
                           </td>
                           <td className="p-3 text-right">
-                            <div className="flex flex-wrap items-center justify-end gap-1.5">
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => setEditingAccount(acc)}
-                                title="Sửa vai trò hoặc khóa/mở khóa tài khoản"
-                              >
-                                Sửa quyền
-                              </Button>
+                            <div className="flex flex-col items-end gap-1.5">
+                              {!acc.employee_id && (
+                                <Button
+                                  size="sm"
+                                  variant={readiness.fix === 'link' ? 'default' : 'outline'}
+                                  onClick={() => setLinkingAccount(acc)}
+                                  title="Gắn tài khoản với hồ sơ nhân sự để phân công phòng ban"
+                                >
+                                  <LinkIcon className="mr-1 size-3.5" />
+                                  Gắn hồ sơ
+                                </Button>
+                              )}
                               {acc.employee_id && (
                                 <Button
-                                  variant="outline"
+                                  variant={readiness.fix === 'assign' ? 'default' : 'outline'}
                                   size="sm"
                                   onClick={() => setAssigningAccount(acc)}
-                                  title="Xem hoặc tạo phân công phòng ban cho nhân viên này"
-                                  className="text-xs text-indigo-700 hover:bg-indigo-50"
+                                  title="Xem, thêm hoặc gia hạn phân công phòng ban"
                                 >
                                   <Briefcase className="mr-1 size-3.5" />
                                   Phân công
                                 </Button>
                               )}
+                              <Button
+                                variant={readiness.fix === 'edit' ? 'default' : 'outline'}
+                                size="sm"
+                                onClick={() => setEditingAccount(acc)}
+                                title="Đổi vai trò hoặc khóa/mở khóa tài khoản"
+                              >
+                                Sửa quyền
+                              </Button>
                             </div>
                           </td>
                         </tr>
@@ -1632,7 +1670,7 @@ export function UsersView() {
         {/* TAB 4: AUDIT LOGS */}
         <TabsContent value="audit" className="space-y-4 pt-2">
           <Card
-            title="Nhật ký kiểm toán bảo mật (IAM Audit Logs)"
+            title="Nhật ký thay đổi quyền"
             subtitle="Ghi nhận đăng nhập thành công, tạo tài khoản, đổi vai trò, khóa/mở khóa, liên kết hồ sơ và thêm phân công"
           >
             {auditLogs.isPending && (

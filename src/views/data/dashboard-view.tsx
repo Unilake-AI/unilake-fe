@@ -23,6 +23,7 @@ import { ImportTable } from './components/import-table'
 import { StatusBar } from './components/status-bar'
 import { formatSeconds } from './data-helpers'
 import { GovernanceOverview } from './governance-overview'
+import { IngestionStatusCard } from './ingestion-status-card'
 
 function formatPercent(part: number, total: number) {
   if (total <= 0) return '0%'
@@ -155,6 +156,8 @@ export function DataDashboardView() {
       <GovernanceOverview />
 
       {/* Thanh phân bố trạng thái */}
+      <IngestionStatusCard />
+
       <Card
         title="Phân bố trạng thái nạp dữ liệu"
         right={

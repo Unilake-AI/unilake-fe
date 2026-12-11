@@ -38,7 +38,17 @@ const TABS: { id: SupervisionTab; label: string }[] = [
 ]
 
 /** Một bộ dữ liệu "đạt chuẩn": không lỗi, không phiếu mở, đã công bố, không quá mốc cập nhật. */
+/** Bộ chưa có lần nhập nào: chưa có gì để kiểm tra hay công bố, cũng không phải "lâu chưa cập nhật". */
+export function neverImported(row: DatasetQualitySummaryItem): boolean {
+  return row.evaluated_records == null && row.last_evaluation_time == null
+}
+
 export function datasetProblems(row: DatasetQualitySummaryItem): string[] {
+  if (neverImported(row)) {
+    return row.open_issues > 0
+      ? ['Chưa từng nhập dữ liệu', `${formatNumber(row.open_issues)} phiếu lỗi đang mở`]
+      : ['Chưa từng nhập dữ liệu']
+  }
   const problems: string[] = []
   if (row.evaluated_records == null) problems.push('Chưa được kiểm tra chất lượng')
   if ((row.invalid_records ?? 0) > 0)
@@ -129,8 +139,9 @@ function QualityTabContent({
   const quarantined = items.reduce((n, r) => n + (r.quarantined_records ?? 0), 0)
   const openIssues = items.reduce((n, r) => n + r.open_issues, 0)
   const verified = items.reduce((n, r) => n + r.verified_issues, 0)
-  const stale = items.filter((r) => r.is_stale).length
-  const unpublished = items.filter((r) => !r.gold_updated).length
+  const never = items.filter(neverImported).length
+  const stale = items.filter((r) => r.is_stale && !neverImported(r)).length
+  const unpublished = items.filter((r) => !r.gold_updated && !neverImported(r)).length
 
   const formatOk = withProblems.length === 0
   const allOk = formatOk && failingLinks.length === 0
@@ -184,7 +195,14 @@ function QualityTabContent({
           accent="green"
           value={`${clean}/${items.length}`}
           tone={clean === items.length ? 'neutral' : 'warn'}
-          context={unpublished ? `${unpublished} bộ chưa công bố` : 'tất cả đã công bố'}
+          context={
+            [
+              never ? `${never} bộ chưa từng nhập` : '',
+              unpublished ? `${unpublished} bộ chưa công bố` : '',
+            ]
+              .filter(Boolean)
+              .join(' · ') || 'tất cả đã công bố'
+          }
         />
         <KpiCard
           label="Dòng lỗi chưa xử lý"
@@ -298,7 +316,11 @@ function QualityTabContent({
                             : 'text-slate-700'
                       )}
                     >
-                      {rate == null ? 'Chưa kiểm tra' : fmtPct(rate)}
+                      {rate == null
+                        ? neverImported(row)
+                          ? 'Chưa nhập'
+                          : 'Chưa kiểm tra'
+                        : fmtPct(rate)}
                     </td>
                     <td className="px-3 py-2.5 text-right tabular-nums">
                       <Count value={row.invalid_records} tone="danger" />
@@ -312,7 +334,9 @@ function QualityTabContent({
                     <td
                       className={cn(
                         'whitespace-nowrap px-3 py-2.5 text-xs',
-                        row.is_stale ? 'font-semibold text-amber-700' : 'text-slate-500'
+                        row.is_stale && !neverImported(row)
+                          ? 'font-semibold text-amber-700'
+                          : 'text-slate-500'
                       )}
                       title={
                         row.last_evaluation_time
@@ -320,10 +344,12 @@ function QualityTabContent({
                           : undefined
                       }
                     >
-                      {ago(row.days_since_evaluation)}
+                      {neverImported(row) ? 'Chưa từng nhập' : ago(row.days_since_evaluation)}
                     </td>
                     <td className="py-2.5 pl-3 text-right">
-                      {row.gold_updated ? (
+                      {neverImported(row) ? (
+                        <Tag tone="slate">Chưa có dữ liệu</Tag>
+                      ) : row.gold_updated ? (
                         <Tag tone="emerald">Đã công bố</Tag>
                       ) : (
                         <Tag tone="amber">Chưa công bố</Tag>

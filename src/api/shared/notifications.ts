@@ -48,13 +48,12 @@ export const API_ReadNotifications = async (event_ids: number[]) => {
 }
 
 export function issueNotificationHref(workspace: NotificationWorkspace, issueId: string): string {
+  // Yêu cầu xử lý lỗi không thuộc admin; tài khoản kiêm quản trị dữ liệu mở ở /data/quality.
   const root =
-    workspace === 'ADMIN'
-      ? '/admin/quality-issues'
-      : workspace === 'MANAGER'
-        ? '/manager/quality-issues'
-        : workspace === 'STAFF'
-          ? '/staff/quality-issues'
-          : '/data/quality'
+    workspace === 'MANAGER'
+      ? '/manager/quality-issues'
+      : workspace === 'STAFF'
+        ? '/staff/quality-issues'
+        : '/data/quality'
   return `${root}/${encodeURIComponent(issueId)}`
 }
