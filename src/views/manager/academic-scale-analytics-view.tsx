@@ -2,16 +2,17 @@
 
 import { useMemo, useState } from 'react'
 
+import Link from 'next/link'
+
 import { useQuery } from '@tanstack/react-query'
-import { ArrowRight, ClipboardList, GraduationCap, Search, Users } from 'lucide-react'
+import { ArrowRight, ClipboardList, GraduationCap, LayoutGrid, Search, Users } from 'lucide-react'
 
 import { getApiErrorMessage } from '@/api/http'
-import { API_ManagerDashboard } from '@/api/manager/analytics'
-import type { BreakdownItem } from '@/api/manager/analytics'
-import { ChartCard } from '@/components/charts/chart-card'
-import { ComparisonChart } from '@/components/charts/dashboard-charts'
+import { API_ManagerDashboard, API_ManagerTeachingSections } from '@/api/manager/analytics'
+import type { BreakdownItem, ManagerMetricValue } from '@/api/manager/analytics'
+import { DecisionChartView } from '@/components/ai/decision-chart'
 import { filterControlClassName } from '@/components/page/filter-bar'
-import { KpiStrip } from '@/components/page/kpi-strip'
+import { KpiCard, KpiCardGrid } from '@/components/page/kpi-card'
 import {
   Button,
   Card,
@@ -22,127 +23,80 @@ import {
   formatNumber,
 } from '@/components/page/page-parts'
 import { cn } from '@/lib/utils'
+import type { DecisionChart } from '@/types/ai'
 
-import { ManagerKpiCard } from './metric-value'
+import { AcademicFilterBar } from './academic-filter-bar'
 import { ManagerGate } from './report-parts'
 
 type ScaleTab = 'faculty' | 'major' | 'cohort'
+
+function available(metric: ManagerMetricValue | undefined): number | null {
+  return metric?.availability_status === 'AVAILABLE' && metric.value != null ? metric.value : null
+}
+
+function metricText(metric: ManagerMetricValue | undefined): string {
+  const value = available(metric)
+  return value == null ? '—' : formatNumber(value)
+}
 type SortOrder = 'value_desc' | 'value_asc' | 'label_asc'
 
 const FILTER_KEYS = ['academic_year', 'semester_code', 'faculty_code', 'major_code', 'year_label']
 
-function FacultyDistributionCard({
-  items,
-  selectedFaculty,
-  onSelectFaculty,
-}: {
-  items: BreakdownItem[]
-  selectedFaculty: string
-  onSelectFaculty: (code: string) => void
-}) {
-  return (
-    <ChartCard
-      title="Sinh viên theo khoa"
-      subtitle="Quy mô theo đơn vị"
-      empty={!items.length ? 'Chưa có dữ liệu phân bổ theo khoa' : undefined}
-    >
-      {items.length === 1 ? (
-        <ComparisonChart points={items} unit="sinh viên" />
-      ) : (
-        <ComparisonChart
-          points={items.map((item) => ({
-            ...item,
-            color: selectedFaculty && item.key === selectedFaculty ? '#881337' : undefined,
-          }))}
-          unit="sinh viên"
-          onSelect={({ key }) => {
-            if (key) onSelectFaculty(selectedFaculty === key ? '' : key)
-          }}
-        />
-      )}
-    </ChartCard>
-  )
+function pct(part: number, whole: number): string {
+  return `${(Math.round((part * 1000) / whole) / 10).toLocaleString('vi-VN')}%`
 }
 
-function StatusAndCohortCard({
-  uniqueStudents,
-  activeStudents,
-  cohorts,
-  selectedCohort,
-  onSelectCohort,
-}: {
-  uniqueStudents: number | null
-  activeStudents: number | null
-  cohorts: BreakdownItem[]
-  selectedCohort: string
-  onSelectCohort: (code: string) => void
-}) {
-  const activeShare =
-    uniqueStudents != null && uniqueStudents > 0 && activeStudents != null
-      ? Math.min(100, Math.round((activeStudents / uniqueStudents) * 1000) / 10)
-      : null
+/** Sinh viên theo khoa: khoa đông nhất chiếm bao nhiêu phần. */
+export function buildFacultyChart(items: BreakdownItem[]): DecisionChart | null {
+  const rows = [...items].filter((i) => i.value > 0).sort((a, b) => b.value - a.value)
+  if (rows.length === 0) return null
+  const total = rows.reduce((n, r) => n + r.value, 0)
+  const top = rows[0]!
+  return {
+    title: 'Sinh viên theo khoa',
+    takeaway:
+      rows.length === 1
+        ? `Toàn bộ ${formatNumber(total)} sinh viên thuộc ${top.label}.`
+        : `${top.label} đông nhất với ${formatNumber(top.value)} sinh viên (${pct(top.value, total)}); ${rows.length} khoa có sinh viên. Bấm vào cột để xem theo ngành của khoa.`,
+    unit: '',
+    bars: rows.slice(0, 10).map((r) => ({
+      label: r.label,
+      value: r.value,
+      display: formatNumber(r.value),
+      note: `${formatNumber(r.value)} sinh viên · ${pct(r.value, total)}`,
+      tone: 'focus' as const,
+    })),
+  }
+}
 
-  return (
-    <Card title="Tình hình đào tạo & Khóa tuyển sinh">
-      <div className="space-y-4 p-4">
-        {/* Active students progress */}
-        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="text-xs font-medium text-slate-600">Sinh viên đang học</span>
-            <span className="text-sm font-semibold tabular-nums text-[#172033]">
-              {activeStudents != null ? formatNumber(activeStudents) : 'Chưa đánh giá'}
-              {uniqueStudents != null ? (
-                <span className="font-normal text-slate-500">
-                  {' '}
-                  / {formatNumber(uniqueStudents)} sinh viên
-                </span>
-              ) : null}
-            </span>
-          </div>
-          {activeShare != null && (
-            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
-              <div
-                className="h-full rounded-full bg-emerald-600 motion-safe:transition-[width]"
-                style={{ width: `${activeShare}%` }}
-              />
-            </div>
-          )}
-        </div>
-
-        {/* Cohort summary */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span className="font-medium text-slate-600">
-              Khóa tuyển sinh hiện có ({cohorts.length})
-            </span>
-            {cohorts.length === 1 && <span>Chưa có nhiều khóa để so sánh biến động</span>}
-          </div>
-
-          {cohorts.length === 0 ? (
-            <p className="text-xs text-slate-500">Chưa có dữ liệu khóa tuyển sinh.</p>
-          ) : cohorts.length === 1 && cohorts[0] ? (
-            <div className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2.5">
-              <span className="text-sm font-semibold text-[#172033]">{cohorts[0].label}</span>
-              <span className="text-sm font-bold tabular-nums text-[#BE123C]">
-                {formatNumber(cohorts[0].value)} SV
-              </span>
-            </div>
-          ) : (
-            <ComparisonChart
-              points={cohorts.map((cohort) => ({
-                ...cohort,
-                color: cohort.key && cohort.key === selectedCohort ? '#881337' : undefined,
-              }))}
-              unit="sinh viên"
-              onSelect={({ key }) => {
-                if (key) onSelectCohort(key === selectedCohort ? '' : key)
-              }}
-            />
-          )}
-        </div>
-      </div>
-    </Card>
-  )
+/** Sinh viên theo khóa tuyển sinh: khóa mới so với khóa trước. */
+export function buildCohortChart(items: BreakdownItem[]): DecisionChart | null {
+  const rows = [...items].filter((i) => i.value > 0).sort((a, b) => a.label.localeCompare(b.label))
+  if (rows.length === 0) return null
+  const last = rows[rows.length - 1]!
+  const prev = rows[rows.length - 2]
+  let takeaway: string
+  if (!prev) {
+    takeaway = `Mới có 1 khóa (${last.label}, ${formatNumber(last.value)} sinh viên) nên chưa so sánh được giữa các khóa.`
+  } else {
+    const diff = last.value - prev.value
+    takeaway =
+      diff === 0
+        ? `Khóa ${last.label} bằng khóa ${prev.label}: ${formatNumber(last.value)} sinh viên.`
+        : `Khóa ${last.label} có ${formatNumber(last.value)} sinh viên, ${diff > 0 ? 'tăng' : 'giảm'} ${formatNumber(Math.abs(diff))} (${pct(Math.abs(diff), prev.value)}) so với khóa ${prev.label}.`
+  }
+  return {
+    title: 'Sinh viên theo khóa tuyển sinh',
+    takeaway,
+    unit: '',
+    bars: rows.slice(-10).map((r) => ({
+      label: r.label,
+      value: r.value,
+      display: formatNumber(r.value),
+      tone:
+        r === last && prev && last.value < prev.value ? ('warning' as const) : ('focus' as const),
+    })),
+  }
 }
 
 function ScaleAnalyticsContent() {
@@ -161,6 +115,20 @@ function ScaleAnalyticsContent() {
     placeholderData: (prev) => prev,
   })
 
+  // Chỉ lấy con số tổng hợp lấp đầy; chi tiết theo lớp nằm ở trang Tổ chức giảng dạy.
+  const fillFilters = {
+    academic_year: filters.academic_year || undefined,
+    semester_code: filters.semester_code || undefined,
+    faculty_code: filters.faculty_code || undefined,
+  }
+  const fillQuery = useQuery({
+    queryKey: ['manager', 'academic', 'teaching', 'fill', fillFilters],
+    queryFn: () => API_ManagerTeachingSections({ ...fillFilters, limit: 1, offset: 0 }),
+    placeholderData: (prev) => prev,
+    retry: false,
+  })
+  const fill = fillQuery.data?.fill_summary ?? null
+
   const dashboard = dashboardQuery.data
   const metrics = dashboard?.metrics ?? []
   const charts = dashboard?.charts ?? []
@@ -173,11 +141,10 @@ function ScaleAnalyticsContent() {
   const byMajor = charts.find((c) => c.chart_id === 'students_by_major')
   const byCohort = charts.find((c) => c.chart_id === 'students_by_cohort')
 
-  const filterGroups = dashboard?.filters ?? []
-  const visibleFilters = FILTER_KEYS.map((k) => filterGroups.find((f) => f.key === k)).filter(
-    (f): f is NonNullable<typeof f> => Boolean(f)
-  )
+  const facultyChart = buildFacultyChart(byFaculty?.items ?? [])
+  const cohortChart = buildCohortChart(byCohort?.items ?? [])
 
+  const filterGroups = dashboard?.filters ?? []
   function changeFilter(key: string, value: string) {
     setFilters((prev) => {
       const next = { ...prev }
@@ -210,7 +177,6 @@ function ScaleAnalyticsContent() {
     })
   }, [tab, byFaculty, byMajor, byCohort, search, sortOrder])
 
-  const hasFilters = Object.keys(filters).length > 0
   const selectedFacultyLabel =
     filterGroups
       .find((f) => f.key === 'faculty_code')
@@ -224,38 +190,15 @@ function ScaleAnalyticsContent() {
         description="Phân tích cơ cấu sinh viên theo khoa, ngành đào tạo và khóa tuyển sinh."
       />
 
-      {/* Business Filters */}
-      {visibleFilters.length > 0 && (
-        <div className="space-y-2 rounded-xl border border-slate-200 bg-white px-4 py-3">
-          <div className="flex flex-wrap items-center gap-2">
-            {visibleFilters.map((group) => (
-              <select
-                key={group.key}
-                aria-label={group.label}
-                className={filterControlClassName}
-                value={filters[group.key] ?? ''}
-                onChange={(e) => changeFilter(group.key, e.target.value)}
-              >
-                <option value="">{group.label}</option>
-                {group.options.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label || opt.value}
-                  </option>
-                ))}
-              </select>
-            ))}
-            {hasFilters && (
-              <Button variant="outline" onClick={() => setFilters({})}>
-                Xóa bộ lọc
-              </Button>
-            )}
-          </div>
-          <p className="text-[11px] text-slate-500">
-            Phạm vi lọc Khoa, Ngành, Khóa áp dụng cho toàn bộ chỉ số hồ sơ sinh viên; Năm học và Học
-            kỳ áp dụng cho chỉ số sinh viên đăng ký học phần trong kỳ.
-          </p>
-        </div>
-      )}
+      <AcademicFilterBar
+        groups={filterGroups}
+        keys={FILTER_KEYS}
+        mode="students"
+        values={filters}
+        onChange={setFilters}
+        onClear={() => setFilters({})}
+        note="Khoa, Ngành, Khóa lọc toàn bộ số sinh viên; Học kỳ chỉ ảnh hưởng số đăng ký học trong kỳ."
+      />
 
       {dashboardQuery.isPending ? (
         <LoadingState label="Đang tải dữ liệu quy mô đào tạo…" />
@@ -269,24 +212,66 @@ function ScaleAnalyticsContent() {
         />
       ) : (
         <div aria-busy={dashboardQuery.isFetching} className="space-y-4">
-          {/* 3 Primary KPI Cards on 1 Row */}
-          <KpiStrip columns={3}>
-            <ManagerKpiCard
-              metric={uniqueStudents}
-              fallbackTitle="Tổng sinh viên duy nhất"
+          <KpiCardGrid label="Chỉ số quy mô đào tạo" columns={4}>
+            <KpiCard
+              label="Sinh viên"
               icon={<Users className="size-4" />}
+              accent="blue"
+              value={metricText(uniqueStudents)}
+              context={
+                available(activeStudents) != null && available(uniqueStudents)
+                  ? `${formatNumber(available(activeStudents))} đang học (${pct(available(activeStudents)!, available(uniqueStudents)!)})`
+                  : undefined
+              }
+              title={uniqueStudents?.business_definition ?? undefined}
             />
-            <ManagerKpiCard
-              metric={activeStudents}
-              fallbackTitle="Sinh viên đang học"
-              icon={<GraduationCap className="size-4" />}
-            />
-            <ManagerKpiCard
-              metric={enrolledInPeriod}
-              fallbackTitle="Sinh viên đăng ký trong kỳ"
+            <KpiCard
+              label="Đăng ký học trong kỳ"
               icon={<ClipboardList className="size-4" />}
+              accent="violet"
+              value={metricText(enrolledInPeriod)}
+              context={
+                available(enrolledInPeriod) != null && available(activeStudents)
+                  ? `${pct(available(enrolledInPeriod)!, available(activeStudents)!)} sinh viên đang học có đăng ký`
+                  : 'sinh viên có đăng ký học phần'
+              }
             />
-          </KpiStrip>
+            <KpiCard
+              label="Khoa · Ngành"
+              icon={<GraduationCap className="size-4" />}
+              accent="green"
+              value={`${formatNumber((byFaculty?.items ?? []).length)} · ${formatNumber((byMajor?.items ?? []).length)}`}
+              context="khoa và ngành đang có sinh viên"
+            />
+            <Link
+              href="/manager/academic/teaching"
+              className="rounded-2xl outline-none ring-[#BE123C] focus-visible:ring-2"
+            >
+              <KpiCard
+                label="Lấp đầy lớp học phần"
+                icon={<LayoutGrid className="size-4" />}
+                accent="amber"
+                loading={fillQuery.isPending}
+                value={
+                  fill?.avg_fill_rate != null
+                    ? `${fill.avg_fill_rate.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%`
+                    : '—'
+                }
+                tone={
+                  fill?.over_count
+                    ? 'bad'
+                    : fill && (fill.avg_fill_rate ?? 100) < fill.low_threshold
+                      ? 'warn'
+                      : 'neutral'
+                }
+                context={
+                  fill
+                    ? `${formatNumber(fill.low_count)} lớp vắng · ${formatNumber(fill.over_count)} lớp vượt · Xem theo lớp →`
+                    : undefined
+                }
+              />
+            </Link>
+          </KpiCardGrid>
 
           {/* Contextual Drill-down Banner when faculty selected */}
           {filters.faculty_code && (
@@ -309,27 +294,35 @@ function ScaleAnalyticsContent() {
             </div>
           )}
 
-          {/* 2 Summary Cards Side by Side */}
           <div className="grid gap-4 lg:grid-cols-2">
-            <FacultyDistributionCard
-              items={byFaculty?.items ?? []}
-              selectedFaculty={filters.faculty_code ?? ''}
-              onSelectFaculty={(code) => {
-                changeFilter('faculty_code', code)
-                if (code) setTab('major')
-              }}
-            />
-            <StatusAndCohortCard
-              uniqueStudents={
-                uniqueStudents?.availability_status === 'AVAILABLE' ? uniqueStudents.value : null
-              }
-              activeStudents={
-                activeStudents?.availability_status === 'AVAILABLE' ? activeStudents.value : null
-              }
-              cohorts={byCohort?.items ?? []}
-              selectedCohort={filters.year_label ?? ''}
-              onSelectCohort={(code) => changeFilter('year_label', code)}
-            />
+            <Card title="Khoa nào đông sinh viên nhất?" subtitle="Số sinh viên theo khoa">
+              {facultyChart ? (
+                <DecisionChartView
+                  variant="columns"
+                  chart={facultyChart}
+                  minBars={1}
+                  onBarClick={(label) => {
+                    const code = byFaculty?.items.find((i) => i.label === label)?.key
+                    if (code) {
+                      changeFilter('faculty_code', filters.faculty_code === code ? '' : code)
+                      setTab('major')
+                    }
+                  }}
+                />
+              ) : (
+                <EmptyState title="Chưa có dữ liệu phân bổ theo khoa" />
+              )}
+            </Card>
+            <Card
+              title="Khóa mới tuyển nhiều hay ít hơn?"
+              subtitle="Số sinh viên theo khóa tuyển sinh"
+            >
+              {cohortChart ? (
+                <DecisionChartView variant="columns" chart={cohortChart} minBars={1} />
+              ) : (
+                <EmptyState title="Chưa có dữ liệu khóa tuyển sinh" />
+              )}
+            </Card>
           </div>
 
           {/* Detailed Analysis Workspace */}

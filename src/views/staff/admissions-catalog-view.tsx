@@ -632,7 +632,7 @@ function CatalogWorkspace() {
             className="inline-flex items-center gap-2 rounded-lg bg-[#BE123C] px-3.5 py-2 text-sm font-medium text-white hover:bg-[#9F1239]"
           >
             <Upload className="size-4" aria-hidden="true" />
-            Nhập dữ liệu
+            Nạp dữ liệu
           </Link>
         }
       />

@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useSearchParams } from 'next/navigation'
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
@@ -18,6 +18,7 @@ import {
   API_AnalyzeStaffImport,
   API_ConfirmImportProfile,
   API_DiscoverWorkbook,
+  API_GetStaffImportReport,
   API_GetQualityReviewAvailability,
   API_ProposeValueMapping,
   importMappingPath,
@@ -29,6 +30,7 @@ import {
   Button,
   Card,
   EmptyState,
+  PageHeader,
   ErrorState,
   Tag,
   formatDateTime,
@@ -54,13 +56,14 @@ import type {
 } from '@/types/staff-upload'
 
 import { CorrectionWorkspaceTable } from './correction-workspace-table'
-import type { CorrectionRow } from './correction-workspace-table'
 import { StaffAcademicWorkbook } from './staff-academic-workbook'
 import {
   AdmissionsUpdateDownload,
   ImportLayoutReview,
   ImportReferenceReview,
   StaffBusinessImportStatus,
+  businessImportQueryKey,
+  businessImportStageLabel,
   formatIssueMessage,
   ignoreSourceColumn,
 } from './staff-business-import'
@@ -81,8 +84,11 @@ import {
   isIngestionJobActive,
   isValidUploadFilename,
 } from './staff-helpers'
+import { RecentUploads, UploadTodoList } from './staff-upload-page-parts'
 import { StaffValueIssues } from './staff-value-issues'
 import { StaffWorkbookPlan } from './staff-workbook-plan'
+
+import type { CorrectionRow } from './correction-workspace-table'
 
 const DATASET_PAGE_SIZE = 100
 const sheetReasons: Record<string, string> = {
@@ -93,6 +99,29 @@ const sheetReasons: Record<string, string> = {
   needs_mapping: 'Cần xác nhận ánh xạ',
   incompatible_destination: 'Bỏ qua vì không phù hợp bộ tiếp nhận',
   invalid_header: 'Cần kiểm tra dòng tiêu đề',
+}
+
+/** Gợi ý cách sửa cho một sheet chưa nạp được, bằng lời của nhân viên nghiệp vụ. */
+export function sheetAdvice(
+  sheet: WorkbookDiscovery['sheets'][number],
+  domains: StaffContext['domains']
+): string | null {
+  switch (sheet.status === 'forbidden_domain' ? 'forbidden_domain' : sheet.reason) {
+    case 'forbidden_domain': {
+      const names = (sheet.foreign_domains ?? []).map((d) => domainLabel(d, domains))
+      return `Đây là dữ liệu ${names.length ? names.join(', ') : 'của phòng khác'}, tài khoản của bạn không nạp được. Gửi tệp cho phòng phụ trách.`
+    }
+    case 'empty':
+    case 'no_data':
+      return 'Sheet này không có dòng dữ liệu. Kiểm tra lại đã chọn đúng tệp chưa.'
+    case 'hidden':
+      return 'Sheet đang bị ẩn nên được bỏ qua. Bỏ ẩn sheet nếu cần nạp.'
+    case 'invalid_header':
+    case 'unrecognized_layout':
+      return 'Tên cột chưa giống mẫu nào. Dòng đầu tiên phải là tên cột: bỏ các dòng tiêu đề trang trí hoặc ô gộp phía trên, rồi chọn lại tệp.'
+    default:
+      return null
+  }
 }
 
 function workbookSheetStatus({ status, reason }: WorkbookDiscovery['sheets'][number]) {
@@ -142,14 +171,45 @@ function JobTrackerCard({
   const status = (job?.status ?? initialJob.status ?? 'QUEUED').toUpperCase()
   const active = isIngestionJobActive(status)
   const validationDetails = extractSafeValidationDetails(job.validation_report)
+  // Tệp nghiệp vụ: sau khi lưu Bronze còn làm sạch, tổng hợp và cập nhật vào hệ thống. Đọc cùng
+  // kết quả (chung cache) với StaffBusinessImportStatus để thẻ và dòng "Giai đoạn" không đứng ở
+  // "Đã tiếp nhận tệp" khi dữ liệu đã lưu xong.
+  const business = useQuery({
+    queryKey: businessImportQueryKey(jobId),
+    queryFn: () => API_GetStaffImportReport(jobId),
+    enabled: status === 'SUCCESS' && Boolean(job.import_type),
+  })
+  const businessImport =
+    status === 'SUCCESS' && Boolean(job.import_type) && !job.bronze_only && !job.quality_review
+  // Nhãn ngắn ở góc thẻ; câu đầy đủ đã có trong khung kết quả bên dưới.
+  const businessTag =
+    status === 'SUCCESS' && job.import_type
+      ? !business.data
+        ? 'Đã tiếp nhận tệp'
+        : business.data.database_committed
+          ? 'Hoàn tất'
+          : businessImportStageLabel(business.data) === 'Chưa lưu được dữ liệu'
+            ? 'Chưa lưu được'
+            : business.data.bronze_only
+              ? 'Đã tiếp nhận tệp'
+              : 'Đang xử lý'
+      : null
 
   return (
     <Card
       title="Theo dõi lần nạp"
       subtitle={`Tệp: ${job.source_table ?? '—'}`}
       right={
-        <Tag tone={statusTone(status)}>
-          {status === 'SUCCESS' && job.import_type ? 'Đã tiếp nhận tệp' : statusLabel(status)}
+        <Tag
+          tone={
+            businessTag === 'Chưa lưu được'
+              ? 'rose'
+              : businessTag === 'Đang xử lý'
+                ? 'amber'
+                : statusTone(status)
+          }
+        >
+          {businessTag ?? statusLabel(status)}
         </Tag>
       }
     >
@@ -199,7 +259,9 @@ function JobTrackerCard({
           </div>
         )}
 
-        {status === 'SUCCESS' && (
+        {/* Tệp nghiệp vụ: kết quả và các bước nằm trong StaffBusinessImportStatus, không lặp lại
+            khung "Đã lưu tệp" ở đây. */}
+        {status === 'SUCCESS' && !businessImport && (
           <div
             role="status"
             className="flex items-start gap-2 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-emerald-900"
@@ -223,7 +285,16 @@ function JobTrackerCard({
           </div>
         )}
 
-        {status === 'SUCCESS' && job.import_type && <StaffBusinessImportStatus jobId={jobId} />}
+        {status === 'SUCCESS' && job.import_type && (
+          <StaffBusinessImportStatus
+            jobId={jobId}
+            rows={{
+              read: job.rows_read ?? 0,
+              written: job.rows_written ?? 0,
+              rejected: job.rows_rejected ?? 0,
+            }}
+          />
+        )}
 
         {(status === 'FAILED' || status === 'REJECTED') && (
           <div
@@ -254,16 +325,22 @@ function JobTrackerCard({
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-[11px] text-slate-500">
           <span>
-            Giai đoạn:{' '}
-            <strong className="text-slate-700">
-              {status === 'SUCCESS' ? 'Đã tiếp nhận tệp' : statusLabel(job.stage ?? status)}
-            </strong>{' '}
-            · Tạo lúc: {formatDateTime(job.created_at)}
+            {/* Tệp nghiệp vụ: các bước xử lý đã hiện ở khung kết quả, không lặp lại ở đây. */}
+            {!businessTag && (
+              <>
+                Giai đoạn:{' '}
+                <strong className="text-slate-700">
+                  {status === 'SUCCESS' ? 'Đã tiếp nhận tệp' : statusLabel(job.stage ?? status)}
+                </strong>{' '}
+                ·{' '}
+              </>
+            )}
+            Tạo lúc: {formatDateTime(job.created_at)}
             {active && ' · Tự động cập nhật mỗi 4 giây'}
           </span>
           <Link
             href={`${dataAdmin ? '/data/ingestion' : '/staff/ingestion'}?jobId=${job.ingestion_job_id}`}
-            className="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:underline"
+            className="inline-flex items-center gap-1 font-semibold text-[#BE123C] hover:text-[#9F1239] hover:underline"
           >
             <History className="size-3.5" aria-hidden="true" />
             Xem trong lịch sử nạp dữ liệu
@@ -292,10 +369,17 @@ function UploadContent({
   dataAdmin?: boolean
 }) {
   const [workbookRunning, setWorkbookRunning] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  // Đã nhận ra tệp thì thu gọn hai ô chọn; "Đổi" mở lại.
+  const [showPickers, setShowPickers] = useState(false)
   const queryClient = useQueryClient()
   const hasMultipleDomains = context.domains.length > 1 || context.default_domain == null
   const datasetDomain = hasMultipleDomains ? undefined : (context.default_domain as UploadDomain)
-  const [selectedDatasetId, setSelectedDatasetId] = useState('')
+  // "Nạp lại" / "Nạp mới" ở trang Tổng quan mở trang này với ?dataset_id=… để chọn sẵn bộ dữ liệu.
+  const searchParams = useSearchParams()
+  const [selectedDatasetId, setSelectedDatasetId] = useState(
+    () => searchParams?.get('dataset_id') ?? ''
+  )
   const [manualSheet, setManualSheet] = useState('')
   const [selectedWorkflow, setSelectedWorkflow] = useState('')
   const [dateFormat, setDateFormat] = useState<StaffImportDateFormat>('%Y-%m-%d')
@@ -391,6 +475,24 @@ function UploadContent({
     (discovery?.kind === 'mixed' ||
       (discovery?.kind === 'needs_review' &&
         discovery.sheets.filter((sheet) => sheet.candidates.length > 0).length > 1))
+  // Trường hợp đơn giản (một sheet nhận ra được, hoặc tệp không khớp bộ đã chọn) chỉ cần một dòng;
+  // nhiều sheet, cần ánh xạ hay xác nhận thì vẫn hiện bảng chi tiết bên dưới.
+  const recognizedSheet = discovery?.sheets.find((sheet) => sheet.status === 'recognized')
+  const recognizedLabel = recognizedSheet?.candidates
+    .map((id) => workflowsQuery.data?.find((entry) => entry.import_type === id)?.label ?? id)
+    .join(', ')
+  const simpleDiscovery: 'recognized' | 'mismatch' | null =
+    !discovery || manualSheet
+      ? null
+      : discovery.kind === 'single' &&
+          recognizedSheet &&
+          !discovery.sheets.some((sheet) => sheet.reason === 'needs_mapping')
+        ? 'recognized'
+        : discovery.kind === 'none' &&
+            selectedDatasetId &&
+            discovery.sheets.some((sheet) => sheet.reason === 'incompatible_destination')
+          ? 'mismatch'
+          : null
 
   useEffect(() => {
     if (
@@ -415,8 +517,14 @@ function UploadContent({
     )
     const explicit = destinations.filter((dataset) => dataset.upload_import_types?.includes(id))
     const suggestions = explicit.length ? explicit : destinations
-    const [destination] = suggestions
-    if (!selectedDatasetId && suggestions.length === 1 && destination) {
+    // Nhiều bộ dữ liệu cùng nhận loại tệp này (vd. Khung chương trình và Chương trình đào tạo):
+    // chọn bộ có tên trùng tên sheet, nếu chỉ có đúng một bộ như vậy.
+    const sameName = suggestions.filter(
+      (dataset) => normalizeName(dataset.dataset_name) === normalizeName(first.name)
+    )
+    const destination =
+      suggestions.length === 1 ? suggestions[0] : sameName.length === 1 ? sameName[0] : undefined
+    if (!selectedDatasetId && destination) {
       setSelectedDatasetId(String(destination.dataset_id))
     } else if (
       selectedDatasetId &&
@@ -746,6 +854,28 @@ function UploadContent({
       <StaffAccessDeniedState />
     )
   }
+  const collapsePickers =
+    simpleDiscovery === 'recognized' &&
+    Boolean(selectedDataset) &&
+    Boolean(workflow) &&
+    !showPickers
+  // Tệp khớp công việc của bộ khác: tìm bộ dữ liệu nhận công việc đó để gợi ý "Nạp vào bộ …".
+  const mismatchTarget = (() => {
+    if (simpleDiscovery !== 'mismatch') return null
+    for (const sheet of discovery?.sheets ?? []) {
+      for (const id of sheet.matching_workflows ?? []) {
+        const contract = workflowsQuery.data?.find(
+          (item) => item.enabled && item.import_type === id
+        )
+        if (!contract) continue
+        const targets = datasets.filter((dataset) => datasetAllowsWorkflow(dataset, contract))
+        const explicit = targets.filter((dataset) => dataset.upload_import_types?.includes(id))
+        const dataset = (explicit.length ? explicit : targets)[0]
+        if (dataset) return { label: contract.label, workflow: id, dataset }
+      }
+    }
+    return null
+  })()
 
   const canReviewQuality =
     qualityAvailability.data?.eligible === true &&
@@ -854,6 +984,20 @@ function UploadContent({
     })
   }
 
+  const chooseFile = (file: File | null) => {
+    setShowPickers(false)
+    setSelectedFile(file)
+    setManualSheet('')
+    setFileSelection((value) => value + 1)
+    setCheckedUpload(null)
+    setExcelSheetName('')
+    setExcelSheetGroup([])
+    clearMapping()
+    setValidationError(file ? validateFile(file) : null)
+    setUploadProgress(null)
+  }
+  const extensions = context.accepted_extensions.map((ext) => ext.replace(/^\./, '').toUpperCase())
+
   return (
     <div className="space-y-4">
       <form
@@ -866,43 +1010,95 @@ function UploadContent({
           <p id="upload-file-label" className="text-xs font-semibold text-slate-700">
             Tệp dữ liệu *
           </p>
-          <div className="flex h-10 items-center gap-2">
-            <Button
-              variant="outline"
-              disabled={pending}
-              onClick={() => fileInputRef.current?.click()}
-              aria-describedby="upload-file-label"
-              className="h-10 shrink-0 hover:border-primary/30 hover:bg-primary/5 hover:text-primary"
-              icon={<FileUp className="size-3.5" aria-hidden="true" />}
-            >
-              Chọn tệp
-            </Button>
-            <span
-              aria-live="polite"
-              title={selectedFile?.name}
-              className="truncate text-xs text-slate-600"
-            >
-              {selectedFile?.name}
-            </span>
-            {selectedFile && !pending && (
-              <Button
-                variant="ghost"
-                aria-label="Bỏ chọn tệp"
-                title="Bỏ chọn tệp"
-                onClick={() => {
-                  setSelectedFile(null)
-                  setManualSheet('')
-                  setCheckedUpload(null)
-                  setExcelSheetName('')
-                  setExcelSheetGroup([])
-                  clearMapping()
-                  if (fileInputRef.current) {
-                    fileInputRef.current.value = ''
-                  }
-                }}
-                className="size-9 shrink-0 p-0 hover:text-rose-600"
-                icon={<X className="size-4" aria-hidden="true" />}
-              />
+          {/* Vùng kéo thả: bấm hoặc thả tệp vào. Khi đã có tệp, thu gọn thành một dòng tên tệp. */}
+          <div
+            role="group"
+            aria-label="Vùng thả tệp"
+            data-testid="upload-dropzone"
+            onDragOver={(event) => {
+              if (pending) return
+              event.preventDefault()
+              setDragging(true)
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(event) => {
+              event.preventDefault()
+              setDragging(false)
+              if (pending) return
+              const file = event.dataTransfer.files?.[0]
+              if (file) chooseFile(file)
+            }}
+            className={`rounded-xl border-2 border-dashed transition-colors ${
+              dragging
+                ? 'border-[#BE123C] bg-rose-50'
+                : selectedFile
+                  ? 'border-slate-200 bg-white'
+                  : 'border-slate-300 bg-white hover:border-[#BE123C]/50'
+            } ${selectedFile ? 'px-3 py-2' : 'px-4 py-6 text-center'}`}
+          >
+            {!selectedFile ? (
+              <div className="flex flex-col items-center gap-2">
+                <FileUp className="size-7 text-slate-400" aria-hidden="true" />
+                <p className="text-sm text-slate-700">
+                  Kéo tệp vào đây hoặc{' '}
+                  <Button
+                    variant="outline"
+                    disabled={pending}
+                    onClick={() => fileInputRef.current?.click()}
+                    aria-describedby="upload-file-label"
+                    className="ml-1 h-8 hover:border-primary/30 hover:bg-primary/5 hover:text-primary"
+                  >
+                    Chọn tệp
+                  </Button>
+                </p>
+                <p className="text-xs text-slate-500">
+                  {extensions.join(', ')} · tối đa{' '}
+                  {Math.round(context.max_file_bytes / 1024 / 1024)} MB
+                </p>
+              </div>
+            ) : (
+              <div className="flex min-h-9 items-center gap-2">
+                <FileUp className="size-4 shrink-0 text-slate-500" aria-hidden="true" />
+                <span
+                  aria-live="polite"
+                  title={selectedFile.name}
+                  className="min-w-0 flex-1 text-sm font-medium text-slate-800 [overflow-wrap:anywhere]"
+                >
+                  {selectedFile.name}
+                  <span className="ml-2 text-xs font-normal text-slate-500">
+                    {formatBytes(selectedFile.size)}
+                  </span>
+                </span>
+                {!pending && (
+                  <Button
+                    variant="outline"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="h-8 shrink-0 text-xs"
+                  >
+                    Đổi tệp
+                  </Button>
+                )}
+                {!pending && (
+                  <Button
+                    variant="ghost"
+                    aria-label="Bỏ chọn tệp"
+                    title="Bỏ chọn tệp"
+                    onClick={() => {
+                      setSelectedFile(null)
+                      setManualSheet('')
+                      setCheckedUpload(null)
+                      setExcelSheetName('')
+                      setExcelSheetGroup([])
+                      clearMapping()
+                      if (fileInputRef.current) {
+                        fileInputRef.current.value = ''
+                      }
+                    }}
+                    className="size-9 shrink-0 p-0 hover:text-rose-600"
+                    icon={<X className="size-4" aria-hidden="true" />}
+                  />
+                )}
+              </div>
             )}
           </div>
           <input
@@ -912,22 +1108,11 @@ function UploadContent({
             aria-labelledby="upload-file-label"
             accept={context.accepted_extensions.join(',')}
             disabled={pending}
-            onChange={(event) => {
-              const file = event.target.files?.[0] ?? null
-              setSelectedFile(file)
-              setManualSheet('')
-              setFileSelection((value) => value + 1)
-              setCheckedUpload(null)
-              setExcelSheetName('')
-              setExcelSheetGroup([])
-              clearMapping()
-              setValidationError(file ? validateFile(file) : null)
-              setUploadProgress(null)
-            }}
+            onChange={(event) => chooseFile(event.target.files?.[0] ?? null)}
           />
         </div>
 
-        {!isMixedWorkbook && !discovery?.legacy_relational && (
+        {!isMixedWorkbook && !discovery?.legacy_relational && !collapsePickers && (
           <div className="min-w-0 space-y-1.5">
             <label htmlFor="upload-dataset" className="block text-xs font-semibold text-slate-700">
               Bộ dữ liệu tiếp nhận *
@@ -939,6 +1124,8 @@ function UploadContent({
               required
               value={selectedDataset ? selectedDatasetId : ''}
               onChange={(event) => {
+                // Người dùng tự chọn: giữ hai ô mở, không thu gọn dưới tay họ.
+                setShowPickers(true)
                 setSelectedDatasetId(event.target.value)
                 setSelectedWorkflow('')
                 setExcelSheetName(manualSheet)
@@ -976,7 +1163,7 @@ function UploadContent({
 
         {!isMixedWorkbook && !discovery?.legacy_relational && selectedDataset && (
           <div className="min-w-0 space-y-1.5">
-            {workflows.length > 1 && (
+            {workflows.length > 1 && !collapsePickers && (
               <>
                 <label
                   htmlFor="upload-workflow"
@@ -990,6 +1177,7 @@ function UploadContent({
                   disabled={workflows.length === 0 || pending}
                   value={workflow?.import_type ?? ''}
                   onChange={(event) => {
+                    setShowPickers(true)
                     setSelectedWorkflow(event.target.value)
                     setExcelSheetGroup([])
                     setCheckedUpload(null)
@@ -1051,7 +1239,79 @@ function UploadContent({
             )}
           </p>
         )}
-        {discovery && (
+        {discovery && simpleDiscovery === 'recognized' && recognizedSheet && (
+          <p
+            role="status"
+            data-testid="discovery-line"
+            className="flex items-start gap-2 text-sm text-slate-700"
+          >
+            <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              Hệ thống nhận ra: <strong className="text-slate-900">{recognizedLabel}</strong>
+              {selectedDataset && (
+                <>
+                  {' '}
+                  · nạp vào bộ{' '}
+                  <strong className="text-slate-900">{selectedDataset.dataset_name}</strong>
+                </>
+              )}
+              {!discoveryIsCsv && (
+                <span className="text-slate-500"> · sheet {recognizedSheet.name}</span>
+              )}
+            </span>
+            {collapsePickers && !pending && (
+              <button
+                type="button"
+                className="shrink-0 text-xs font-semibold text-[#BE123C] hover:underline"
+                onClick={() => setShowPickers(true)}
+              >
+                Đổi
+              </button>
+            )}
+          </p>
+        )}
+        {discovery && simpleDiscovery === 'mismatch' && (
+          <div
+            role="alert"
+            data-testid="discovery-line"
+            className="flex flex-wrap items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-[#9F1239]"
+          >
+            <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              {mismatchTarget ? (
+                <>
+                  Tệp này là <strong>{mismatchTarget.label}</strong>, thuộc bộ{' '}
+                  <strong>{mismatchTarget.dataset.dataset_name}</strong>, không phải bộ{' '}
+                  <strong>{selectedDataset?.dataset_name ?? 'đã chọn'}</strong>.
+                </>
+              ) : (
+                <>
+                  Tệp này không khớp bộ dữ liệu{' '}
+                  <strong>{selectedDataset?.dataset_name ?? 'đã chọn'}</strong>.
+                </>
+              )}
+            </span>
+            <Button
+              variant="outline"
+              className="h-8 text-xs"
+              onClick={() => {
+                if (mismatchTarget) {
+                  setSelectedDatasetId(String(mismatchTarget.dataset.dataset_id))
+                  setSelectedWorkflow(mismatchTarget.workflow)
+                } else {
+                  setSelectedDatasetId('')
+                  setSelectedWorkflow('')
+                }
+                lastDefaultDiscovery.current = null
+              }}
+            >
+              {mismatchTarget
+                ? `Nạp vào bộ ${mismatchTarget.dataset.dataset_name}`
+                : 'Để hệ thống tự chọn bộ dữ liệu'}
+            </Button>
+          </div>
+        )}
+        {discovery && !simpleDiscovery && (
           <section aria-label="Nhận diện tệp" className="space-y-2 rounded-md border p-3 text-sm">
             <p className="font-semibold">
               {discoveryIsCsv
@@ -1102,6 +1362,11 @@ function UploadContent({
                         .join(', ')}
                     </>
                   )}
+                  {sheetAdvice(item, context.domains) && (
+                    <p className="mt-0.5 text-xs text-slate-600">
+                      {sheetAdvice(item, context.domains)}
+                    </p>
+                  )}
                   {item.reason === 'needs_mapping' && selectedDataset && (
                     <>
                       {item.candidates.map((id) => {
@@ -1112,11 +1377,14 @@ function UploadContent({
                             <ul className="list-disc pl-5">
                               {item.mapping_issues?.[id]?.map((issue, index) => (
                                 <li key={index}>
-                                  {contract.fields.find((field) => field.name === issue.field)
-                                    ?.aliases[0] ?? issue.field}
-                                  {issue.columns?.length
-                                    ? ` · Cột cạnh tranh: ${issue.columns.join(', ')}`
-                                    : ' · Chưa có cột nguồn'}
+                                  {(() => {
+                                    const name =
+                                      contract.fields.find((field) => field.name === issue.field)
+                                        ?.aliases[0] ?? issue.field
+                                    return issue.columns?.length
+                                      ? `Các cột ${issue.columns.join(', ')} đều có thể là “${name}”. Bấm xác nhận để chọn cột đúng.`
+                                      : `Thiếu cột “${name}”. Thêm cột này vào tệp rồi chọn lại tệp.`
+                                  })()}
                                 </li>
                               ))}
                             </ul>
@@ -1290,30 +1558,30 @@ function UploadContent({
           ? null
           : currentCheck &&
             valueIssues.length > 0 && (
-            <section
-              aria-label="Lỗi giá trị"
-              className="space-y-2 rounded-md border border-rose-200 p-3 text-sm"
-            >
-              <p role="alert" className="font-semibold">
-                Cần kiểm tra các giá trị sau
-              </p>
-              <ul className="max-h-48 list-disc space-y-1 overflow-auto pl-4">
-                {valueIssues.map((item, index) => (
-                  <li key={index}>
-                    <span>
-                      {item.sheet ? `Sheet ${item.sheet} · ` : ''}Dòng {item.row_number ?? '—'}
-                    </span>
-                    <p>
-                      <strong>{item.column || item.field_label || 'Dữ liệu trong tệp'}</strong>
-                      {item.value !== undefined && <> “{item.value}”</>}
-                      {' · '}
-                      {formatIssueMessage(item.code, item.message)}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+              <section
+                aria-label="Lỗi giá trị"
+                className="space-y-2 rounded-md border border-rose-200 p-3 text-sm"
+              >
+                <p role="alert" className="font-semibold">
+                  Cần kiểm tra các giá trị sau
+                </p>
+                <ul className="max-h-48 list-disc space-y-1 overflow-auto pl-4">
+                  {valueIssues.map((item, index) => (
+                    <li key={index}>
+                      <span>
+                        {item.sheet ? `Sheet ${item.sheet} · ` : ''}Dòng {item.row_number ?? '—'}
+                      </span>
+                      <p>
+                        <strong>{item.column || item.field_label || 'Dữ liệu trong tệp'}</strong>
+                        {item.value !== undefined && <> “{item.value}”</>}
+                        {' · '}
+                        {formatIssueMessage(item.code, item.message)}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
 
         {currentCheck &&
           !uploadValidationIssues.length &&
@@ -1428,7 +1696,8 @@ function UploadContent({
           />
         )}
 
-        {selectedFile && (
+        {/* "Nâng cao" chỉ cần cho CSV (bảng mã, dấu phân cách); Excel đọc được trực tiếp. */}
+        {selectedFile && discoveryIsCsv && (
           <details className="rounded-md border bg-slate-50 px-3" inert={pending}>
             <summary className="py-2.5 text-sm font-medium">
               Nâng cao{customizeParser ? ' · Đang dùng cấu hình tùy chỉnh' : ''}
@@ -1625,7 +1894,9 @@ function UploadContent({
 
         {!isMixedWorkbook && !discovery?.legacy_relational && (
           <Button
-            disabled={uploadUnavailable || foreignOnly || discovery?.kind === 'none'}
+            disabled={
+              !selectedFile || uploadUnavailable || foreignOnly || discovery?.kind === 'none'
+            }
             loading={pending}
             type="submit"
             variant={canSubmit || uploadMutation.isPending ? 'positive' : 'primary'}
@@ -1689,6 +1960,10 @@ function UploadContent({
   )
 }
 
+function normalizeName(value: string) {
+  return value.normalize('NFC').trim().toLowerCase().replace(/\s+/g, ' ')
+}
+
 export function StaffUploadDialog() {
   const [open, setOpen] = useState(false)
   const workbookRunning = useRef(false)
@@ -1697,7 +1972,15 @@ export function StaffUploadDialog() {
     pathname === ASK_AI_PATHS.STAFF ||
     pathname === '/staff' ||
     pathname === '/staff/upload' ||
-    pathname === '/staff/academic/teaching'
+    pathname === '/staff/academic/teaching' ||
+    // Trang Sinh viên có nút Nạp dữ liệu màu đỏ trên tiêu đề, chọn sẵn bộ Sinh viên.
+    pathname === '/staff/academic/structure' ||
+    pathname === '/staff/academic/grades' ||
+    pathname === '/staff/academic/curriculum' ||
+    // Hồ sơ cá nhân không phải nơi nạp dữ liệu; nút nổi còn che nút "Thu hồi".
+    pathname === '/staff/profile' ||
+    // Chi tiết tệp có nút "Nạp lại tệp này"; nút nổi che dòng cuối trang.
+    pathname?.startsWith('/staff/files/')
   )
     return null
 
@@ -1741,11 +2024,31 @@ export function StaffUploadDialog() {
 }
 
 export function StaffUploadPage({ dataAdmin = false }: { dataAdmin?: boolean } = {}) {
+  // "Nạp lại" trong danh sách việc mở lại trang với ?dataset_id=…; key mới để form chọn sẵn bộ đó.
+  const datasetParam = useSearchParams()?.get('dataset_id') ?? ''
   return (
-    <StaffContextGate showAssignmentBanner={false}>
-      {(context) => (
-        <UploadContent context={context} onRunningChange={() => undefined} dataAdmin={dataAdmin} />
-      )}
-    </StaffContextGate>
+    <div className="space-y-5">
+      <PageHeader
+        title="Nạp dữ liệu"
+        description="Tải tệp Excel hoặc CSV lên. Hệ thống nhận ra loại dữ liệu, kiểm tra từng dòng rồi mới lưu."
+        icon={<Upload />}
+      />
+      <StaffContextGate showAssignmentBanner={false}>
+        {(context) => (
+          <>
+            {!dataAdmin && <UploadTodoList domain={context.default_domain ?? null} />}
+            <section className="rounded-2xl border bg-card p-4 sm:p-5" aria-label="Tải tệp lên">
+              <UploadContent
+                key={datasetParam}
+                context={context}
+                onRunningChange={() => undefined}
+                dataAdmin={dataAdmin}
+              />
+            </section>
+            <RecentUploads dataAdmin={dataAdmin} />
+          </>
+        )}
+      </StaffContextGate>
+    </div>
   )
 }

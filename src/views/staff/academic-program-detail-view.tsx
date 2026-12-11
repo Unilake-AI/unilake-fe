@@ -8,13 +8,9 @@ import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, BookOpen } from 'lucide-react'
 
 import { http } from '@/api/http'
+import { API_StaffCurriculumSummary } from '@/api/staff/academic-summaries'
 import { filterControlClassName } from '@/components/page/filter-bar'
-import {
-  Card,
-  EmptyState,
-  ErrorState,
-  LoadingState,
-} from '@/components/page/page-parts'
+import { Card, EmptyState, ErrorState, LoadingState } from '@/components/page/page-parts'
 import { cn } from '@/lib/utils'
 
 import { StaffContextGate } from './staff-context-gate'
@@ -37,6 +33,17 @@ export function AcademicProgramDetailView({ programCode }: { programCode: string
 function ProgramDetailWorkspace({ programCode }: { programCode: string }) {
   const [tab, setTab] = useState<'overview' | 'curricula' | 'students'>('curricula')
   const [selectedCurriculum, setSelectedCurriculum] = useState('')
+
+  // Tóm tắt dùng chung với trang danh sách (đã có sẵn trong bộ nhớ đệm khi bấm từ đó): tín chỉ,
+  // số khung, số sinh viên hiện ngay mà không phải chờ các lời gọi chi tiết.
+  const summary = useQuery({
+    queryKey: ['staff-curriculum-summary'],
+    queryFn: API_StaffCurriculumSummary,
+  })
+  const program = summary.data?.programs.find((p) => p.program_code === programCode)
+  const courseCredits = new Map(
+    (summary.data?.courses ?? []).map((c) => [c.course_code, c.credits] as const)
+  )
 
   const detail = useQuery({
     queryKey: ['academic-program-detail', programCode],
@@ -78,11 +85,14 @@ function ProgramDetailWorkspace({ programCode }: { programCode: string }) {
 
   const curriculumCourses = useQuery({
     queryKey: ['academic-program-curriculum-courses', activeCurriculumId],
+    // Phải đi qua quan hệ của khung: danh sách curriculum-courses bỏ qua tham số curriculum_id
+    // và trả về học phần của mọi khung.
     queryFn: async () =>
       (
-        await http.get<Page>('/staff/business/academic/curriculum-courses', {
-          params: { limit: 100, curriculum_id: activeCurriculumId },
-        })
+        await http.get<Page>(
+          `/staff/business/academic/curricula/${encodeURIComponent(activeCurriculumId)}/relations/curriculum-courses`,
+          { params: { limit: 100 } }
+        )
       ).data,
     enabled: Boolean(activeCurriculumId) && tab === 'curricula',
   })
@@ -119,10 +129,10 @@ function ProgramDetailWorkspace({ programCode }: { programCode: string }) {
           </div>
           <div>
             <h1 className="text-xl font-bold text-[#172033]">
-              {str(item?.program_name || item?.name || programCode)}
+              {str(program?.program_name || item?.program_name || item?.name || programCode)}
             </h1>
             <p className="mt-0.5 text-xs text-slate-500">
-              {[programCode, str(item?.faculty_name || item?.faculty_code)]
+              {[programCode, str(program?.faculty_name || item?.faculty_name || item?.faculty_code)]
                 .filter(Boolean)
                 .join(' · ')}
             </p>
@@ -133,19 +143,26 @@ function ProgramDetailWorkspace({ programCode }: { programCode: string }) {
           <div>
             <p className="text-xs text-slate-500">Tổng tín chỉ</p>
             <p className="mt-0.5 text-base font-bold text-[#172033]">
-              {str(item?.total_credits) || '—'}
+              {program
+                ? program.courses
+                  ? `${program.credits} tín chỉ`
+                  : 'Chưa có học phần'
+                : '—'}
             </p>
+            {program?.courses ? (
+              <p className="text-xs text-slate-500">{program.courses} học phần trong khung</p>
+            ) : null}
           </div>
           <div>
             <p className="text-xs text-slate-500">Khung đào tạo</p>
             <p className="mt-0.5 text-base font-bold tabular-nums text-[#172033]">
-              {curricula.data?.total ?? '—'}
+              {program?.curricula ?? curricula.data?.total ?? '—'}
             </p>
           </div>
           <div>
             <p className="text-xs text-slate-500">Sinh viên</p>
             <p className="mt-0.5 text-base font-bold tabular-nums text-[#172033]">
-              {students.data?.total ?? '—'}
+              {program?.students ?? students.data?.total ?? '—'}
             </p>
           </div>
         </div>
@@ -242,21 +259,41 @@ function ProgramDetailWorkspace({ programCode }: { programCode: string }) {
 
                 {curriculumCourses.isPending ? (
                   <LoadingState />
+                ) : curriculumCourses.isError ? (
+                  <ErrorState
+                    message="Không tải được học phần của khung này."
+                    onRetry={() => void curriculumCourses.refetch()}
+                  />
                 ) : semesterMap.size === 0 ? (
                   <EmptyState title="Chưa có học phần trong khung đào tạo này" />
                 ) : (
                   <div className="space-y-3">
                     {Array.from(semesterMap.entries()).map(([sem, rows]) => (
                       <div key={sem} className="rounded-xl border border-slate-200 p-4">
-                        <h3 className="mb-2 text-sm font-bold text-[#172033]">{sem}</h3>
+                        <h3 className="mb-2 flex justify-between text-sm font-bold text-[#172033]">
+                          {sem}
+                          <span className="text-xs font-semibold text-slate-500">
+                            {rows.length} học phần ·{' '}
+                            {rows.reduce(
+                              (sum, r) => sum + (courseCredits.get(str(r.course_code)) ?? 0),
+                              0
+                            )}{' '}
+                            tín chỉ
+                          </span>
+                        </h3>
                         <ul className="divide-y divide-slate-100 text-sm">
                           {rows.map((r, idx) => (
                             <li key={idx} className="flex items-center justify-between py-2">
                               <span>
-                                {idx + 1}. {str(r.course_name || r.course_code)}
+                                {idx + 1}. {str(r.course_name || r.course_code)}{' '}
+                                <span className="font-mono text-xs text-slate-500">
+                                  {str(r.course_code)}
+                                </span>
                               </span>
                               <span className="text-xs font-semibold text-slate-500">
-                                {r.credit_hours != null ? `${str(r.credit_hours)} TC` : '—'}
+                                {courseCredits.has(str(r.course_code))
+                                  ? `${courseCredits.get(str(r.course_code))} tín chỉ`
+                                  : '—'}
                               </span>
                             </li>
                           ))}
@@ -276,7 +313,10 @@ function ProgramDetailWorkspace({ programCode }: { programCode: string }) {
           {students.isPending ? (
             <LoadingState />
           ) : students.isError ? (
-            <ErrorState message="Không thể tải sinh viên." onRetry={() => void students.refetch()} />
+            <ErrorState
+              message="Không thể tải sinh viên."
+              onRetry={() => void students.refetch()}
+            />
           ) : !students.data?.items.length ? (
             <EmptyState title="Chưa có sinh viên thuộc chương trình này" />
           ) : (

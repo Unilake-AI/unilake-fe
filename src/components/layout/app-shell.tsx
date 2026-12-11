@@ -58,11 +58,12 @@ const ICON_BY_NAME: Record<string, ComponentType<{ className?: string }>> = {
   Workflow,
 }
 
-const WORKSPACE_LABELS: Record<RoleWorkspace, string> = {
+// Quản lý không hiện nhãn phụ tiếng Anh trên thanh trên cùng (chỉ còn tên phòng).
+const WORKSPACE_LABELS: Record<RoleWorkspace, string | undefined> = {
   ADMIN: 'Admin Workspace',
   DATA_ADMIN: 'Data Workspace',
-  MANAGER: 'Manager Workspace',
-  STAFF: 'Staff Workspace',
+  MANAGER: undefined,
+  STAFF: undefined,
   VIEWER: 'Viewer Workspace',
 }
 

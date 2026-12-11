@@ -1,7 +1,7 @@
-import { ManagerAnalyticsWorkspace } from '@/views/manager/manager-analytics-workspace'
+import { AcademicCurriculumView } from '@/views/manager/academic-curriculum-view'
 
 export const metadata = { title: 'Chương trình đào tạo | UniLake AI' }
 
 export default function Page() {
-  return <ManagerAnalyticsWorkspace pageKey="academic_curriculum" />
+  return <AcademicCurriculumView />
 }

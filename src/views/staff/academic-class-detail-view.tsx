@@ -10,11 +10,10 @@ import { ArrowLeft } from 'lucide-react'
 import {
   academicItem,
   academicPage,
-  allAcademicRows,
   sectionRelations,
   teachingRoute,
 } from '@/api/staff/academic-teaching'
-import type { Assignment, Course, Enrollment, Grade, Section } from '@/api/staff/academic-teaching'
+import type { Assignment, Course, Enrollment, Section } from '@/api/staff/academic-teaching'
 import {
   Button,
   Card,
@@ -25,15 +24,16 @@ import {
   formatNumber,
 } from '@/components/page/page-parts'
 
+import { ClassSourceNote, ClassStudents } from './academic-class-students'
 import { StaffAccessDeniedState, StaffContextGate } from './staff-context-gate'
-import { displayUploadedAt } from './staff-file-details'
 
+import type { StudentFilter } from './academic-class-students'
+
+// "Sinh viên" và "Bảng điểm" gộp thành một bảng; "Nguồn dữ liệu" thành dòng ghi chú cuối trang.
 const tabs = {
   overview: 'Tổng quan',
-  enrollments: 'Sinh viên',
+  students: 'Sinh viên và điểm',
   teaching: 'Phân công giảng dạy',
-  grades: 'Bảng điểm',
-  source: 'Nguồn dữ liệu',
 } as const
 type Tab = keyof typeof tabs
 const limit = 25
@@ -54,6 +54,7 @@ export function AcademicClassDetailView({ classId }: { classId: string }) {
 
 function ClassDetailWorkspace({ classId }: { classId: string }) {
   const [tab, setTab] = useState<Tab>('overview')
+  const [studentFilter, setStudentFilter] = useState<StudentFilter>('all')
   const detail = useQuery({
     queryKey: ['teaching-section', classId],
     queryFn: ({ signal }) =>
@@ -98,12 +99,21 @@ function ClassDetailWorkspace({ classId }: { classId: string }) {
             ))}
           </nav>
           <Card title={tabs[tab]}>
-            {tab === 'overview' || tab === 'source' ? (
-              <SectionOverview section={section} source={tab === 'source'} />
+            {tab === 'overview' ? (
+              <SectionOverview
+                section={section}
+                onMissing={() => {
+                  setStudentFilter('missing')
+                  setTab('students')
+                }}
+              />
+            ) : tab === 'students' ? (
+              <ClassStudents section={section} filter={studentFilter} onFilter={setStudentFilter} />
             ) : (
               <SectionRecords key={tab} section={section} tab={tab} />
             )}
           </Card>
+          <ClassSourceNote />
         </>
       ) : (
         <EmptyState title="Không tìm thấy lớp học phần" />
@@ -157,7 +167,7 @@ function SectionFacts({ section }: { section: Section }) {
   )
 }
 
-function SectionOverview({ section, source }: { section: Section; source: boolean }) {
+function SectionOverview({ section, onMissing }: { section: Section; onMissing: () => void }) {
   const path = sectionRelations(section.class_id)
   const diagnostics = useQuery({
     queryKey: ['teaching-section-missing-grade', section.class_id],
@@ -167,54 +177,7 @@ function SectionOverview({ section, source }: { section: Section; source: boolea
         { limit: 1, subset: 'missing-grade' },
         signal
       ),
-    enabled: !source,
   })
-  const evidence = useQuery({
-    queryKey: ['teaching-section-evidence', section.class_id],
-    queryFn: async ({ signal }) => {
-      const page = await academicPage<Section>(
-        'classes',
-        { semester_code: section.semester_code, search: section.class_code, limit: 1 },
-        signal
-      )
-      return page.total === 1 && page.items[0]?.class_id === section.class_id
-        ? page.updated_at
-        : null
-    },
-    enabled: source,
-  })
-  if (source) {
-    return (
-      <dl className="space-y-3 text-sm">
-        <div>
-          <dt className="font-medium">Nguồn hiển thị</dt>
-          <dd className="text-muted-foreground">
-            Hồ sơ lớp học phần trong kho dữ liệu nghiệp vụ Đào tạo.
-          </dd>
-        </div>
-        <div>
-          <dt className="font-medium">Đồng bộ gần nhất</dt>
-          <dd className="text-muted-foreground">
-            {evidence.isPending ? (
-              'Đang kiểm tra…'
-            ) : evidence.isError ? (
-              <Button variant="outline" onClick={() => void evidence.refetch()}>
-                Thử tải lại biên nhận
-              </Button>
-            ) : evidence.data ? (
-              displayUploadedAt(evidence.data)
-            ) : (
-              'Chưa có thời điểm đồng bộ có thể xác minh riêng cho lớp này.'
-            )}
-          </dd>
-        </div>
-        <div>
-          <dt className="font-medium">Tệp nguồn, phiên bản và chất lượng</dt>
-          <dd className="text-muted-foreground">Chưa có bằng chứng theo từng lớp học phần.</dd>
-        </div>
-      </dl>
-    )
-  }
   return (
     <div className="space-y-4">
       <dl className="grid gap-3 text-sm sm:grid-cols-2">
@@ -239,9 +202,20 @@ function SectionOverview({ section, source }: { section: Section; source: boolea
         />
       ) : (
         diagnostics.data && (
-          <p className="rounded-md bg-muted/50 p-3 text-sm">
-            Đăng ký đến hạn thiếu điểm tổng kết ·{' '}
-            <strong>{formatNumber(diagnostics.data.total)}</strong>
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-muted/50 p-3 text-sm">
+            <span>
+              Đăng ký đến hạn thiếu điểm tổng kết ·{' '}
+              <strong>{formatNumber(diagnostics.data.total)}</strong>
+            </span>
+            {diagnostics.data.total > 0 && (
+              <button
+                type="button"
+                className="text-xs font-semibold text-[#BE123C] hover:underline"
+                onClick={onMissing}
+              >
+                Xem danh sách
+              </button>
+            )}
           </p>
         )
       )}
@@ -250,16 +224,9 @@ function SectionOverview({ section, source }: { section: Section; source: boolea
 }
 
 const columns = {
-  enrollments: ['Mã sinh viên', 'Họ và tên', 'Ngày đăng ký', 'Trạng thái'],
   teaching: ['Giảng viên', 'Vai trò', 'Từ ngày', 'Đến ngày'],
-  grades: ['Mã sinh viên', 'Họ và tên', 'Giữa kỳ', 'Cuối kỳ', 'Tổng kết', 'Điểm chữ'],
 }
 const labels: Record<string, string> = {
-  ENROLLED: 'Đã ghi danh',
-  REGISTERED: 'Đã đăng ký',
-  COMPLETED: 'Hoàn thành',
-  DROPPED: 'Đã hủy',
-  WITHDRAWN: 'Đã rút',
   PRIMARY_LECTURER: 'Giảng viên chính',
   ASSISTANT_LECTURER: 'Giảng viên hỗ trợ',
 }
@@ -271,54 +238,16 @@ async function sectionRecords(
   signal: AbortSignal
 ) {
   const path = sectionRelations(section.class_id)
-  if (tab === 'grades') {
-    // The search API does partial matching. Exact class-code filtering is required before rendering.
-    const records = await allAcademicRows<Grade>(
-      'grades',
-      { semester_code: section.semester_code, search: section.class_code },
-      signal
-    )
-    const matching = records.filter((row) => row.class_code === section.class_code)
-    return {
-      total: matching.length,
-      rows: matching.slice(offset, offset + limit).map((row) => ({
-        key: row.enrollment_grade_id,
-        values: [
-          row.student_code,
-          row.full_name,
-          row.midterm_score,
-          row.final_score,
-          row.total_score,
-          row.letter_grade,
-        ],
-      })),
-    }
-  }
-  if (tab === 'teaching') {
-    const page = await academicPage<Assignment>(`${path}/teaching`, { limit, offset }, signal)
-    return {
-      total: page.total,
-      rows: page.items.map((row) => ({
-        key: row.class_lecturer_id,
-        values: [
-          row.full_name,
-          row.teaching_role ? (labels[row.teaching_role] ?? row.teaching_role) : null,
-          row.assigned_from,
-          row.assigned_to,
-        ],
-      })),
-    }
-  }
-  const page = await academicPage<Enrollment>(`${path}/enrollments`, { limit, offset }, signal)
+  const page = await academicPage<Assignment>(`${path}/${tab}`, { limit, offset }, signal)
   return {
     total: page.total,
     rows: page.items.map((row) => ({
-      key: row.enrollment_id,
+      key: row.class_lecturer_id,
       values: [
-        row.student_code,
         row.full_name,
-        row.enrollment_date,
-        labels[row.enrollment_status] ?? row.enrollment_status,
+        row.teaching_role ? (labels[row.teaching_role.toUpperCase()] ?? row.teaching_role) : null,
+        row.assigned_from,
+        row.assigned_to,
       ],
     })),
   }

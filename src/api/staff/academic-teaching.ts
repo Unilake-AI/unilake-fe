@@ -29,6 +29,7 @@ export type Section = {
   academic_year: string
   class_status: string
   max_capacity: number | null
+  room: string | null
 }
 export type Assignment = {
   class_lecturer_id: number

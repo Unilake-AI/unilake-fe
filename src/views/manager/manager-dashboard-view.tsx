@@ -44,6 +44,7 @@ import {
   formatNumber,
 } from '@/components/page/page-parts'
 
+import { AcademicOverview } from './academic-overview'
 import { ManagerKpiCard, formatMetricDisplay } from './metric-value'
 import { ManagerGate } from './report-parts'
 
@@ -599,7 +600,11 @@ function ManagerDashboardGateContent({ context }: { context: ManagerContext }) {
           </select>
         </div>
       )}
-      <DomainDashboardContent key={domain} domain={domain} />
+      {domain === 'academic' ? (
+        <AcademicOverview key={domain} />
+      ) : (
+        <DomainDashboardContent key={domain} domain={domain} />
+      )}
     </div>
   )
 }

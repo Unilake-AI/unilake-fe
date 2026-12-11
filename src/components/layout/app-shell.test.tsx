@@ -147,7 +147,7 @@ describe('AppShell (unified sidebar + solid header)', () => {
     expect(header).toHaveClass('bg-white', 'h-16')
     expect(header.className).not.toContain('backdrop-blur')
     expect(header.className).not.toContain('bg-white/95')
-    expect(within(header).getByText('Manager Workspace')).toBeInTheDocument()
+    expect(within(header).queryByText('Manager Workspace')).not.toBeInTheDocument()
     expect(within(header).getByTestId('notifications')).toHaveAttribute('data-workspace', 'MANAGER')
 
     const nav = screen.getByRole('navigation', { name: 'Điều hướng Manager' })
