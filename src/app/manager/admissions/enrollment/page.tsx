@@ -1,7 +1,7 @@
-import { ManagerAnalyticsWorkspace } from '@/views/manager/manager-analytics-workspace'
+import { AdmissionsEnrollmentView } from '@/views/manager/admissions/admissions-enrollment-view'
 
 export const metadata = { title: 'Phân tích nhập học | UniLake AI' }
 
 export default function Page() {
-  return <ManagerAnalyticsWorkspace pageKey="admissions_enrollment" />
+  return <AdmissionsEnrollmentView />
 }

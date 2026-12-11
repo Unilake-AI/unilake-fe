@@ -191,7 +191,7 @@ describe('UsersView (Trang quản trị tài khoản và phân quyền)', () => 
     // KPI cards (chờ summary query hoàn tất)
     expect(await screen.findByText('Tổng số tài khoản')).toBeInTheDocument()
     expect(screen.getByText('15')).toBeInTheDocument()
-    expect(screen.getByText('13')).toBeInTheDocument()
+    expect(screen.getByText('Sẵn sàng làm việc')).toBeInTheDocument()
     expect(screen.getByText('Đã khóa')).toBeInTheDocument()
   })
 
@@ -201,7 +201,7 @@ describe('UsersView (Trang quản trị tài khoản và phân quyền)', () => 
     expect(await screen.findByText('admin.main')).toBeInTheDocument()
     expect(screen.getByText('manager.ts')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Thêm \/ xem phân công/i })).not.toBeInTheDocument()
-    expect(screen.getAllByText('Đang hoạt động').length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Sẵn sàng/).length).toBeGreaterThan(0)
   })
 
   it('mở modal tạo tài khoản và cho phép tạo tài khoản mới', async () => {
@@ -352,7 +352,7 @@ describe('UsersView (Trang quản trị tài khoản và phân quyền)', () => 
     expect(await screen.findByRole('button', { name: 'Phân công' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Đã gán NV' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Gán hồ sơ' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '+ Gán hồ sơ' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Gắn hồ sơ' }))
     fireEvent.change(screen.getByPlaceholderText('vd. 102'), { target: { value: '30' } })
 
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận liên kết' }))
@@ -449,11 +449,11 @@ describe('UsersView (Trang quản trị tài khoản và phân quyền)', () => 
   it('cho phép xem tab Nhật ký kiểm toán IAM', async () => {
     renderView()
 
-    const auditTab = screen.getByRole('tab', { name: /Nhật ký kiểm toán/i })
+    const auditTab = screen.getByRole('tab', { name: /Nhật ký thay đổi quyền/i })
     fireEvent.click(auditTab)
 
     expect(
-      await screen.findByText('Nhật ký kiểm toán bảo mật (IAM Audit Logs)')
+      await screen.findByRole('heading', { name: 'Nhật ký thay đổi quyền' })
     ).toBeInTheDocument()
     expect(await screen.findByText('Tạo tài khoản')).toBeInTheDocument()
     expect(screen.getByText('Thành công')).toBeInTheDocument()
@@ -479,8 +479,13 @@ describe('UsersView (Trang quản trị tài khoản và phân quyền)', () => 
 
     renderView()
 
-    expect(await screen.findByText('Chưa phân công đơn vị')).toBeInTheDocument()
-    expect(screen.getByText('Gợi ý theo vai trò: Phòng Nhân sự')).toBeInTheDocument()
+    expect(await screen.findByTestId('admin-todos')).toHaveTextContent(
+      '1 tài khoản có vai trò nhưng chưa phân công phòng ban'
+    )
+    expect(screen.getAllByText('Chưa phân công phòng ban').length).toBeGreaterThan(0)
+    expect(
+      screen.getAllByText('Chưa vào được trang nghiệp vụ. Cần phân công vào Phòng Nhân sự.').length
+    ).toBeGreaterThan(0)
 
     fireEvent.click(screen.getByRole('button', { name: 'Phân công' }))
 

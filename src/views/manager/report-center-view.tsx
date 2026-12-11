@@ -18,6 +18,7 @@ import {
   formatDateTime,
 } from '@/components/page/page-parts'
 
+import { AdmissionsReports } from './admissions/admissions-reports-view'
 import { ManagerGate, Paging, number } from './report-parts'
 import { SemesterReportSection } from './semester-report-section'
 
@@ -73,7 +74,11 @@ export function ManagerReportCenter() {
             <PageHeader
               title="Báo cáo và thống kê"
               breadcrumb={['Quản lý phòng ban', 'Báo cáo và thống kê']}
-              description="Báo cáo định kỳ theo học kỳ và xuất danh sách chi tiết ra PDF hoặc Excel."
+              description={
+                domain === 'admissions'
+                  ? 'Báo cáo tổng hợp mùa tuyển sinh ra PDF và danh sách hồ sơ chi tiết ra Excel.'
+                  : 'Báo cáo định kỳ theo học kỳ và xuất danh sách chi tiết ra PDF hoặc Excel.'
+              }
               actions={
                 context.domains.length > 1 ? (
                   <select
@@ -92,11 +97,16 @@ export function ManagerReportCenter() {
               }
             />
             {domain === 'academic' && <SemesterReportSection />}
-            <Workspace
-              key={`${context.user_id}:${domain}`}
-              domain={domain}
-              userId={context.user_id}
-            />
+            {domain === 'admissions' ? (
+              // Tuyển sinh lọc theo năm/ngành/phương thức, không theo đợt nhập và ngày.
+              <AdmissionsReports key={context.user_id} />
+            ) : (
+              <Workspace
+                key={`${context.user_id}:${domain}`}
+                domain={domain}
+                userId={context.user_id}
+              />
+            )}
           </div>
         )
       }}
