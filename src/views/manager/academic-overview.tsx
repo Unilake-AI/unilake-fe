@@ -893,6 +893,7 @@ export function AcademicOverview() {
               <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                 <DecisionChartView
                   variant="columns"
+                  palette="rose"
                   chart={distributionChart}
                   showCaption={false}
                   minBars={1}
@@ -1006,6 +1007,7 @@ export function AcademicOverview() {
                 <div className="space-y-2">
                   <DecisionChartView
                     variant="columns"
+                    palette="rose"
                     chart={facultyChart}
                     showCaption={false}
                     minBars={1}
@@ -1049,6 +1051,7 @@ export function AcademicOverview() {
               ) : (
                 <DecisionChartView
                   variant="columns"
+                  palette="rose"
                   chart={buildClassChart(focusClasses, focusCourse)}
                   showCaption={false}
                   minBars={1}
@@ -1111,7 +1114,12 @@ export function AcademicOverview() {
               subtitle={`${TOP_N} học phần đông nhất · ${period.label}`}
             >
               {scaleChart ? (
-                <DecisionChartView variant="columns" chart={scaleChart} showCaption={false} />
+                <DecisionChartView
+                  variant="columns"
+                  palette="rose"
+                  chart={scaleChart}
+                  showCaption={false}
+                />
               ) : (
                 <Muted>Chưa có số liệu đăng ký học phần.</Muted>
               )}
@@ -1123,6 +1131,7 @@ export function AcademicOverview() {
               {studentFacultyChart ? (
                 <DecisionChartView
                   variant="columns"
+                  palette="rose"
                   chart={studentFacultyChart}
                   showCaption={false}
                   minBars={1}
