@@ -8,7 +8,6 @@ import { useQuery } from '@tanstack/react-query'
 import {
   AlertCircle,
   BookOpen,
-  Building2,
   ClipboardCheck,
   GraduationCap,
   LayoutDashboard,
@@ -349,7 +348,6 @@ function DomainDashboardContent({ domain }: { domain: DomainName }) {
       },
     ]
   }
-
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">

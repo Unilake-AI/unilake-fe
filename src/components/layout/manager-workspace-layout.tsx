@@ -48,7 +48,6 @@ const BUSINESS_ITEMS_BY_ROLE: Partial<Record<RoleCode, WorkspaceNavItem[]>> = {
   HR_MANAGER: [
     { title: 'Cơ cấu nhân sự', href: '/manager/hr/structure', icon: Network },
     { title: 'Đội ngũ giảng viên', href: '/manager/hr/lecturers', icon: Users },
-    { title: 'Trình độ chuyên môn', href: '/manager/hr/qualifications', icon: GraduationCap },
     { title: 'Phân bổ nhân sự', href: '/manager/hr/assignments', icon: ClipboardList },
   ],
 }

@@ -26,6 +26,7 @@ import {
 import type { StaffContext } from '@/types/staff-context'
 
 import { AdmissionsDashboard } from './admissions-dashboard-view'
+import { HrStaffOverview } from './hr-staff-overview'
 import { StaffAnalyticsCharts } from './staff-analytics-charts'
 import { formatIssueMessage } from './staff-business-import'
 import { StaffContextGate } from './staff-context-gate'
@@ -288,8 +289,8 @@ function DepartmentDashboard({ domain, name }: { domain: string; name: string })
   const result = useQuery({
     queryKey: ['staff-dashboard', domain, filters],
     queryFn: () => API_GetStaffDashboard(domain, filters),
-    // Đào tạo dùng trang "Việc cần làm" (staff-workboard); Tuyển sinh có trang riêng.
-    enabled: domain !== 'admissions' && domain !== 'academic',
+    // Đào tạo dùng trang "Việc cần làm" (staff-workboard); Tuyển sinh và Nhân sự có trang riêng.
+    enabled: domain !== 'admissions' && domain !== 'academic' && domain !== 'hr',
     placeholderData: (previous) => previous,
   })
   if (domain === 'admissions') {
@@ -297,6 +298,15 @@ function DepartmentDashboard({ domain, name }: { domain: string; name: string })
   }
   if (domain === 'academic') {
     return <StaffWorkboardView domain={domain} name={name} />
+  }
+  if (domain === 'hr') {
+    return (
+      <HrStaffOverview
+        name={name}
+        actionWork={<CompactActionWork domain={domain} checks={[]} />}
+        recentImports={<RecentImportsRow domain={domain} />}
+      />
+    )
   }
   const dashboard = result.data
   function change(key: string, value: string) {
