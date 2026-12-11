@@ -7,21 +7,72 @@ import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
 import { CalendarClock, LayoutDashboard, Upload, UserCheck, UserX, Users } from 'lucide-react'
 
-import { findStatChart, findStatKpi } from '@/api/shared/stats'
+import { findChart, findKpi } from '@/api/shared/hr-dashboard'
+import type { HrAssignmentAlert } from '@/api/shared/hr-dashboard'
 import {
-  API_StaffHrAssignmentMonitoring,
+  API_StaffHrAssignmentAlerts,
   API_StaffHrOverview,
-  API_StaffHrProfileCompleteness,
-} from '@/api/staff/hr-stats'
-import { StatChartCard } from '@/components/charts/stat-chart-card'
-import { StatKpiItem } from '@/components/charts/stat-kpi-item'
+  API_StaffHrProfileQuality,
+} from '@/api/staff/hr-dashboard'
+import { HrChartCard } from '@/components/charts/hr-chart-card'
+import { HrKpiItem } from '@/components/charts/hr-kpi-item'
 import { KpiStrip } from '@/components/page/kpi-strip'
-import { ErrorState, PageHeader } from '@/components/page/page-parts'
+import {
+  Card,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  PageHeader,
+  Tag,
+  formatDateTime,
+} from '@/components/page/page-parts'
 
-import { getHrStatusMeta } from './hr-helpers'
+import { formatDateDDMMYYYY } from './hr-helpers'
+
+const PREVIEW_ROWS = 5
+
+const ALERT_TONE: Record<HrAssignmentAlert['reason_code'], 'rose' | 'amber' | 'slate'> = {
+  DEPARTED_ACTIVE: 'rose',
+  OVERDUE_ACTIVE: 'rose',
+  EXPIRING_SOON: 'amber',
+  UNASSIGNED: 'slate',
+}
+
+function alertTiming(alert: HrAssignmentAlert) {
+  if (alert.days_remaining == null) return alert.end_date ? formatDateDDMMYYYY(alert.end_date) : '—'
+  if (alert.days_remaining < 0) return `Quá ${-alert.days_remaining} ngày`
+  if (alert.days_remaining === 0) return 'Hết hạn hôm nay'
+  return `Còn ${alert.days_remaining} ngày`
+}
+
+function ListCard({
+  title,
+  href,
+  total,
+  children,
+}: {
+  title: string
+  href: string
+  total?: number
+  children: ReactNode
+}) {
+  return (
+    <Card
+      title={total ? `${title} (${total})` : title}
+      right={
+        <Link className="text-xs font-semibold text-[#BE123C] hover:underline" href={href}>
+          Xem tất cả
+        </Link>
+      }
+      bodyClassName="p-0"
+    >
+      {children}
+    </Card>
+  )
+}
 
 /**
- * Tổng quan phòng nhân sự của HR_STAFF, đọc các API `/staff/stats/hr/*`.
+ * Tổng quan phòng nhân sự của HR_STAFF, đọc `/staff/hr/dashboard/*`.
  * `actionWork` và `recentImports` là các khối dùng chung với trang tổng quan của phòng khác.
  */
 export function HrStaffOverview({
@@ -34,16 +85,16 @@ export function HrStaffOverview({
   recentImports: ReactNode
 }) {
   const overview = useQuery({
-    queryKey: ['staff', 'hr-stats', 'overview'],
+    queryKey: ['staff', 'hr-dashboard', 'overview'],
     queryFn: () => API_StaffHrOverview(),
   })
   const profiles = useQuery({
-    queryKey: ['staff', 'hr-stats', 'profile-completeness'],
-    queryFn: () => API_StaffHrProfileCompleteness(),
+    queryKey: ['staff', 'hr-dashboard', 'profile-quality'],
+    queryFn: () => API_StaffHrProfileQuality({ limit: PREVIEW_ROWS }),
   })
-  const assignments = useQuery({
-    queryKey: ['staff', 'hr-stats', 'assignment-monitoring'],
-    queryFn: () => API_StaffHrAssignmentMonitoring(),
+  const alerts = useQuery({
+    queryKey: ['staff', 'hr-dashboard', 'assignment-alerts'],
+    queryFn: () => API_StaffHrAssignmentAlerts({ limit: PREVIEW_ROWS }),
   })
 
   const chartState = (query: typeof overview) => ({
@@ -51,12 +102,18 @@ export function HrStaffOverview({
     onRetry: query.isError ? () => void query.refetch() : undefined,
     retrying: query.isFetching,
   })
+  const meta = overview.data?.meta
 
   return (
     <div className="space-y-4">
       <PageHeader
         icon={<LayoutDashboard />}
         title={`Tổng quan ${name.toLocaleLowerCase('vi-VN')}`}
+        description={
+          meta?.data_freshness
+            ? `Dữ liệu cập nhật gần nhất: ${formatDateTime(meta.data_freshness)}`
+            : undefined
+        }
         actions={
           <Link
             className="inline-flex items-center gap-2 rounded-lg bg-[#BE123C] px-3.5 py-2 text-sm font-medium text-white hover:bg-[#9F1239]"
@@ -76,39 +133,33 @@ export function HrStaffOverview({
         />
       ) : (
         <KpiStrip columns={5} label="Chỉ số nhân sự">
-          <StatKpiItem
-            label="Tổng nhân sự quản lý"
-            kpi={findStatKpi(overview.data, 'total_employees')}
+          <HrKpiItem
+            kpi={findKpi(overview.data, 'total_employees')}
             loading={overview.isPending}
             icon={<Users className="size-4" />}
             href="/staff/hr/employees"
           />
-          <StatKpiItem
-            label="Đang công tác"
-            kpi={findStatKpi(overview.data, 'active_employees')}
+          <HrKpiItem
+            kpi={findKpi(overview.data, 'active_employees')}
             loading={overview.isPending}
             icon={<UserCheck className="size-4" />}
-            tone="success"
           />
-          <StatKpiItem
-            label="Đang công tác chưa có phân công"
-            kpi={findStatKpi(overview.data, 'active_without_assignment')}
+          <HrKpiItem
+            kpi={findKpi(overview.data, 'unassigned_active')}
             loading={overview.isPending}
             icon={<UserX className="size-4" />}
             href="/staff/hr/assignments"
             tone="warning"
           />
-          <StatKpiItem
-            label="Phân công sắp hết hạn (≤60 ngày)"
-            kpi={findStatKpi(overview.data, 'expiring_assignments')}
+          <HrKpiItem
+            kpi={findKpi(overview.data, 'assignments_to_review')}
             loading={overview.isPending}
             icon={<CalendarClock className="size-4" />}
             href="/staff/hr/assignments"
             tone="warning"
           />
-          <StatKpiItem
-            label="Hồ sơ thiếu email/SĐT/ngày sinh"
-            kpi={findStatKpi(overview.data, 'incomplete_hr_profiles')}
+          <HrKpiItem
+            kpi={findKpi(overview.data, 'incomplete_profiles')}
             loading={overview.isPending}
             href="/staff/hr/employees"
             tone="warning"
@@ -117,31 +168,106 @@ export function HrStaffOverview({
       )}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <StatChartCard
-          title="Nhân sự theo trạng thái công tác"
-          chart={findStatChart(overview.data, 'employees_by_status')}
-          labelOf={(point) => getHrStatusMeta(point.key ?? point.label)?.label ?? point.label}
-          centerLabel="Nhân sự"
+        <HrChartCard
+          chart={findChart(overview.data, 'employees_by_status')}
+          centerLabel="Người"
           {...chartState(overview)}
         />
-        <StatChartCard
-          title="Đầu việc cần rà soát"
-          chart={findStatChart(overview.data, 'hr_staff_action_backlog')}
+        <HrChartCard
+          chart={findChart(overview.data, 'work_items')}
           variant="horizontal"
           {...chartState(overview)}
         />
-        <StatChartCard
-          title="Bất thường phân công"
-          chart={findStatChart(assignments.data, 'assignment_anomalies')}
+        <HrChartCard
+          chart={findChart(alerts.data, 'alerts_by_type')}
           variant="horizontal"
-          {...chartState(assignments)}
+          {...chartState(alerts)}
         />
-        <StatChartCard
-          title="Hồ sơ thiếu thông tin theo trường"
-          chart={findStatChart(profiles.data, 'hr_missing_fields_breakdown')}
+        <HrChartCard
+          chart={findChart(profiles.data, 'missing_by_field')}
           variant="horizontal"
           {...chartState(profiles)}
         />
+      </div>
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        <ListCard
+          title="Phân công cần rà soát"
+          href="/staff/hr/assignments"
+          total={alerts.data?.total}
+        >
+          {alerts.isPending ? (
+            <LoadingState />
+          ) : alerts.isError ? (
+            <ErrorState
+              message="Không tải được danh sách phân công."
+              onRetry={() => void alerts.refetch()}
+            />
+          ) : alerts.data.items.length === 0 ? (
+            <EmptyState title="Không có phân công cần rà soát" />
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {alerts.data.items.map((alert) => (
+                <li
+                  key={`${alert.reason_code}-${alert.assignment_id ?? alert.employee_id}`}
+                  className="flex items-start justify-between gap-3 px-4 py-2.5 text-sm"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <p className="truncate font-medium text-[#172033]">
+                      {alert.full_name}{' '}
+                      <span className="font-normal text-slate-500">· {alert.employee_code}</span>
+                    </p>
+                    <p className="truncate text-xs text-slate-500">
+                      {[alert.position_name, alert.department_name].filter(Boolean).join(' · ') ||
+                        alert.status_label}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    <Tag tone={ALERT_TONE[alert.reason_code]}>{alert.reason_label}</Tag>
+                    <span className="text-xs tabular-nums text-slate-600">
+                      {alertTiming(alert)}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </ListCard>
+
+        <ListCard title="Hồ sơ cần bổ sung" href="/staff/hr/employees" total={profiles.data?.total}>
+          {profiles.isPending ? (
+            <LoadingState />
+          ) : profiles.isError ? (
+            <ErrorState
+              message="Không tải được danh sách hồ sơ."
+              onRetry={() => void profiles.refetch()}
+            />
+          ) : profiles.data.items.length === 0 ? (
+            <EmptyState title="Mọi hồ sơ đã đủ thông tin" />
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {profiles.data.items.map((gap) => (
+                <li
+                  key={gap.employee_id}
+                  className="flex items-start justify-between gap-3 px-4 py-2.5 text-sm"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <p className="truncate font-medium text-[#172033]">
+                      {gap.full_name}{' '}
+                      <span className="font-normal text-slate-500">· {gap.employee_code}</span>
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {gap.is_lecturer ? 'Giảng viên' : 'Nhân viên'} · {gap.status_label}
+                    </p>
+                  </div>
+                  <p className="max-w-[55%] text-right text-xs text-amber-700">
+                    Thiếu: {gap.missing_labels.join(', ')}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </ListCard>
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">

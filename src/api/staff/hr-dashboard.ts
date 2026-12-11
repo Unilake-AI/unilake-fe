@@ -1,31 +1,33 @@
 import { http } from '@/api/http'
-import type { StatsEnvelope } from '@/api/shared/stats'
+import type { HrAssignmentAlerts, HrDashboard, HrProfileQuality } from '@/api/shared/hr-dashboard'
 
-/** Bộ lọc chung của `/staff/stats/hr/*` (BE: StaffHRStatsFilters). */
-export type StaffHrStatsFilters = {
+/** Bộ lọc chung của `/staff/hr/dashboard/*`. */
+export type StaffHrFilters = {
+  /** Chỉ tính nhân sự nạp từ bộ dữ liệu này. */
   dataset_id?: number
-  department_code?: string
-  position_code?: string
-  employee_status?: string
-  /** 7–180 ngày, mặc định 60. */
-  expiring_within_days?: number
 }
 
-/** Việc cần làm của phòng nhân sự: KPI, nhân sự theo trạng thái, đầu việc cần rà soát. */
-export async function API_StaffHrOverview(filters: StaffHrStatsFilters = {}) {
-  return (await http.get<StatsEnvelope>('/staff/stats/hr/overview', { params: filters })).data
+export type StaffHrPageFilters = StaffHrFilters & { limit?: number; offset?: number }
+
+/** Việc cần làm: hồ sơ cần bổ sung và phân công cần rà soát. */
+export async function API_StaffHrOverview(filters: StaffHrFilters = {}) {
+  return (await http.get<HrDashboard>('/staff/hr/dashboard/overview', { params: filters })).data
 }
 
-/** Độ đầy đủ hồ sơ: số nhân sự thiếu từng trường thông tin. */
-export async function API_StaffHrProfileCompleteness(filters: StaffHrStatsFilters = {}) {
+/** Hồ sơ thiếu thông tin: số người thiếu theo trường và danh sách cần bổ sung. */
+export async function API_StaffHrProfileQuality(filters: StaffHrPageFilters = {}) {
   return (
-    await http.get<StatsEnvelope>('/staff/stats/hr/profile-completeness', { params: filters })
+    await http.get<HrProfileQuality>('/staff/hr/dashboard/profile-quality', { params: filters })
   ).data
 }
 
-/** Giám sát phân công: sắp hết hạn, quá hạn vẫn ACTIVE, người đã nghỉ còn phân công. */
-export async function API_StaffHrAssignmentMonitoring(filters: StaffHrStatsFilters = {}) {
+/** Phân công cần rà soát, xếp theo mức khẩn cấp; `horizon_days` 7–180, mặc định 60. */
+export async function API_StaffHrAssignmentAlerts(
+  filters: StaffHrPageFilters & { horizon_days?: number } = {}
+) {
   return (
-    await http.get<StatsEnvelope>('/staff/stats/hr/assignment-monitoring', { params: filters })
+    await http.get<HrAssignmentAlerts>('/staff/hr/dashboard/assignment-alerts', {
+      params: filters,
+    })
   ).data
 }

@@ -1,61 +1,100 @@
-import type { AvailabilityStatus } from '@/api/manager/analytics'
-
 /**
- * Hợp đồng chung của các API thống kê `/stats` (BE: app/shared/stats_contracts.py).
+ * Hợp đồng dashboard phòng Nhân sự (BE: app/shared/hr_dashboard.py).
+ * Nhãn đã là tiếng Việt; `description` nói rõ cách tính để hiện khi rê chuột.
  * `value: null` kèm `NOT_EVALUATED` nghĩa là chưa đủ dữ liệu để kết luận, không phải 0.
  */
-export type StatKpiCard = {
+export type HrAvailability = 'AVAILABLE' | 'NO_DATA' | 'NOT_EVALUATED'
+
+export type HrKpi = {
   key: string
   label: string
   value: number | null
-  unit: string
   unit_label: string
-  availability_status: AvailabilityStatus
-  delta_value?: number | null
-  delta_pct?: number | null
-  note?: string | null
-  numerator?: number | null
-  denominator?: number | null
+  availability_status: HrAvailability
+  numerator: number | null
+  denominator: number | null
+  description: string
+  note: string | null
 }
 
-export type StatChartPoint = {
-  key: string | null
+export type HrChartItem = {
+  key: string
   label: string
   value: number
-  extra?: Record<string, number | string | boolean | null>
+  share_pct: number | null
+  extra: Record<string, number | string | null>
 }
 
-export type StatChartType =
-  'bar' | 'line' | 'donut' | 'stacked_bar' | 'funnel' | 'histogram' | 'table'
-
-export type StatChart = {
+export type HrChart = {
   chart_id: string
   title: string
-  chart_type: StatChartType
-  counting_unit: string
+  chart_type: 'bar' | 'donut' | 'line'
   unit_label: string
-  data_source: string
-  availability_status: AvailabilityStatus
-  items: StatChartPoint[]
-  series?: { series_key: string; label: string; unit: string; points: StatChartPoint[] }[]
-  note?: string | null
+  description: string
+  availability_status: HrAvailability
+  items: HrChartItem[]
+  note: string | null
 }
 
-export type StatsEnvelope = {
-  role_scope: string
-  domain: string
-  data_freshness: string | null
-  availability_status: AvailabilityStatus
-  kpis: StatKpiCard[]
-  charts: StatChart[]
-  unsupported: { feature_key: string; label: string; reason: string }[]
-  note?: string | null
+export type HrDashboard = {
+  meta: {
+    audience: 'manager' | 'staff'
+    report: string
+    as_of: string
+    data_freshness: string | null
+    source_datasets: number
+    scope_note: string
+    applied_filters: Record<string, number | string>
+  }
+  kpis: HrKpi[]
+  charts: HrChart[]
+  warnings: string[]
 }
 
-export function findStatKpi(envelope: StatsEnvelope | undefined, key: string) {
-  return envelope?.kpis.find((kpi) => kpi.key === key)
+export type HrProfileGap = {
+  employee_id: number
+  employee_code: string
+  full_name: string
+  status_label: string
+  is_lecturer: boolean
+  missing_fields: string[]
+  missing_labels: string[]
 }
 
-export function findStatChart(envelope: StatsEnvelope | undefined, chartId: string) {
-  return envelope?.charts.find((chart) => chart.chart_id === chartId)
+export type HrProfileQuality = HrDashboard & {
+  items: HrProfileGap[]
+  total: number
+  limit: number
+  offset: number
+}
+
+export type HrAssignmentAlert = {
+  reason_code: 'DEPARTED_ACTIVE' | 'OVERDUE_ACTIVE' | 'EXPIRING_SOON' | 'UNASSIGNED'
+  reason_label: string
+  employee_id: number
+  employee_code: string
+  full_name: string
+  status_label: string
+  assignment_id: number | null
+  department_name: string | null
+  position_name: string | null
+  start_date: string | null
+  end_date: string | null
+  days_remaining: number | null
+}
+
+export type HrAssignmentAlerts = HrDashboard & {
+  horizon_days: number
+  items: HrAssignmentAlert[]
+  total: number
+  limit: number
+  offset: number
+}
+
+export function findKpi(dashboard: HrDashboard | undefined, key: string) {
+  return dashboard?.kpis.find((kpi) => kpi.key === key)
+}
+
+export function findChart(dashboard: HrDashboard | undefined, chartId: string) {
+  return dashboard?.charts.find((chart) => chart.chart_id === chartId)
 }

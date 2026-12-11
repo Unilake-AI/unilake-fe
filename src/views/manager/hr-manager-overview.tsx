@@ -8,20 +8,20 @@ import {
   GraduationCap,
   LayoutDashboard,
   UserCheck,
-  UserMinus,
   Users,
+  Workflow,
 } from 'lucide-react'
 
 import {
   API_ManagerHrLecturers,
   API_ManagerHrOrganization,
-  API_ManagerHrWorkforceOverview,
-} from '@/api/manager/hr-stats'
+  API_ManagerHrWorkforce,
+} from '@/api/manager/hr-dashboard'
 import { API_ManagerIssueStats } from '@/api/manager/reports'
-import { findStatChart, findStatKpi } from '@/api/shared/stats'
-import type { StatKpiCard } from '@/api/shared/stats'
-import { StatChartCard } from '@/components/charts/stat-chart-card'
-import { StatKpiItem } from '@/components/charts/stat-kpi-item'
+import { findChart, findKpi } from '@/api/shared/hr-dashboard'
+import type { HrKpi } from '@/api/shared/hr-dashboard'
+import { HrChartCard } from '@/components/charts/hr-chart-card'
+import { HrKpiItem } from '@/components/charts/hr-kpi-item'
 import { KpiStrip } from '@/components/page/kpi-strip'
 import {
   Card,
@@ -30,26 +30,25 @@ import {
   formatDateTime,
   formatNumber,
 } from '@/components/page/page-parts'
-import { formatAcademicDegree, formatAgeBracket, formatGender } from '@/views/staff/hr-helpers'
 
-function kpiText(kpi: StatKpiCard | undefined) {
+function kpiText(kpi: HrKpi | undefined) {
   if (!kpi) return '—'
   if (kpi.availability_status !== 'AVAILABLE' || kpi.value == null) return 'Chưa đánh giá'
   return `${formatNumber(kpi.value)} ${kpi.unit_label}`
 }
 
-/** Tổng quan nhân sự của HR_MANAGER, đọc các API `/manager/hr/stats/*`. */
+/** Tổng quan nhân sự của HR_MANAGER, đọc `/manager/hr/dashboard/*`. */
 export function HrManagerOverview() {
   const workforce = useQuery({
-    queryKey: ['manager', 'hr-stats', 'workforce-overview'],
-    queryFn: () => API_ManagerHrWorkforceOverview(),
+    queryKey: ['manager', 'hr-dashboard', 'workforce'],
+    queryFn: () => API_ManagerHrWorkforce(),
   })
   const organization = useQuery({
-    queryKey: ['manager', 'hr-stats', 'organization-and-assignments'],
+    queryKey: ['manager', 'hr-dashboard', 'organization'],
     queryFn: () => API_ManagerHrOrganization(),
   })
   const lecturers = useQuery({
-    queryKey: ['manager', 'hr-stats', 'lecturers-and-qualifications'],
+    queryKey: ['manager', 'hr-dashboard', 'lecturers'],
     queryFn: () => API_ManagerHrLecturers(),
   })
   const issueStats = useQuery({
@@ -64,9 +63,7 @@ export function HrManagerOverview() {
     retrying: query.isFetching,
   })
 
-  const freshness = workforce.data?.data_freshness
-  const expiring = findStatKpi(organization.data, 'expiring_assignments_60d')
-  const multiAssigned = findStatKpi(organization.data, 'multi_assignment_employees')
+  const meta = workforce.data?.meta
   const openIssues = issueStats.data?.assigned
 
   return (
@@ -74,11 +71,11 @@ export function HrManagerOverview() {
       <PageHeader
         icon={<LayoutDashboard />}
         title="Tổng quan nhân sự"
-        description="Giám sát cơ cấu nhân sự, đội ngũ giảng viên và phân công"
+        description={meta?.scope_note ?? 'Cơ cấu nhân sự, đội ngũ giảng viên và phân công'}
         actions={
-          freshness ? (
+          meta?.data_freshness ? (
             <span className="text-xs text-muted-foreground">
-              Cập nhật gần nhất: {formatDateTime(freshness)}
+              Cập nhật gần nhất: {formatDateTime(meta.data_freshness)}
             </span>
           ) : undefined
         }
@@ -92,87 +89,87 @@ export function HrManagerOverview() {
         />
       ) : (
         <KpiStrip columns={5} label="Chỉ số nhân sự">
-          <StatKpiItem
+          <HrKpiItem
+            kpi={findKpi(workforce.data, 'total_employees')}
             label="Tổng nhân sự"
-            kpi={findStatKpi(workforce.data, 'unique_employees')}
             loading={workforce.isPending}
             icon={<Users className="size-4" />}
             href="/manager/hr/structure"
           />
-          <StatKpiItem
+          <HrKpiItem
+            kpi={findKpi(workforce.data, 'active_employees')}
             label="Đang công tác"
-            kpi={findStatKpi(workforce.data, 'active_employees')}
             loading={workforce.isPending}
             icon={<UserCheck className="size-4" />}
-            tone="success"
           />
-          <StatKpiItem
-            label="Giảng viên"
-            kpi={findStatKpi(workforce.data, 'total_lecturers')}
+          <HrKpiItem
+            kpi={findKpi(workforce.data, 'active_lecturers')}
+            label="Giảng viên đang công tác"
             loading={workforce.isPending}
             icon={<GraduationCap className="size-4" />}
             href="/manager/hr/lecturers"
           />
-          <StatKpiItem
-            label="Đã nghỉ việc / nghỉ hưu"
-            kpi={findStatKpi(workforce.data, 'departed_employees')}
-            loading={workforce.isPending}
-            icon={<UserMinus className="size-4" />}
-          />
-          <StatKpiItem
-            label="Giảng viên trình độ Tiến sĩ"
-            kpi={findStatKpi(lecturers.data, 'phd_rate')}
+          <HrKpiItem
+            kpi={findKpi(lecturers.data, 'doctor_rate')}
+            label="Giảng viên có học vị Tiến sĩ"
             loading={lecturers.isPending}
             href="/manager/hr/qualifications"
+          />
+          <HrKpiItem
+            kpi={findKpi(organization.data, 'assigned_rate')}
+            label="Nhân sự đang công tác có phân công"
+            loading={organization.isPending}
+            icon={<Workflow className="size-4" />}
+            href="/manager/hr/assignments"
           />
         </KpiStrip>
       )}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <StatChartCard
-          title="Nhân sự theo đơn vị"
-          chart={findStatChart(organization.data, 'employees_by_department')}
+        <HrChartCard
+          chart={findChart(organization.data, 'people_by_department')}
           variant="horizontal"
-          limit={8}
-          detailOf={(point) =>
-            typeof point.extra?.assignments === 'number'
-              ? `${formatNumber(point.extra.assignments)} lượt phân công hiện hành`
-              : undefined
-          }
           {...chartState(organization)}
         />
-        <StatChartCard
-          title="Cơ cấu giới tính"
-          chart={findStatChart(workforce.data, 'workforce_gender')}
-          labelOf={(point) => formatGender(point.label)}
-          centerLabel="Nhân sự"
+        <HrChartCard
+          chart={findChart(workforce.data, 'active_by_gender')}
+          centerLabel="Người"
           {...chartState(workforce)}
         />
-        <StatChartCard
-          title="Phân bố độ tuổi"
-          chart={findStatChart(workforce.data, 'workforce_age_brackets')}
-          labelOf={(point) => formatAgeBracket(point.label)}
+        <HrChartCard
+          chart={findChart(workforce.data, 'active_by_age')}
           {...chartState(workforce)}
         />
-        <StatChartCard
-          title="Thâm niên công tác (đang làm việc)"
-          chart={findStatChart(workforce.data, 'active_tenure_brackets')}
+        <HrChartCard
+          chart={findChart(workforce.data, 'active_by_tenure')}
           {...chartState(workforce)}
         />
-        <StatChartCard
-          title="Tuyển dụng mới theo năm vào làm"
-          chart={findStatChart(workforce.data, 'hiring_trend_by_year')}
-          variant="trend"
+        <HrChartCard
+          chart={findChart(workforce.data, 'hires_by_year')}
           {...chartState(workforce)}
         />
-        <StatChartCard
-          title="Học vị giảng viên"
-          chart={findStatChart(lecturers.data, 'lecturers_by_degree')}
-          labelOf={(point) => formatAcademicDegree(point.label)}
+        <HrChartCard
+          chart={findChart(lecturers.data, 'lecturers_by_degree')}
           centerLabel="Giảng viên"
           {...chartState(lecturers)}
         />
+        <HrChartCard
+          chart={findChart(organization.data, 'people_by_position_level')}
+          centerLabel="Người"
+          {...chartState(organization)}
+        />
+        <HrChartCard
+          chart={findChart(lecturers.data, 'lecturers_by_research_field')}
+          variant="horizontal"
+          {...chartState(lecturers)}
+        />
       </div>
+
+      {organization.data?.warnings.map((warning) => (
+        <p key={warning} className="text-xs text-muted-foreground">
+          {warning}
+        </p>
+      ))}
 
       <Card
         title="Vấn đề cần quan tâm"
@@ -189,13 +186,17 @@ export function HrManagerOverview() {
         <ul className="divide-y divide-slate-100 px-4">
           {[
             {
-              label: 'Phân công sắp hết hạn (≤60 ngày)',
-              value: organization.isPending ? '…' : kpiText(expiring),
+              label: 'Phân công hết hạn trong 60 ngày',
+              value: organization.isPending
+                ? '…'
+                : kpiText(findKpi(organization.data, 'expiring_60d')),
               href: '/manager/hr/assignments',
             },
             {
-              label: 'Nhân sự kiêm nhiệm (≥2 phân công)',
-              value: organization.isPending ? '…' : kpiText(multiAssigned),
+              label: 'Nhân sự kiêm nhiệm',
+              value: organization.isPending
+                ? '…'
+                : kpiText(findKpi(organization.data, 'concurrent_employees')),
               href: '/manager/hr/structure',
             },
             {
