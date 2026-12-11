@@ -1,3 +1,4 @@
+import type { HrAssignmentAlert } from '@/api/shared/hr-dashboard'
 import type { StatusTone } from '@/types/page/page-parts'
 
 import { formatDateDDMMYYYY, num, str } from './admissions-helpers'
@@ -75,4 +76,21 @@ export function formatGender(raw: unknown): string {
   const val = str(raw).trim()
   if (!val) return 'Chưa xác minh'
   return GENDER_LABELS[val.toUpperCase()] ?? val
+}
+
+export const HR_ALERT_TONE: Record<HrAssignmentAlert['reason_code'], StatusTone> = {
+  DEPARTED_ACTIVE: 'rose',
+  OVERDUE_ACTIVE: 'rose',
+  EXPIRING_SOON: 'amber',
+  UNASSIGNED: 'slate',
+}
+
+/** "Quá 70 ngày", "Còn 24 ngày"… cho một cảnh báo phân công. */
+export function formatAlertTiming(alert: HrAssignmentAlert): string {
+  if (alert.days_remaining == null) {
+    return alert.end_date ? formatDateDDMMYYYY(alert.end_date) : '—'
+  }
+  if (alert.days_remaining < 0) return `Quá ${-alert.days_remaining} ngày`
+  if (alert.days_remaining === 0) return 'Hết hạn hôm nay'
+  return `Còn ${alert.days_remaining} ngày`
 }

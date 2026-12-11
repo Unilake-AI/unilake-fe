@@ -38,10 +38,6 @@ export type AnalyticsPageKey =
   | 'admissions_analytics'
   | 'admissions_results'
   | 'admissions_enrollment'
-  | 'hr_structure'
-  | 'hr_lecturers'
-  | 'hr_qualifications'
-  | 'hr_assignments'
 
 type PageSpec = {
   domain: DomainName
@@ -119,38 +115,6 @@ const PAGE_SPECS: Record<AnalyticsPageKey, PageSpec> = {
     subtitle: 'Theo dõi tỷ lệ xác nhận nhập học trên tập hồ sơ trúng tuyển đủ điều kiện.',
     metricKeys: ['admitted_count', 'confirmed_count', 'confirmation_rate', 'admission_quota'],
     chartIds: ['breakdown_by_major'],
-  },
-  hr_structure: {
-    domain: 'hr',
-    title: 'Cơ cấu nhân sự',
-    subtitle: 'Phân tích tổng nhân sự duy nhất và phân bổ theo đơn vị công tác.',
-    metricKeys: ['unique_employees', 'active_employees', 'total_departments'],
-    chartIds: ['employees_by_department'],
-  },
-  hr_lecturers: {
-    domain: 'hr',
-    title: 'Đội ngũ giảng viên',
-    subtitle: 'Phân bổ giảng viên theo khoa quản lý, học hàm và học vị.',
-    metricKeys: ['total_lecturers', 'unique_employees'],
-    chartIds: [
-      'lecturers_by_faculty',
-      'lecturers_by_academic_title',
-      'lecturers_by_academic_degree',
-    ],
-  },
-  hr_qualifications: {
-    domain: 'hr',
-    title: 'Trình độ chuyên môn',
-    subtitle: 'Phân tích số lượng văn bằng/chứng chỉ và phân bố học vị giảng viên.',
-    metricKeys: ['total_qualifications', 'unique_employees', 'total_lecturers'],
-    chartIds: ['lecturers_by_academic_degree', 'lecturers_by_academic_title'],
-  },
-  hr_assignments: {
-    domain: 'hr',
-    title: 'Phân bổ nhân sự',
-    subtitle: 'Theo dõi số lượt phân công hiện hành và phân bổ theo đơn vị.',
-    metricKeys: ['active_assignments', 'total_departments', 'unique_employees'],
-    chartIds: ['assignments_by_department', 'employees_by_department'],
   },
 }
 

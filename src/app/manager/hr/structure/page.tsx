@@ -1,7 +1,7 @@
-import { ManagerAnalyticsWorkspace } from '@/views/manager/manager-analytics-workspace'
+import { HrStructureView } from '@/views/manager/hr-structure-view'
 
 export const metadata = { title: 'Cơ cấu nhân sự | UniLake AI' }
 
 export default function Page() {
-  return <ManagerAnalyticsWorkspace pageKey="hr_structure" />
+  return <HrStructureView />
 }

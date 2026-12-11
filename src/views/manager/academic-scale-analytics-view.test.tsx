@@ -154,7 +154,9 @@ describe('AcademicScaleAnalyticsView', () => {
 
     expect(await screen.findByText('Khoa nào đông sinh viên nhất?')).toBeInTheDocument()
     expect(screen.getAllByText('Khoa Công nghệ thông tin').length).toBeGreaterThan(0)
-    expect(screen.getByText(/Mới có 1 khóa .* nên chưa so sánh được giữa các khóa\./)).toBeInTheDocument()
+    expect(
+      screen.getByText(/Mới có 1 khóa .* nên chưa so sánh được giữa các khóa\./)
+    ).toBeInTheDocument()
     expect(screen.getByRole('group', { name: 'Chỉ số quy mô đào tạo' })).toBeInTheDocument()
     expect(screen.getByText('An toàn thông tin')).toBeInTheDocument()
 

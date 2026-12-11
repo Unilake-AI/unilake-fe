@@ -63,7 +63,6 @@ describe('Manager Workspace Analytics & Supervision', () => {
     expect(hrGroups[1]?.items.map((i) => i.href)).toEqual([
       '/manager/hr/structure',
       '/manager/hr/lecturers',
-      '/manager/hr/qualifications',
       '/manager/hr/assignments',
     ])
   })
