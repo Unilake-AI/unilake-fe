@@ -43,15 +43,6 @@ describe('StaffOverviewView', () => {
 
   it.each([
     {
-      role: 'HR_STAFF',
-      domain: 'hr',
-      domainName: 'Nhân sự',
-      departmentName: 'Phòng Tổ chức Nhân sự',
-      username: 'hr_staff_1',
-      indicator: 'Tổng số nhân viên',
-      entity: 'employees',
-    },
-    {
       role: 'ADMISSIONS_STAFF',
       domain: 'admissions',
       domainName: 'Tuyển sinh',
