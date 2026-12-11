@@ -2,18 +2,19 @@
 
 import { useState } from 'react'
 
+import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 
 import { useQuery } from '@tanstack/react-query'
-import { Search, ShieldCheck } from 'lucide-react'
+import { AlertCircle, CheckCircle2, ClipboardList, Clock, ShieldCheck } from 'lucide-react'
 
 import { getApiErrorMessage } from '@/api/http'
-import { API_ManagerIngestion, API_ManagerQualityDatasets } from '@/api/manager/analytics'
-import type { DomainName } from '@/api/manager/analytics'
+import { API_ManagerQualityChecks, API_ManagerQualityDatasets } from '@/api/manager/analytics'
+import type { DataCheckItem, DatasetQualitySummaryItem, DomainName } from '@/api/manager/analytics'
 import type { ManagerContext } from '@/api/manager/reports'
 import { filterControlClassName } from '@/components/page/filter-bar'
+import { KpiCard, KpiCardGrid } from '@/components/page/kpi-card'
 import {
-  Button,
   EmptyState,
   ErrorState,
   LoadingState,
@@ -23,22 +24,75 @@ import {
   formatNumber,
 } from '@/components/page/page-parts'
 import { cn } from '@/lib/utils'
-import { fileStatus } from '@/views/staff/staff-file-details'
 
+import { DataChecksTab, checkProblemText, failingChecks } from './data-checks-tab'
+import { IngestionTab } from './ingestion-tab'
 import { ManagerGate } from './report-parts'
 
-type SupervisionTab = 'quality' | 'ingestion'
+type SupervisionTab = 'quality' | 'checks' | 'ingestion'
 
-const INGESTION_STATUS_OPTIONS = [
-  { value: '', label: 'Tất cả trạng thái' },
-  { value: 'COMPLETED', label: 'Đã cập nhật' },
-  { value: 'NEEDS_FIX', label: 'Cần hiệu chỉnh' },
-  { value: 'FAILED', label: 'Thất bại' },
-  { value: 'PROCESSING', label: 'Đang xử lý' },
-  { value: 'AWAITING_REVIEW', label: 'Chờ kiểm tra' },
+const TABS: { id: SupervisionTab; label: string }[] = [
+  { id: 'quality', label: 'Chất lượng dữ liệu' },
+  { id: 'checks', label: 'Độ đầy đủ & liên kết' },
+  { id: 'ingestion', label: 'Hoạt động nhập liệu' },
 ]
 
-function QualityTabContent({ domain }: { domain: DomainName }) {
+/** Một bộ dữ liệu "đạt chuẩn": không lỗi, không phiếu mở, đã công bố, không quá mốc cập nhật. */
+export function datasetProblems(row: DatasetQualitySummaryItem): string[] {
+  const problems: string[] = []
+  if (row.evaluated_records == null) problems.push('Chưa được kiểm tra chất lượng')
+  if ((row.invalid_records ?? 0) > 0)
+    problems.push(`${formatNumber(row.invalid_records ?? 0)} dòng lỗi`)
+  if ((row.quarantined_records ?? 0) > 0)
+    problems.push(`${formatNumber(row.quarantined_records ?? 0)} dòng bị giữ lại`)
+  if (row.open_issues > 0) problems.push(`${formatNumber(row.open_issues)} phiếu lỗi đang mở`)
+  if (!row.gold_updated) problems.push('Chưa công bố cho báo cáo và AI')
+  if (row.is_stale && row.days_since_evaluation != null)
+    problems.push(
+      `${row.days_since_evaluation} ngày chưa cập nhật (mốc ${row.stale_after_days ?? 30} ngày)`
+    )
+  return problems
+}
+
+function fmtPct(value: number): string {
+  return `${value.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%`
+}
+
+function validRate(row: DatasetQualitySummaryItem): number | null {
+  if (!row.evaluated_records) return null
+  return Math.round(((row.valid_records ?? 0) * 1000) / row.evaluated_records) / 10
+}
+
+function ago(days: number | null | undefined): string {
+  if (days == null) return 'Chưa kiểm tra'
+  if (days === 0) return 'Hôm nay'
+  if (days === 1) return 'Hôm qua'
+  return `${days} ngày trước`
+}
+
+/** Số 0 để xám (0 lỗi là tin tốt); chỉ tô màu khi có vấn đề thật. */
+function Count({ value, tone }: { value: number | null; tone: 'danger' | 'warning' }) {
+  if (value == null) return <span className="text-slate-400">—</span>
+  if (value === 0) return <span className="text-slate-400">0</span>
+  return (
+    <span className={cn('font-semibold', tone === 'danger' ? 'text-rose-700' : 'text-amber-700')}>
+      {formatNumber(value)}
+    </span>
+  )
+}
+
+function QualityTabContent({
+  domain,
+  onOpenIngestion,
+  failingLinks,
+  onOpenChecks,
+}: {
+  domain: DomainName
+  onOpenIngestion: () => void
+  /** Phép kiểm tra độ đầy đủ/liên kết chưa đạt: dòng đúng định dạng chưa chắc dữ liệu đã đủ. */
+  failingLinks: DataCheckItem[]
+  onOpenChecks: () => void
+}) {
   const query = useQuery({
     queryKey: ['manager', 'quality', 'datasets', domain],
     queryFn: () => API_ManagerQualityDatasets({ domain }),
@@ -59,167 +113,221 @@ function QualityTabContent({ domain }: { domain: DomainName }) {
     return <EmptyState title="Chưa có bộ dữ liệu nào trong phạm vi quản lý" />
   }
 
-  return (
-    <div className="space-y-3 p-4">
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-slate-200 text-xs font-semibold text-slate-600">
-            <tr>
-              <th className="py-2.5 pr-4">Bộ dữ liệu</th>
-              <th className="px-3 py-2.5 text-right">Đã đánh giá</th>
-              <th className="px-3 py-2.5 text-right">Hợp lệ</th>
-              <th className="px-3 py-2.5 text-right">Không hợp lệ</th>
-              <th className="px-3 py-2.5 text-right">Cách ly</th>
-              <th className="px-3 py-2.5 text-right">Chưa xử lý</th>
-              <th className="px-3 py-2.5 text-right">Đã xác minh (VERIFIED)</th>
-              <th className="px-3 py-2.5">Đánh giá gần nhất</th>
-              <th className="py-2.5 pl-3 text-right">Đồng bộ Gold</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {items.map((row) => (
-              <tr key={row.dataset_id} className="hover:bg-slate-50/70">
-                <td className="py-2.5 pr-4 font-medium text-[#172033]">{row.dataset_name}</td>
-                <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">
-                  {row.evaluated_records != null ? formatNumber(row.evaluated_records) : 'Chưa đánh giá'}
-                </td>
-                <td className="px-3 py-2.5 text-right tabular-nums text-emerald-700">
-                  {row.valid_records != null ? formatNumber(row.valid_records) : '—'}
-                </td>
-                <td className="px-3 py-2.5 text-right tabular-nums text-[#BE123C]">
-                  {row.invalid_records != null ? formatNumber(row.invalid_records) : '—'}
-                </td>
-                <td className="px-3 py-2.5 text-right tabular-nums text-amber-700">
-                  {row.quarantined_records != null ? formatNumber(row.quarantined_records) : '—'}
-                </td>
-                <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-[#172033]">
-                  {formatNumber(row.open_issues)}
-                </td>
-                <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">
-                  {formatNumber(row.verified_issues)}
-                </td>
-                <td className="whitespace-nowrap px-3 py-2.5 text-xs text-slate-500">
-                  {row.last_evaluation_time ? formatDateTime(row.last_evaluation_time) : 'Chưa có'}
-                </td>
-                <td className="py-2.5 pl-3 text-right">
-                  {row.gold_updated ? (
-                    <Tag tone="emerald">GOLD_UPDATED</Tag>
-                  ) : (
-                    <Tag tone="amber">{row.gold_sync_status || row.publication_status}</Tag>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+  const withProblems = items
+    .map((row) => ({ row, problems: datasetProblems(row) }))
+    .filter((x) => x.problems.length > 0)
+    // Lỗi dữ liệu và phiếu mở trước, chỉ "lâu chưa cập nhật" sau.
+    .sort(
+      (a, b) =>
+        (b.row.invalid_records ?? 0) +
+          b.row.open_issues -
+          ((a.row.invalid_records ?? 0) + a.row.open_issues) ||
+        a.row.dataset_name.localeCompare(b.row.dataset_name)
+    )
+  const clean = items.length - withProblems.length
+  const invalid = items.reduce((n, r) => n + (r.invalid_records ?? 0), 0)
+  const quarantined = items.reduce((n, r) => n + (r.quarantined_records ?? 0), 0)
+  const openIssues = items.reduce((n, r) => n + r.open_issues, 0)
+  const verified = items.reduce((n, r) => n + r.verified_issues, 0)
+  const stale = items.filter((r) => r.is_stale).length
+  const unpublished = items.filter((r) => !r.gold_updated).length
 
-      {query.data?.note && <p className="text-xs text-slate-500">{query.data.note}</p>}
-    </div>
-  )
-}
-
-function IngestionTabContent({ domain }: { domain: DomainName }) {
-  const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState('')
-  const [offset, setOffset] = useState(0)
-  const limit = 25
-
-  const query = useQuery({
-    queryKey: ['manager', 'ingestion', domain, search, statusFilter, offset],
-    queryFn: () =>
-      API_ManagerIngestion({
-        domain,
-        limit,
-        offset,
-        ...(search.trim() ? { search: search.trim() } : {}),
-        ...(statusFilter ? { processing_status: statusFilter } : {}),
-      }),
-  })
-
-  const items = query.data?.items ?? []
-  const total = query.data?.total ?? 0
+  const formatOk = withProblems.length === 0
+  const allOk = formatOk && failingLinks.length === 0
+  const linkSummary = failingLinks.slice(0, 2).map(checkProblemText).join('; ')
+  const conclusion =
+    formatOk && failingLinks.length > 0
+      ? `Cả ${items.length} bộ dữ liệu đúng định dạng và đã công bố, nhưng dữ liệu chưa đủ hoặc chưa khớp: ${linkSummary}${failingLinks.length > 2 ? `, và ${failingLinks.length - 2} vấn đề khác` : ''}.`
+      : withProblems.length === 0
+        ? `Cả ${items.length} bộ dữ liệu đều sạch và đã công bố; không có lỗi cần xử lý.`
+        : `${withProblems.length}/${items.length} bộ dữ liệu cần xử lý: ${withProblems
+            .slice(0, 3)
+            .map((x) => `${x.row.dataset_name} (${x.problems[0]})`)
+            .join(
+              ', '
+            )}${withProblems.length > 3 ? `, và ${withProblems.length - 3} bộ khác` : ''}.`
 
   return (
-    <div className="space-y-4 p-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative min-w-[240px] flex-1 sm:max-w-sm">
-          <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-slate-400" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value)
-              setOffset(0)
-            }}
-            placeholder="Tìm theo tên tệp hoặc bộ dữ liệu…"
-            aria-label="Tìm kiếm lần nhập"
-            className="h-9 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 text-sm focus:border-[#BE123C] focus:outline-none"
-          />
+    <div className="space-y-4 p-4" data-testid="quality-tab">
+      <div
+        data-testid="quality-conclusion"
+        className={cn(
+          'flex items-start gap-2.5 rounded-lg border px-3.5 py-3 text-sm',
+          allOk
+            ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+            : 'border-amber-200 bg-amber-50 text-amber-900'
+        )}
+      >
+        {allOk ? (
+          <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden="true" />
+        ) : (
+          <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden="true" />
+        )}
+        <div className="space-y-1">
+          <p>{conclusion}</p>
+          {failingLinks.length > 0 && (
+            <button
+              type="button"
+              onClick={onOpenChecks}
+              className="text-xs font-semibold text-[#BE123C] hover:underline"
+            >
+              Xem độ đầy đủ &amp; liên kết →
+            </button>
+          )}
         </div>
-
-        <select
-          aria-label="Trạng thái xử lý"
-          className={filterControlClassName}
-          value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(e.target.value)
-            setOffset(0)
-          }}
-        >
-          {INGESTION_STATUS_OPTIONS.map((opt) => (
-            <option key={opt.value || 'all'} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
       </div>
 
-      {query.isPending ? (
-        <LoadingState label="Đang tải hoạt động nhập liệu…" />
-      ) : query.isError ? (
-        <ErrorState
-          message={getApiErrorMessage(query.error, 'Không thể tải danh sách nhập liệu.')}
-          onRetry={() => void query.refetch()}
+      <KpiCardGrid label="Chỉ số chất lượng" columns={4}>
+        <KpiCard
+          label="Bộ dữ liệu đạt chuẩn"
+          icon={<ShieldCheck className="size-4" />}
+          accent="green"
+          value={`${clean}/${items.length}`}
+          tone={clean === items.length ? 'neutral' : 'warn'}
+          context={unpublished ? `${unpublished} bộ chưa công bố` : 'tất cả đã công bố'}
         />
-      ) : items.length === 0 ? (
-        <EmptyState title="Không có lần nhập liệu phù hợp" />
-      ) : (
+        <KpiCard
+          label="Dòng lỗi chưa xử lý"
+          icon={<AlertCircle className="size-4" />}
+          accent="rose"
+          value={formatNumber(invalid)}
+          tone={invalid ? 'bad' : 'neutral'}
+          context={
+            quarantined
+              ? `${formatNumber(quarantined)} dòng bị giữ lại`
+              : 'không có dòng bị giữ lại'
+          }
+        />
+        <Link
+          href="/manager/issues"
+          className="rounded-2xl outline-none ring-[#BE123C] focus-visible:ring-2"
+        >
+          <KpiCard
+            label="Phiếu lỗi đang mở"
+            icon={<ClipboardList className="size-4" />}
+            accent="amber"
+            value={formatNumber(openIssues)}
+            tone={openIssues ? 'bad' : 'neutral'}
+            context={`đã xử lý xong ${formatNumber(verified)} phiếu${openIssues ? ' · Xem phiếu →' : ''}`}
+          />
+        </Link>
+        <KpiCard
+          label="Lâu chưa cập nhật"
+          icon={<Clock className="size-4" />}
+          accent="blue"
+          value={`${stale} bộ`}
+          tone={stale ? 'warn' : 'neutral'}
+          context={stale ? 'quá mốc cập nhật' : 'đều trong mốc cập nhật'}
+        />
+      </KpiCardGrid>
+
+      {withProblems.length > 0 && (
+        <section aria-labelledby="quality-todo">
+          <h3 id="quality-todo" className="mb-2 text-sm font-semibold text-[#172033]">
+            Cần xử lý
+          </h3>
+          <ul
+            className="divide-y divide-slate-100 rounded-lg border border-slate-200"
+            data-testid="quality-todo-list"
+          >
+            {withProblems.map(({ row, problems }) => (
+              <li
+                key={row.dataset_id}
+                className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 text-sm"
+              >
+                <div className="min-w-0">
+                  <p className="font-medium text-[#172033]">{row.dataset_name}</p>
+                  <p className="text-xs text-slate-600">{problems.join(' · ')}</p>
+                </div>
+                {row.open_issues > 0 ? (
+                  <Link
+                    href="/manager/issues"
+                    className="shrink-0 text-xs font-semibold text-[#BE123C] hover:underline"
+                  >
+                    Xem phiếu lỗi →
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onOpenIngestion}
+                    className="shrink-0 text-xs font-semibold text-[#BE123C] hover:underline"
+                  >
+                    Xem lần nhập liệu →
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section aria-labelledby="quality-all">
+        <h3 id="quality-all" className="mb-2 text-sm font-semibold text-[#172033]">
+          Tất cả bộ dữ liệu ({items.length})
+        </h3>
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <table className="w-full text-left text-sm" data-testid="quality-table">
             <thead className="border-b border-slate-200 text-xs font-semibold text-slate-600">
               <tr>
-                <th className="py-2.5 pr-4">Tên tệp</th>
-                <th className="px-3 py-2.5">Bộ dữ liệu</th>
-                <th className="px-3 py-2.5">Người nhập</th>
-                <th className="px-3 py-2.5">Thời gian nhập</th>
-                <th className="px-3 py-2.5">Kết quả xử lý</th>
-                <th className="px-3 py-2.5 text-right">Dòng cần xử lý</th>
-                <th className="py-2.5 pl-3 text-right">Trạng thái đồng bộ</th>
+                <th className="py-2.5 pr-4">Bộ dữ liệu</th>
+                <th className="px-3 py-2.5 text-right">Số dòng</th>
+                <th className="px-3 py-2.5 text-right">Tỷ lệ hợp lệ</th>
+                <th className="px-3 py-2.5 text-right">Dòng lỗi</th>
+                <th className="px-3 py-2.5 text-right">Bị giữ lại</th>
+                <th className="px-3 py-2.5 text-right">Phiếu lỗi đang mở</th>
+                <th className="px-3 py-2.5">Cập nhật lần cuối</th>
+                <th className="py-2.5 pl-3 text-right">Báo cáo &amp; AI</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {items.map((row) => {
-                const state = fileStatus(row.processing_status)
-                const rowsToFix = row.quality_summary.rows_to_fix
+                const rate = validRate(row)
                 return (
-                  <tr key={row.job_id} className="hover:bg-slate-50/70">
-                    <td className="py-2.5 pr-4 font-medium text-[#172033]">{row.file_name}</td>
-                    <td className="px-3 py-2.5 text-slate-700">{row.dataset_name}</td>
-                    <td className="px-3 py-2.5 text-slate-600">{row.uploaded_by || '—'}</td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-xs text-slate-500">
-                      {row.uploaded_at ? formatDateTime(row.uploaded_at) : '—'}
-                    </td>
-                    <td className="px-3 py-2.5">
-                      {state ? <Tag tone={state.tone}>{state.label}</Tag> : row.processing_status}
-                    </td>
+                  <tr key={row.dataset_id} className="hover:bg-slate-50/70">
+                    <td className="py-2.5 pr-4 font-medium text-[#172033]">{row.dataset_name}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">
-                      {rowsToFix != null ? formatNumber(rowsToFix) : 'Chưa đánh giá'}
+                      {row.evaluated_records != null ? formatNumber(row.evaluated_records) : '—'}
                     </td>
-                    <td className="py-2.5 pl-3 text-right text-xs font-medium text-slate-600">
-                      {row.synchronization_status.business_sync_status ||
-                        row.synchronization_status.gold_status ||
-                        '—'}
+                    <td
+                      className={cn(
+                        'px-3 py-2.5 text-right tabular-nums',
+                        rate == null
+                          ? 'text-slate-400'
+                          : rate < 100
+                            ? 'font-semibold text-amber-700'
+                            : 'text-slate-700'
+                      )}
+                    >
+                      {rate == null ? 'Chưa kiểm tra' : fmtPct(rate)}
+                    </td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">
+                      <Count value={row.invalid_records} tone="danger" />
+                    </td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">
+                      <Count value={row.quarantined_records} tone="warning" />
+                    </td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">
+                      <Count value={row.open_issues} tone="danger" />
+                    </td>
+                    <td
+                      className={cn(
+                        'whitespace-nowrap px-3 py-2.5 text-xs',
+                        row.is_stale ? 'font-semibold text-amber-700' : 'text-slate-500'
+                      )}
+                      title={
+                        row.last_evaluation_time
+                          ? formatDateTime(row.last_evaluation_time)
+                          : undefined
+                      }
+                    >
+                      {ago(row.days_since_evaluation)}
+                    </td>
+                    <td className="py-2.5 pl-3 text-right">
+                      {row.gold_updated ? (
+                        <Tag tone="emerald">Đã công bố</Tag>
+                      ) : (
+                        <Tag tone="amber">Chưa công bố</Tag>
+                      )}
                     </td>
                   </tr>
                 )
@@ -227,52 +335,37 @@ function IngestionTabContent({ domain }: { domain: DomainName }) {
             </tbody>
           </table>
         </div>
-      )}
+      </section>
 
-      {total > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500">
-          <span>{formatNumber(total)} lần nhập liệu</span>
-          <div className="flex items-center gap-3">
-            <span>
-              {offset + 1}–{Math.min(offset + limit, total)} trên {formatNumber(total)}
-            </span>
-            {total > limit && (
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  disabled={!offset}
-                  onClick={() => setOffset(Math.max(0, offset - limit))}
-                >
-                  Trang trước
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={offset + limit >= total}
-                  onClick={() => setOffset(offset + limit)}
-                >
-                  Trang sau
-                </Button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      <p className="text-xs text-slate-500">
+        “Bị giữ lại” là dòng lỗi nặng, chưa được đưa vào số liệu báo cáo. “Đã công bố” nghĩa là
+        trang Tổng quan và trợ lý AI đang dùng bản dữ liệu này. Mốc “lâu chưa cập nhật” đang ở mức
+        thử nghiệm: 180 ngày với danh mục (khoa, ngành, chương trình, học phần, học kỳ), 30 ngày với
+        dữ liệu thay đổi trong kỳ.
+      </p>
     </div>
   )
 }
 
 function SupervisionContent({ context }: { context: ManagerContext }) {
   const searchParams = useSearchParams()
+  const requestedTab = searchParams.get('tab')
   const initialTab: SupervisionTab =
-    searchParams.get('tab') === 'ingestion' ? 'ingestion' : 'quality'
+    requestedTab === 'ingestion' || requestedTab === 'checks' ? requestedTab : 'quality'
   const [tab, setTab] = useState<SupervisionTab>(initialTab)
   const [chosen, setChosen] = useState('')
 
-  const domain = (
-    context.domains.find((d) => d.domain === chosen)?.domain ??
+  const domain = (context.domains.find((d) => d.domain === chosen)?.domain ??
     context.default_domain ??
-    context.domains[0]?.domain
-  ) as DomainName | undefined
+    context.domains[0]?.domain) as DomainName | undefined
+
+  const checksQuery = useQuery({
+    queryKey: ['manager', 'quality', 'checks', domain],
+    queryFn: () => API_ManagerQualityChecks(domain!),
+    enabled: Boolean(domain),
+    retry: false,
+  })
+  const failingLinks = failingChecks(checksQuery.data)
 
   if (!domain) return <EmptyState title="Chưa có phòng ban được phân công" />
 
@@ -282,7 +375,7 @@ function SupervisionContent({ context }: { context: ManagerContext }) {
         <PageHeader
           icon={<ShieldCheck />}
           title="Giám sát dữ liệu"
-          subtitle="Theo dõi chất lượng theo bộ dữ liệu và hoạt động nhập liệu của phòng ban (chỉ đọc)."
+          description="Dữ liệu phòng nhập vào có sạch và đã được đưa vào báo cáo, trợ lý AI chưa."
         />
         {context.domains.length > 1 && (
           <select
@@ -301,37 +394,52 @@ function SupervisionContent({ context }: { context: ManagerContext }) {
       </div>
 
       <div className="rounded-xl border border-slate-200 bg-white">
-        <div className="flex gap-6 border-b border-slate-200 px-4">
-          <button
-            type="button"
-            onClick={() => setTab('quality')}
-            className={cn(
-              '-mb-px border-b-2 py-3 text-sm font-semibold transition-colors',
-              tab === 'quality'
-                ? 'border-[#BE123C] text-[#BE123C]'
-                : 'border-transparent text-slate-500 hover:text-slate-700'
-            )}
-          >
-            Chất lượng dữ liệu
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('ingestion')}
-            className={cn(
-              '-mb-px border-b-2 py-3 text-sm font-semibold transition-colors',
-              tab === 'ingestion'
-                ? 'border-[#BE123C] text-[#BE123C]'
-                : 'border-transparent text-slate-500 hover:text-slate-700'
-            )}
-          >
-            Hoạt động nhập liệu
-          </button>
+        <div className="flex flex-wrap gap-6 border-b border-slate-200 px-4">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={cn(
+                '-mb-px inline-flex items-center gap-1.5 border-b-2 py-3 text-sm font-semibold transition-colors',
+                tab === t.id
+                  ? 'border-[#BE123C] text-[#BE123C]'
+                  : 'border-transparent text-slate-500 hover:text-slate-700'
+              )}
+            >
+              {t.label}
+              {t.id === 'checks' && failingLinks.length > 0 && (
+                <span
+                  className="rounded-full bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-800"
+                  aria-label={`${failingLinks.length} vấn đề`}
+                >
+                  {failingLinks.length}
+                </span>
+              )}
+            </button>
+          ))}
         </div>
 
         {tab === 'quality' ? (
-          <QualityTabContent domain={domain} />
+          <QualityTabContent
+            domain={domain}
+            onOpenIngestion={() => setTab('ingestion')}
+            failingLinks={failingLinks}
+            onOpenChecks={() => setTab('checks')}
+          />
+        ) : tab === 'checks' ? (
+          checksQuery.isPending ? (
+            <LoadingState label="Đang kiểm tra độ đầy đủ và liên kết dữ liệu…" />
+          ) : checksQuery.isError ? (
+            <ErrorState
+              message={getApiErrorMessage(checksQuery.error, 'Không thể kiểm tra dữ liệu.')}
+              onRetry={() => void checksQuery.refetch()}
+            />
+          ) : (
+            <DataChecksTab data={checksQuery.data} />
+          )
         ) : (
-          <IngestionTabContent domain={domain} />
+          <IngestionTab domain={domain} />
         )}
       </div>
     </div>

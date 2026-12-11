@@ -5,7 +5,15 @@ import { Fragment, useMemo, useState } from 'react'
 import Link from 'next/link'
 
 import { useQuery } from '@tanstack/react-query'
-import { History, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert } from 'lucide-react'
+import {
+  History,
+  CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  CircleAlert,
+} from 'lucide-react'
 
 import { getApiErrorMessage, getErrorMessageForCode } from '@/api/http'
 import { API_ListDatasets } from '@/api/shared/datasets'
@@ -128,7 +136,8 @@ function JobDetailSection({
         </div>
       </dl>
 
-      {status === 'SUCCESS' && (
+      {/* Tệp nghiệp vụ: kết luận và các bước đã nằm trong StaffBusinessImportStatus. */}
+      {status === 'SUCCESS' && !(job.import_type && !job.bronze_only) && (
         <div
           role="status"
           className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-emerald-900"
@@ -138,7 +147,16 @@ function JobDetailSection({
         </div>
       )}
 
-      {status === 'SUCCESS' && job.import_type && <StaffBusinessImportStatus jobId={jobId} />}
+      {status === 'SUCCESS' && job.import_type && (
+        <StaffBusinessImportStatus
+          jobId={jobId}
+          rows={{
+            read: job.rows_read ?? 0,
+            written: job.rows_written ?? 0,
+            rejected: job.rows_rejected ?? 0,
+          }}
+        />
+      )}
 
       {job.quality_issue_id && (
         <div className="flex items-center justify-between rounded-md border border-[#ebc5cd] bg-[#fff3f5] px-3 py-2 text-[#7a1020]">
@@ -343,89 +361,97 @@ function IngestionContent({ initialJobId }: { initialJobId?: number }) {
           />
         ) : (
           <>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[780px] text-left text-sm">
-                <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                  <tr>
-                    {[
-                      'Mã lần nạp',
-                      'Ngày tạo',
-                      'Tệp / Nguồn',
-                      'Bộ dữ liệu',
-                      'Loại',
-                      'Bước tiếp nhận tệp',
-                      'Trạng thái tiếp nhận',
-                      'Đọc / Ghi / Loại',
-                    ].map((heading) => (
-                      <th key={heading} scope="col" className="px-3.5 py-2.5 font-semibold">
-                        {heading}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {jobs.map((job) => {
-                    const isSelected = selectedJobId === job.ingestion_job_id
-                    const dsName = datasetNameMap.get(job.dataset_id)
-                    return (
-                      <Fragment key={job.ingestion_job_id}>
-                        <tr className={isSelected ? 'bg-[#fff3f5]/60' : 'hover:bg-slate-50'}>
-                          <td className="px-3.5 py-3">
-                            <button
-                              type="button"
-                              aria-expanded={isSelected}
-                              aria-label={`${isSelected ? 'Thu gọn' : 'Xem chi tiết'} #${job.ingestion_job_id}`}
-                              onClick={() =>
-                                setSelectedJobId(isSelected ? null : job.ingestion_job_id)
-                              }
-                              className="font-semibold text-[#b91830] hover:underline"
-                            >
-                              {isSelected ? 'Thu gọn' : 'Xem chi tiết'}
-                            </button>
-                          </td>
-                          <td className="px-3.5 py-3 tabular-nums text-slate-600">
-                            {formatDateTime(job.created_at)}
-                          </td>
-                          <td className="max-w-[200px] break-words px-3.5 py-3 font-medium text-slate-900">
+            {/* Không cuộn ngang: 3 cột dữ liệu, tên tệp xuống dòng; chi tiết mở hết bề rộng bảng. */}
+            <table className="w-full table-fixed text-left text-sm">
+              <thead className="bg-slate-50 text-xs text-slate-500">
+                <tr>
+                  <th scope="col" className="px-3.5 py-2.5 font-semibold">
+                    Tệp
+                  </th>
+                  <th scope="col" className="w-28 px-3 py-2.5 font-semibold">
+                    Kết quả
+                  </th>
+                  <th scope="col" className="w-20 px-3 py-2.5 text-right font-semibold">
+                    Số dòng
+                  </th>
+                  <th scope="col" className="w-20 px-3 py-2.5">
+                    <span className="sr-only">Chi tiết</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {jobs.map((job) => {
+                  const isSelected = selectedJobId === job.ingestion_job_id
+                  const dsName = datasetNameMap.get(job.dataset_id)
+                  const rejected = job.rows_rejected ?? 0
+                  const toggle = () => setSelectedJobId(isSelected ? null : job.ingestion_job_id)
+                  return (
+                    <Fragment key={job.ingestion_job_id}>
+                      <tr
+                        className={`cursor-pointer ${
+                          isSelected ? 'bg-[#fff3f5]/60' : 'hover:bg-slate-50'
+                        }`}
+                        onClick={toggle}
+                      >
+                        <td className="px-3.5 py-3">
+                          <p className="font-medium text-slate-900 [overflow-wrap:anywhere]">
                             {job.source_table ?? '—'}
-                          </td>
-                          <td className="max-w-[180px] break-words px-3.5 py-3 text-slate-700">
-                            {dsName ?? `Bộ dữ liệu ${job.dataset_id}`}
-                          </td>
-                          <td className="px-3.5 py-3 text-slate-600">
-                            {jobTypeLabel(job.job_type)}
-                          </td>
-                          <td className="px-3.5 py-3 text-slate-600">
-                            {job.stage ? statusLabel(job.stage) : '—'}
-                          </td>
-                          <td className="px-3.5 py-3">
-                            <Tag tone={statusTone(job.status)}>
-                              {job.status === 'SUCCESS'
-                                ? 'Tiếp nhận thành công'
-                                : statusLabel(job.status)}
-                            </Tag>
-                          </td>
-                          <td className="px-3.5 py-3 tabular-nums text-slate-700">
-                            {formatNumber(job.rows_read)} / {formatNumber(job.rows_written)} /{' '}
-                            {formatNumber(job.rows_rejected)}
+                          </p>
+                          <p className="mt-0.5 text-xs text-slate-500">
+                            {dsName ?? `Bộ dữ liệu ${job.dataset_id}`} ·{' '}
+                            {jobTypeLabel(job.job_type)} · {formatDateTime(job.created_at)}
+                          </p>
+                        </td>
+                        <td className="p-3">
+                          <Tag tone={statusTone(job.status)}>
+                            {job.status === 'SUCCESS' ? 'Đã nhận tệp' : statusLabel(job.status)}
+                          </Tag>
+                        </td>
+                        <td className="p-3 text-right tabular-nums text-slate-700">
+                          <span title="Số dòng ghi / số dòng đọc">
+                            {formatNumber(job.rows_written)}/{formatNumber(job.rows_read)}
+                          </span>
+                          {rejected > 0 && (
+                            <span className="block text-xs text-[#BE123C]">
+                              loại {formatNumber(rejected)}
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-3 text-right">
+                          <button
+                            type="button"
+                            aria-expanded={isSelected}
+                            aria-label={`${isSelected ? 'Thu gọn' : 'Xem chi tiết'} #${job.ingestion_job_id}`}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              toggle()
+                            }}
+                            className="inline-flex items-center gap-0.5 whitespace-nowrap text-xs font-semibold text-[#BE123C] hover:text-[#9F1239] hover:underline"
+                          >
+                            {isSelected ? 'Thu gọn' : 'Chi tiết'}
+                            {isSelected ? (
+                              <ChevronUp className="size-3.5" aria-hidden="true" />
+                            ) : (
+                              <ChevronDown className="size-3.5" aria-hidden="true" />
+                            )}
+                          </button>
+                        </td>
+                      </tr>
+                      {isSelected && (
+                        <tr className="bg-slate-50/70">
+                          <td colSpan={4} className="p-3 sm:p-4">
+                            <JobDetailSection
+                              jobId={job.ingestion_job_id}
+                              datasetNameMap={datasetNameMap}
+                            />
                           </td>
                         </tr>
-                        {isSelected && (
-                          <tr className="bg-slate-50/70">
-                            <td colSpan={8} className="p-4">
-                              <JobDetailSection
-                                jobId={job.ingestion_job_id}
-                                datasetNameMap={datasetNameMap}
-                              />
-                            </td>
-                          </tr>
-                        )}
-                      </Fragment>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
+                      )}
+                    </Fragment>
+                  )
+                })}
+              </tbody>
+            </table>
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-4 py-3 text-xs text-slate-500">
               <span>

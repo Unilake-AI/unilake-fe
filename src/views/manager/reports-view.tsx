@@ -5,7 +5,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 
 import { useQuery } from '@tanstack/react-query'
-import { LayoutDashboard } from 'lucide-react'
+import { CheckCircle2, ClipboardCheck, Clock, LayoutDashboard, ListChecks } from 'lucide-react'
 
 import { getApiErrorMessage } from '@/api/http'
 import { API_ManagerCatalog } from '@/api/manager/catalog'
@@ -27,6 +27,7 @@ import { ChartCard } from '@/components/charts/chart-card'
 import { ComparisonChart } from '@/components/charts/dashboard-charts'
 import { DetailDrawer } from '@/components/page/detail-drawer'
 import { filterBarClassName, filterControlClassName } from '@/components/page/filter-bar'
+import { KpiCard, KpiCardGrid } from '@/components/page/kpi-card'
 import { KpiItem, KpiStrip } from '@/components/page/kpi-strip'
 import {
   PageHeader,
@@ -152,12 +153,12 @@ function ManagerWorkspace({ context, mode }: { context: ManagerContext; mode: Mo
       ? domain === 'academic'
         ? 'Tổng quan Đào tạo'
         : `Tổng quan ${label(domain)}`
-      : 'Theo dõi yêu cầu sửa lỗi'
+      : 'Vấn đề cần xử lý'
 
   const pageSubtitle =
     mode === 'overview'
       ? `${label(domain)} · Báo cáo tổng hợp số liệu trong phạm vi phòng phụ trách.`
-      : 'Xem người phụ trách, dữ liệu cần sửa và tiến độ của từng yêu cầu.'
+      : 'Yêu cầu sửa dữ liệu lỗi: ai đang xử lý, yêu cầu nào đã sửa xong và chờ bạn xác minh.'
 
   return (
     <div className={mode === 'overview' ? 'space-y-4' : 'space-y-6'}>
@@ -192,6 +193,25 @@ function ManagerWorkspace({ context, mode }: { context: ManagerContext; mode: Mo
       </div>
     </div>
   )
+}
+
+function ageText(createdAt: string, now = Date.now()): string {
+  const days = Math.floor((now - new Date(createdAt).getTime()) / 86_400_000)
+  return days <= 0 ? 'hôm nay' : `${days} ngày`
+}
+
+export function issuesConclusion(stats: {
+  total?: number | null
+  assigned?: number | null
+  pending_verification?: number | null
+}): string {
+  const pending = stats.pending_verification ?? 0
+  const assigned = stats.assigned ?? 0
+  if (!stats.total) return 'Chưa có yêu cầu sửa dữ liệu nào trong phạm vi phòng phụ trách.'
+  if (pending)
+    return `${number(pending)} yêu cầu đã sửa xong đang chờ bạn xác minh; nên xử lý những yêu cầu này trước.`
+  if (assigned) return `Không có yêu cầu chờ xác minh; ${number(assigned)} yêu cầu đang được sửa.`
+  return 'Tất cả yêu cầu đã được xác minh xong.'
 }
 
 function Overview({ domain, userId }: { domain: Domain; userId: number }) {
@@ -418,47 +438,85 @@ function Issues({ domain, userId }: { domain: Domain; userId: number }) {
 
   return (
     <div className="space-y-6">
-      {/* 4 Summary Stats */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <div className="shadow-xs rounded-xl border border-slate-200/90 bg-white p-5">
-          <p className="text-2xl font-bold tabular-nums tracking-tight text-slate-900 sm:text-3xl">
-            {totalCount == null ? 'Chưa có kết quả' : number(totalCount)}
-          </p>
-          <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
-            Tổng yêu cầu
-          </p>
-        </div>
-        <div className="shadow-xs rounded-xl border border-slate-200/90 bg-white p-5">
-          <p className="text-2xl font-bold tabular-nums tracking-tight text-amber-600 sm:text-3xl">
-            {assignedCount == null ? 'Chưa có kết quả' : number(assignedCount)}
-          </p>
-          <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
-            Đang xử lý
-          </p>
-        </div>
-        <div className="shadow-xs rounded-xl border border-slate-200/90 bg-white p-5">
-          <p className="text-2xl font-bold tabular-nums tracking-tight text-indigo-600 sm:text-3xl">
-            {pendingVerificationCount == null
-              ? 'Chưa có kết quả'
-              : number(pendingVerificationCount)}
-          </p>
-          <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
-            Chờ xác minh
-          </p>
-        </div>
-        <div className="shadow-xs rounded-xl border border-slate-200/90 bg-white p-5">
-          <p className="text-2xl font-bold tabular-nums tracking-tight text-emerald-600 sm:text-3xl">
-            {verifiedCount == null ? 'Chưa có kết quả' : number(verifiedCount)}
-          </p>
-          <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
-            Đã xác minh
-          </p>
-        </div>
-      </div>
+      <KpiCardGrid label="Tình trạng yêu cầu" columns={4}>
+        {(
+          [
+            {
+              value: 'PENDING_VERIFICATION',
+              label: 'Chờ bạn xác minh',
+              count: pendingVerificationCount,
+              icon: <ClipboardCheck className="size-4" />,
+              accent: 'rose',
+              tone: pendingVerificationCount ? 'bad' : 'neutral',
+              context: pendingVerificationCount
+                ? 'đã sửa xong, cần bạn kiểm tra lại'
+                : 'không có yêu cầu nào chờ',
+            },
+            {
+              value: 'ASSIGNED',
+              label: 'Đang xử lý',
+              count: assignedCount,
+              icon: <Clock className="size-4" />,
+              accent: 'amber',
+              tone: assignedCount ? 'warn' : 'neutral',
+              context: 'người phụ trách đang sửa dữ liệu',
+            },
+            {
+              value: 'VERIFIED',
+              label: 'Đã xác minh',
+              count: verifiedCount,
+              icon: <CheckCircle2 className="size-4" />,
+              accent: 'green',
+              tone: 'neutral',
+              context: 'đã sửa và đã kiểm tra xong',
+            },
+            {
+              value: '',
+              label: 'Tất cả yêu cầu',
+              count: totalCount,
+              icon: <ListChecks className="size-4" />,
+              accent: 'blue',
+              tone: 'neutral',
+              context: 'trong phạm vi phòng phụ trách',
+            },
+          ] as const
+        ).map((card) => (
+          <button
+            key={card.label}
+            type="button"
+            aria-pressed={status === card.value}
+            onClick={() => {
+              setStatus(card.value)
+              setPage(0)
+              setSelected('')
+            }}
+            className={cn(
+              'rounded-2xl text-left outline-none ring-[#BE123C] transition focus-visible:ring-2',
+              status === card.value && 'ring-2'
+            )}
+          >
+            <KpiCard
+              label={card.label}
+              icon={card.icon}
+              accent={card.accent}
+              tone={card.tone}
+              loading={stats.isPending}
+              value={card.count == null ? '—' : number(card.count)}
+              context={card.context}
+            />
+          </button>
+        ))}
+      </KpiCardGrid>
+
+      {stats.data && (
+        <p className="text-sm text-slate-700" data-testid="issues-conclusion">
+          {issuesConclusion(stats.data)}
+        </p>
+      )}
 
       <div className={filterBarClassName}>
         <select
-          aria-label="Bộ dữ liệu"
+          aria-label="Đợt nhập dữ liệu"
           value={dataset}
           className={filterControlClassName}
           onChange={(e) => {
@@ -467,7 +525,7 @@ function Issues({ domain, userId }: { domain: Domain; userId: number }) {
             setSelected('')
           }}
         >
-          <option value="">Tất cả bộ dữ liệu</option>
+          <option value="">Tất cả đợt nhập dữ liệu</option>
           {datasets.data?.items.map((item) => (
             <option key={item.dataset_id} value={item.dataset_id}>
               {item.dataset_name}
@@ -544,9 +602,16 @@ function Issues({ domain, userId }: { domain: Domain; userId: number }) {
                       <p className="text-sm font-semibold text-slate-900">{item.title}</p>
                       <p className="mt-1 text-xs text-slate-500">
                         {item.department_name ?? label(domain)}
-                        {item.assignee_name
-                          ? ` · Phụ trách: ${item.assignee_name}`
-                          : ' · Chưa phân công'}
+                        {' · '}
+                        {item.assignee_name ? (
+                          `Phụ trách: ${item.assignee_name}`
+                        ) : (
+                          <span className="font-medium text-amber-700">Chưa phân công</span>
+                        )}
+                        {item.status !== 'VERIFIED' && item.created_at && (
+                          <> · Mở {ageText(item.created_at)}</>
+                        )}
+                        {item.updated_at && <> · Cập nhật {formatDateTime(item.updated_at)}</>}
                       </p>
                     </div>
 

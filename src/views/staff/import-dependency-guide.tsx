@@ -36,7 +36,7 @@ export function ImportDependencyGuide({ domain }: { domain: string }) {
   return (
     <Card
       title="Lộ trình nhập dữ liệu"
-      subtitle="Nhập dữ liệu nền tảng trước để đảm bảo các dữ liệu liên quan có thể được liên kết."
+      subtitle="Nạp dữ liệu nền tảng trước để đảm bảo các dữ liệu liên quan có thể được liên kết."
       right={
         <button
           type="button"

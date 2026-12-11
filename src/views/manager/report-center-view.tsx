@@ -2,8 +2,6 @@
 
 import { useState } from 'react'
 
-import Link from 'next/link'
-
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { FileSpreadsheet, Printer } from 'lucide-react'
 
@@ -20,8 +18,8 @@ import {
   formatDateTime,
 } from '@/components/page/page-parts'
 
-import { AnalyticsCharts } from './analytics-charts'
 import { ManagerGate, Paging, number } from './report-parts'
+import { SemesterReportSection } from './semester-report-section'
 
 type Format = 'pdf' | 'xlsx'
 type Report = {
@@ -60,7 +58,7 @@ function reportCell(value: Cell) {
   return date ? `${date[3]}/${date[2]}/${date[1]}` : value
 }
 
-export function ManagerReportCenter({ explore = false }: { explore?: boolean } = {}) {
+export function ManagerReportCenter() {
   const [selectedDomain, setSelectedDomain] = useState('')
   return (
     <ManagerGate>
@@ -73,9 +71,9 @@ export function ManagerReportCenter({ explore = false }: { explore?: boolean } =
         return (
           <div className="space-y-4" data-manager-analytics="">
             <PageHeader
-              title={explore ? 'Phân tích số liệu phòng ban' : 'Báo cáo và thống kê'}
+              title="Báo cáo và thống kê"
               breadcrumb={['Quản lý phòng ban', 'Báo cáo và thống kê']}
-              description="Chọn báo cáo, kiểm tra số liệu và tải bản PDF hoặc Excel."
+              description="Báo cáo định kỳ theo học kỳ và xuất danh sách chi tiết ra PDF hoặc Excel."
               actions={
                 context.domains.length > 1 ? (
                   <select
@@ -93,18 +91,12 @@ export function ManagerReportCenter({ explore = false }: { explore?: boolean } =
                 ) : undefined
               }
             />
+            {domain === 'academic' && <SemesterReportSection />}
             <Workspace
               key={`${context.user_id}:${domain}`}
               domain={domain}
               userId={context.user_id}
-              explore={explore}
             />
-            <Link
-              href={explore ? '/manager/analytics' : '/manager/analytics/explore'}
-              className="text-sm font-semibold text-primary underline"
-            >
-              {explore ? 'Về danh mục báo cáo' : 'Phân tích số liệu phòng ban'}
-            </Link>
           </div>
         )
       }}
@@ -112,40 +104,28 @@ export function ManagerReportCenter({ explore = false }: { explore?: boolean } =
   )
 }
 
-function Workspace({
-  domain,
-  userId,
-  explore,
-}: {
-  domain: string
-  userId: number
-  explore: boolean
-}) {
+function Workspace({ domain, userId }: { domain: string; userId: number }) {
   const [draftOverride, setDraft] = useState<Filters | null>(null)
   const [appliedOverride, setApplied] = useState<Filters | null>(null)
-  const [format, setFormat] = useState<Format>('pdf')
+  // Xuất danh sách thường để xử lý tiếp bằng Excel.
+  const [format, setFormat] = useState<Format>('xlsx')
   const [page, setPage] = useState(0)
   const [catalogPage, setCatalogPage] = useState(0)
   const catalog = useQuery({
-    queryKey: ['manager', 'report-center', 'catalog', userId, domain, explore],
-    queryFn: async () =>
-      (
-        await http.get<{ reports: Report[] }>(
-          `/manager/reports/${domain}`,
-          explore ? { params: { analysis: true } } : undefined
-        )
-      ).data,
+    queryKey: ['manager', 'report-center', 'catalog', userId, domain],
+    queryFn: async () => (await http.get<{ reports: Report[] }>(`/manager/reports/${domain}`)).data,
   })
   const datasets = useQuery({
     queryKey: ['manager', 'report-center', 'datasets', userId, domain, catalogPage],
     queryFn: () => API_ManagerCatalog({ domain, limit: 100, offset: catalogPage * 100 }),
   })
-  const ordered = [...(catalog.data?.reports ?? [])]
-  if (explore) ordered.sort((a, b) => Number(Boolean(b.chart)) - Number(Boolean(a.chart)))
-  const firstTopic = explore ? ordered[0] : undefined
-  const initial = firstTopic ? { ...blank, report: firstTopic.code } : null
-  const draft = draftOverride ?? initial ?? blank
-  const applied = appliedOverride ?? initial
+  // "Xuất danh sách" chỉ gồm danh sách chi tiết; số liệu tổng hợp (tổng quan, theo nhóm)
+  // đã có ở báo cáo định kỳ và các trang phân tích nghiệp vụ.
+  const ordered = (catalog.data?.reports ?? []).filter(
+    (item) => !item.chart && item.supports_search !== false
+  )
+  const draft = draftOverride ?? blank
+  const applied = appliedOverride
   const report = catalog.data?.reports.find((item) => item.code === draft.report)
   const invalidDates = Boolean(draft.start && draft.end && draft.start > draft.end)
   const endpoint = `/manager/reports/${domain}/${applied?.report ?? ''}`
@@ -185,7 +165,10 @@ function Workspace({
   const data = preview.data
   return (
     <>
-      <Card title="Chọn báo cáo">
+      <Card
+        title="Xuất danh sách"
+        subtitle="Danh sách chi tiết (sinh viên, lớp, điểm…) theo đợt nhập dữ liệu và khoảng thời gian"
+      >
         {catalog.isPending ? (
           <LoadingState />
         ) : catalog.isError ? (
@@ -194,7 +177,7 @@ function Workspace({
             onRetry={() => void catalog.refetch()}
           />
         ) : !ordered.length ? (
-          <EmptyState title={explore ? 'Chưa có dữ liệu để phân tích' : 'Chưa có báo cáo'} />
+          <EmptyState title="Chưa có danh sách để xuất" />
         ) : (
           <form
             className="space-y-4"
@@ -209,24 +192,14 @@ function Workspace({
           >
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <label className="grid gap-1 text-sm">
-                {explore ? 'Chủ đề phân tích' : 'Loại báo cáo'}
+                Danh sách
                 <select
                   required
                   value={draft.report}
                   className={filterControlClassName}
-                  onChange={(e) => {
-                    const next = { ...draft, report: e.target.value, search: '' }
-                    setDraft(next)
-                    if (explore && !invalidDates) {
-                      download.reset()
-                      setPage(0)
-                      setApplied(next)
-                    }
-                  }}
+                  onChange={(e) => setDraft({ ...draft, report: e.target.value, search: '' })}
                 >
-                  <option value="" disabled={explore}>
-                    Chọn loại báo cáo
-                  </option>
+                  <option value="">Chọn danh sách</option>
                   {categories.map((category) => (
                     <optgroup key={category} label={category}>
                       {ordered
@@ -241,13 +214,13 @@ function Workspace({
                 </select>
               </label>
               <label className="grid gap-1 text-sm">
-                Bộ dữ liệu
+                Đợt nhập dữ liệu
                 <select
                   value={draft.dataset}
                   className={filterControlClassName}
                   onChange={(e) => setDraft({ ...draft, dataset: e.target.value })}
                 >
-                  <option value="">Tất cả bộ dữ liệu được cấp quyền</option>
+                  <option value="">Tất cả dữ liệu</option>
                   {datasets.data?.items.map((item) => (
                     <option key={item.dataset_id} value={item.dataset_id}>
                       {datasets.data?.items.filter(
@@ -335,7 +308,7 @@ function Workspace({
             )}
             <div className="flex flex-wrap gap-2">
               <Button type="submit" disabled={!draft.report || invalidDates}>
-                {explore ? 'Áp dụng bộ lọc' : 'Xem trước báo cáo'}
+                Xem trước báo cáo
               </Button>
               <Button
                 variant="outline"
@@ -354,9 +327,7 @@ function Workspace({
             </div>
             {applied && changed && (
               <p className="text-sm text-muted-foreground">
-                {explore
-                  ? 'Áp dụng bộ lọc để cập nhật kết quả.'
-                  : 'Hãy xem trước lại sau khi thay đổi bộ lọc.'}
+                Hãy xem trước lại sau khi thay đổi bộ lọc.
               </p>
             )}
             {download.isError && (
@@ -368,7 +339,7 @@ function Workspace({
         )}
       </Card>
       {applied?.report && (
-        <Card title={explore ? 'Kết quả phân tích' : 'Xem trước báo cáo'}>
+        <Card title="Xem trước báo cáo">
           {preview.isPending ? (
             <LoadingState />
           ) : preview.isError ? (
@@ -417,16 +388,15 @@ function Workspace({
                     {data.note}
                   </p>
                 )}
-                {data.report?.chart && data.rows.length > 0 && (
-                  explore ? (
-                    <AnalyticsCharts
-                      report={data.report}
-                      columns={data.columns}
-                      rows={data.rows}
-                    />
-                  ) : (
-                    <ReportChart report={data.report} columns={data.columns} rows={data.rows} />
-                  )
+                {data.total === 0 && (
+                  <p
+                    role="status"
+                    className="rounded-lg bg-amber-50 px-3.5 py-3 text-sm text-amber-900"
+                  >
+                    {applied?.dataset
+                      ? `Đợt nhập "${datasets.data?.items.find((d) => String(d.dataset_id) === applied.dataset)?.dataset_name ?? applied.dataset}" không có dòng nào cho danh sách này. Chọn "Tất cả dữ liệu" để xem toàn bộ.`
+                      : 'Không có dòng nào trong phạm vi đã chọn. Thử bỏ bớt điều kiện ngày hoặc từ khóa.'}
+                  </p>
                 )}
                 {data.rows.length > 0 && (
                   <div
@@ -469,49 +439,5 @@ function Workspace({
   )
 }
 
-function ReportChart({
-  report,
-  columns,
-  rows,
-}: {
-  report: Report
-  columns: string[]
-  rows: Cell[][]
-}) {
-  const entries = rows.filter((row): row is [Cell, number, ...Cell[]] => typeof row[1] === 'number')
-  const max = Math.max(1, ...entries.map((row) => row[1]))
-  if (!entries.length) return null
-  return (
-    <figure className="space-y-2 rounded-xl border p-4">
-      <figcaption className="font-semibold">{report.title}</figcaption>
-      <p className="text-xs text-muted-foreground">{columns[1]} · Các dòng trên trang hiện tại</p>
-      <ol className="h-[300px] space-y-3 overflow-y-auto pr-2">
-        {entries.map(([name, value, dataset, source, updated], index) => (
-          <li
-            key={index}
-            className="grid gap-1 sm:grid-cols-[minmax(9rem,19rem)_minmax(3rem,1fr)_auto] sm:items-center"
-          >
-            <div className="min-w-0 break-words text-sm">
-              <div>{reportCell(name)}</div>
-              {dataset != null && (
-                <div className="text-xs text-muted-foreground">
-                  {[dataset, source, updated]
-                    .filter((cell): cell is string | number => cell != null)
-                    .map(reportCell)
-                    .join(' · ')}
-                </div>
-              )}
-            </div>
-            <div aria-hidden="true" className="h-3 overflow-hidden rounded bg-muted">
-              <div
-                style={{ width: `${(value / max) * 100}%` }}
-                className="h-full rounded bg-[#B5122B]"
-              />
-            </div>
-            <span className="text-right text-sm font-semibold tabular-nums">{number(value)}</span>
-          </li>
-        ))}
-      </ol>
-    </figure>
-  )
-}
+/** Tên cũ, giữ để trang /manager/reports đang gọi ReportCenterView vẫn chạy. */
+export { ManagerReportCenter as ReportCenterView }

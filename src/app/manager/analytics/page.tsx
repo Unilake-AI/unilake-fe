@@ -1,7 +1,6 @@
-import { ManagerReportCenter } from '@/views/manager/report-center-view'
+import { redirect } from 'next/navigation'
 
-export const metadata = { title: 'Báo cáo và thống kê | UniLake AI' }
-
+// Đường dẫn cũ của trang Báo cáo.
 export default function ManagerAnalyticsPage() {
-  return <ManagerReportCenter />
+  redirect('/manager/reports')
 }

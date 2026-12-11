@@ -12,6 +12,7 @@ import { StaffUploadDialog } from './staff-upload-view'
 
 vi.mock('next/navigation', () => ({
   usePathname: vi.fn(() => '/staff/files'),
+  useSearchParams: vi.fn(() => new URLSearchParams()),
 }))
 
 vi.mock('sonner', () => ({
@@ -83,7 +84,8 @@ describe('StaffUploadDialog', () => {
   })
 
   it.each([
-    { kind: 'single', title: 'Workbook một sheet', entries: [['Một', 'academic_major']] },
+    // Một sheet nhận ra được: chỉ còn một dòng ngắn thay cho khung chi tiết.
+    { kind: 'single', title: /Hệ thống nhận ra/, entries: [['Một', 'academic_major']] },
     {
       kind: 'same',
       title: 'Nhiều sheet cùng công việc',
@@ -633,7 +635,6 @@ describe('StaffUploadDialog', () => {
         // Chờ lần refetch thủ công hoặc query chuyển sang SUCCESS
         await waitFor(
           () => {
-            expect(screen.getByText('Đã lưu tệp vào Bronze')).toBeInTheDocument()
             expect(screen.getByText('Đã lưu vào hệ thống')).toBeInTheDocument()
           },
           { timeout: 6000 }
@@ -938,8 +939,11 @@ describe('StaffUploadDialog', () => {
       })
       await user.click(await screen.findByRole('button', { name: 'Tải lên' }))
       expect(await screen.findByText('Chưa lưu được dữ liệu')).toBeVisible()
-      expect(screen.getByText('Đã lưu tệp vào Bronze')).toBeVisible()
-      expect(screen.getByText('Đã xuất bản')).toBeVisible()
+      // Không còn khung "Đã lưu tệp vào Bronze" riêng: kết luận và các bước nằm chung một khung.
+      expect(screen.queryByText('Đã lưu tệp vào Bronze')).not.toBeInTheDocument()
+      const steps = screen.getByRole('list', { name: 'Các bước xử lý' })
+      expect(steps).toHaveTextContent('Kiểm tra dữ liệu')
+      expect(steps).toHaveTextContent('Xong')
       expect(screen.getByText('Cần xử lý lỗi')).toBeVisible()
       expect(screen.queryByText('Thành công', { exact: true })).not.toBeInTheDocument()
       expect(screen.getByText(/Thiếu thông tin “Loại đơn vị”/)).toBeVisible()
@@ -1026,7 +1030,8 @@ describe('StaffUploadDialog', () => {
         screen.queryByRole('combobox', { name: /Công việc cần thực hiện/ })
       ).not.toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Chọn tệp' })).toBeEnabled()
-      expect(screen.getByRole('button', { name: 'Kiểm tra tệp' })).toBeEnabled()
+      // Chưa chọn tệp thì chưa kiểm tra được.
+      expect(screen.getByRole('button', { name: 'Kiểm tra tệp' })).toBeDisabled()
     } finally {
       client.clear()
     }

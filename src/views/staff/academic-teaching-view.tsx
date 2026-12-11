@@ -5,7 +5,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDown, Upload } from 'lucide-react'
+import { CalendarDays, ChevronDown, DoorOpen, UserX, Users } from 'lucide-react'
 
 import { allAcademicRows, semesterTeaching, teachingRoute } from '@/api/staff/academic-teaching'
 import type { Course, SectionSummary, Semester } from '@/api/staff/academic-teaching'
@@ -17,13 +17,61 @@ import {
   ErrorState,
   LoadingState,
   PageHeader,
-  Tag,
   formatNumber,
 } from '@/components/page/page-parts'
+import { cn } from '@/lib/utils'
 
 import { StaffAccessDeniedState, StaffContextGate } from './staff-context-gate'
+import {
+  Conclusion,
+  Kpi,
+  KpiRow,
+  RED_TEXT,
+  UploadLink,
+  percent,
+  semesterLabel,
+} from './staff-page-parts'
 
 const pageSize = 20
+const LOW_FILL = 50 // % chỗ: lớp lấp dưới mức này được tính là "lớp ít đăng ký"
+
+type Issue = '' | 'noroom' | 'unassigned' | 'low'
+
+function fill(row: SectionSummary) {
+  return row.max_capacity ? percent(row.enrollmentCount, row.max_capacity) : null
+}
+export function sectionIssues(row: SectionSummary) {
+  const rate = fill(row)
+  return {
+    noroom: !row.room?.trim(),
+    unassigned: row.assignments.length === 0,
+    low: rate != null && rate < LOW_FILL,
+  }
+}
+
+/** Câu kết luận cho danh sách lớp đang lọc. */
+export function teachingConclusion(rows: SectionSummary[], courseCount: number) {
+  if (!rows.length) return { text: 'Không có lớp nào khớp bộ lọc.', bad: false }
+  const noroom = rows.filter((r) => sectionIssues(r).noroom).length
+  const unassigned = rows.filter((r) => sectionIssues(r).unassigned).length
+  const low = rows.filter((r) => sectionIssues(r).low).length
+  const head = `${formatNumber(courseCount)} học phần, ${formatNumber(rows.length)} lớp`
+  const problems = [
+    unassigned ? `${formatNumber(unassigned)} lớp chưa có giảng viên` : '',
+    noroom
+      ? noroom === rows.length
+        ? 'chưa lớp nào có phòng học'
+        : `${formatNumber(noroom)} lớp chưa có phòng`
+      : '',
+    low ? `${formatNumber(low)} lớp lấp dưới ${LOW_FILL}% chỗ` : '',
+  ].filter(Boolean)
+  return problems.length
+    ? {
+        text: `${head}${unassigned ? '' : ' đều có giảng viên'}; ${problems.join('; ')}.`,
+        bad: unassigned > 0 || noroom > 0,
+      }
+    : { text: `${head} đều có giảng viên, có phòng và đủ đăng ký.`, bad: false }
+}
 
 export function AcademicTeachingView({ initialSemester }: { initialSemester?: string }) {
   return (
@@ -64,19 +112,9 @@ function TeachingWorkspace({
     <div className="space-y-5">
       <PageHeader
         title="Tổ chức giảng dạy"
-        breadcrumb={['Nghiệp vụ đào tạo', 'Tổ chức giảng dạy']}
-        description="Theo dõi học phần được mở, lớp học phần, sinh viên đăng ký và phân công giảng dạy theo học kỳ."
-        actions={
-          canUpload && (
-            <Link
-              href="/staff/upload"
-              className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
-            >
-              <Upload className="size-4" aria-hidden="true" />
-              Nạp dữ liệu
-            </Link>
-          )
-        }
+        description="Lớp học phần của học kỳ đã có giảng viên, phòng học và đủ sinh viên đăng ký chưa."
+        icon={<CalendarDays />}
+        actions={canUpload && <UploadLink href="/staff/upload" />}
       />
       {semesters.isPending ? (
         <LoadingState label="Đang tải học kỳ…" />
@@ -121,6 +159,7 @@ function SemesterWorkspace({
   const [search, setSearch] = useState('')
   const [order, setOrder] = useState('code')
   const [page, setPage] = useState(0)
+  const [issue, setIssue] = useState<Issue>('')
 
   const sections = useQuery({
     queryKey: ['teaching-semester-activity', semester.semester_code],
@@ -148,6 +187,7 @@ function SemesterWorkspace({
       (!course || String(row.course_id) === course) &&
       (!teacher || row.assignments.some((item) => String(item.lecturer_id) === teacher)) &&
       (!status || Boolean(row.assignments.length) === (status === 'assigned')) &&
+      (!issue || sectionIssues(row)[issue]) &&
       (!keyword ||
         [
           row.class_code,
@@ -173,48 +213,62 @@ function SemesterWorkspace({
   const items = [...groups.values()].sort((a, b) =>
     a.first.course_code.localeCompare(b.first.course_code, 'vi')
   )
-  const assigned = filtered.filter((row) => row.assignments.length > 0).length
-  const metrics = [
-    ['Học phần có lớp', groups.size],
-    ['Lớp học phần', filtered.length],
-    ['Lớp có phân công', assigned],
-    ['Lớp chưa có phân công', filtered.length - assigned],
-    ['Lượt đăng ký', filtered.reduce((total, row) => total + row.enrollmentCount, 0)],
-  ] as const
+  // Ô chỉ số tính trên mọi lớp của học kỳ (không theo bộ lọc) để bấm vào là lọc ra đúng số đó.
+  const count = (key: Exclude<Issue, ''>) => rows.filter((row) => sectionIssues(row)[key]).length
+  const registered = rows.reduce((total, row) => total + row.enrollmentCount, 0)
+  const capacity = rows.reduce((total, row) => total + (row.max_capacity ?? 0), 0)
+  const toggleIssue = (key: Exclude<Issue, ''>) => {
+    setIssue(issue === key ? '' : key)
+    setPage(0)
+  }
+  const conclusion = teachingConclusion(filtered, groups.size)
   const total = mode === 'course' ? items.length : filtered.length
   const current = Math.min(page, Math.max(0, Math.ceil(total / pageSize) - 1))
   const start = current * pageSize
 
   return (
     <>
-      <Card title="Ngữ cảnh giảng dạy">
+      <Card title="Bộ lọc">
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          <label className="grid gap-1 text-sm">
-            Năm học
-            <select
-              className={filterControlClassName}
-              aria-label="Năm học"
-              value={semester.academic_year}
-              onChange={(event) => onYear(event.target.value)}
-            >
-              {years.map((year) => (
-                <option key={year}>{year}</option>
-              ))}
-            </select>
-          </label>
-          <label className="grid gap-1 text-sm">
-            Học kỳ
-            <select
-              className={filterControlClassName}
-              aria-label="Học kỳ"
-              value={semester.semester_code}
-              onChange={(event) => onSemester(event.target.value)}
-            >
-              {terms.map(({ semester_code }) => (
-                <option key={semester_code}>{semester_code}</option>
-              ))}
-            </select>
-          </label>
+          {years.length > 1 && (
+            <label className="grid gap-1 text-sm">
+              Năm học
+              <select
+                className={filterControlClassName}
+                aria-label="Năm học"
+                value={semester.academic_year}
+                onChange={(event) => onYear(event.target.value)}
+              >
+                {years.map((year) => (
+                  <option key={year}>{year}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          {terms.length > 1 ? (
+            <label className="grid gap-1 text-sm">
+              Học kỳ
+              <select
+                className={filterControlClassName}
+                aria-label="Học kỳ"
+                value={semester.semester_code}
+                onChange={(event) => onSemester(event.target.value)}
+              >
+                {terms.map(({ semester_code }) => (
+                  <option key={semester_code} value={semester_code}>
+                    {semesterLabel(semester_code)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <div className="grid gap-1 text-sm">
+              Học kỳ
+              <span className="py-2 font-medium text-slate-800">
+                {semesterLabel(semester.semester_code)}
+              </span>
+            </div>
+          )}
           <label className="grid gap-1 text-sm">
             Học phần
             <select
@@ -296,17 +350,58 @@ function SemesterWorkspace({
         />
       ) : (
         <>
-          <dl className="grid grid-cols-2 gap-3 lg:grid-cols-5" aria-label="Thống kê theo bộ lọc">
-            {metrics.map(([label, value]) => (
-              <div key={label} className="rounded-lg border bg-card p-4">
-                <dt className="text-sm text-muted-foreground">{label}</dt>
-                <dd className="mt-1 text-2xl font-semibold tabular-nums">{formatNumber(value)}</dd>
-              </div>
-            ))}
-          </dl>
+          <KpiRow label="Chỉ số giảng dạy">
+            <Kpi
+              label="Lớp chưa có giảng viên"
+              value={formatNumber(count('unassigned'))}
+              context={
+                count('unassigned')
+                  ? `trên ${formatNumber(rows.length)} lớp · bấm để lọc`
+                  : `cả ${formatNumber(rows.length)} lớp đã có giảng viên`
+              }
+              icon={<UserX className="size-4" />}
+              bad={count('unassigned') > 0}
+              active={issue === 'unassigned'}
+              onClick={() => toggleIssue('unassigned')}
+            />
+            <Kpi
+              label="Lớp chưa có phòng"
+              value={`${formatNumber(count('noroom'))}/${formatNumber(rows.length)}`}
+              context={count('noroom') ? 'bấm để lọc các lớp này' : 'mọi lớp đã có phòng'}
+              icon={<DoorOpen className="size-4" />}
+              bad={count('noroom') > 0}
+              active={issue === 'noroom'}
+              onClick={() => toggleIssue('noroom')}
+            />
+            <Kpi
+              label={`Lớp dưới ${LOW_FILL}% chỗ`}
+              value={formatNumber(count('low'))}
+              context={
+                count('low') ? 'ít sinh viên đăng ký · bấm để lọc' : 'các lớp đều đủ đăng ký'
+              }
+              icon={<Users className="size-4" />}
+              bad={count('low') > 0}
+              active={issue === 'low'}
+              onClick={() => toggleIssue('low')}
+            />
+            <Kpi
+              label="Lượt đăng ký"
+              value={formatNumber(registered)}
+              context={
+                capacity
+                  ? `lấp ${percent(registered, capacity)}% trên ${formatNumber(capacity)} chỗ`
+                  : `${formatNumber(rows.length)} lớp`
+              }
+              icon={<CalendarDays className="size-4" />}
+            />
+          </KpiRow>
           <Card
             title={mode === 'course' ? 'Học phần và các lớp trực thuộc' : 'Đối soát lớp học phần'}
-            subtitle="Tổng số tính trên tất cả lớp khớp bộ lọc. Lượt đăng ký bao gồm mọi trạng thái."
+            subtitle={
+              issue
+                ? `Đang lọc: ${issue === 'noroom' ? 'lớp chưa có phòng' : issue === 'unassigned' ? 'lớp chưa có giảng viên' : `lớp dưới ${LOW_FILL}% chỗ`}.`
+                : 'Thanh màu là số sinh viên đăng ký trên sức chứa của các lớp.'
+            }
             right={
               <div className="flex flex-wrap gap-2" aria-label="Chế độ xem">
                 <Button
@@ -366,7 +461,13 @@ function SemesterWorkspace({
                   const lecturerCount = new Set(
                     group.flatMap((row) => row.assignments.map(({ lecturer_id }) => lecturer_id))
                   ).size
-                  const count = group.reduce((total, row) => total + row.enrollmentCount, 0)
+                  const registeredInCourse = group.reduce(
+                    (total, row) => total + row.enrollmentCount,
+                    0
+                  )
+                  const seats = group.reduce((total, row) => total + (row.max_capacity ?? 0), 0)
+                  const noRoom = group.filter((row) => sectionIssues(row).noroom).length
+                  const noTeacher = group.filter((row) => sectionIssues(row).unassigned).length
                   return (
                     <details key={first.course_id} className="group rounded-lg border">
                       <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 p-3 hover:bg-muted/40">
@@ -380,7 +481,19 @@ function SemesterWorkspace({
                           )}
                           <span>{formatNumber(group.length)} lớp</span>
                           <span>{formatNumber(lecturerCount)} giảng viên</span>
-                          <span>{formatNumber(count)} lượt đăng ký</span>
+                          {noTeacher > 0 && (
+                            <span className={cn('font-semibold', RED_TEXT)}>
+                              {formatNumber(noTeacher)} lớp chưa có giảng viên
+                            </span>
+                          )}
+                          {noRoom > 0 && (
+                            <span className={cn('font-semibold', RED_TEXT)}>
+                              {noRoom === group.length
+                                ? 'chưa có phòng'
+                                : `${formatNumber(noRoom)} lớp chưa có phòng`}
+                            </span>
+                          )}
+                          <FillBar value={registeredInCourse} capacity={seats} />
                           <ChevronDown
                             aria-hidden="true"
                             className="size-4 transition-transform group-open:rotate-180"
@@ -393,6 +506,9 @@ function SemesterWorkspace({
                 })}
               </div>
             )}
+            <div className="mt-3">
+              <Conclusion bad={conclusion.bad}>{conclusion.text}</Conclusion>
+            </div>
             {total > pageSize && (
               <div className="mt-4 flex flex-wrap items-center justify-end gap-2 text-sm">
                 <span>
@@ -423,7 +539,7 @@ function SemesterWorkspace({
 
 function SectionTable({ rows, showCourse }: { rows: SectionSummary[]; showCourse?: boolean }) {
   return (
-    <div className="overflow-x-auto">
+    <div>
       <table className="w-full text-left text-sm">
         <thead className="border-b bg-muted/50">
           <tr>
@@ -431,11 +547,11 @@ function SectionTable({ rows, showCourse }: { rows: SectionSummary[]; showCourse
               'Mã lớp',
               ...(showCourse ? ['Học phần'] : []),
               'Giảng viên',
-              'Lượt đăng ký',
-              'Phân công',
+              'Phòng',
+              'Sĩ số',
               'Thao tác',
             ].map((label) => (
-              <th scope="col" className="whitespace-nowrap p-3" key={label}>
+              <th scope="col" className="p-3" key={label}>
                 {label}
               </th>
             ))}
@@ -444,20 +560,24 @@ function SectionTable({ rows, showCourse }: { rows: SectionSummary[]; showCourse
         <tbody className="divide-y">
           {rows.map((row) => (
             <tr key={row.class_id}>
-              <td className="whitespace-nowrap p-3 font-medium">{row.class_code}</td>
+              <td className="break-all p-3 font-medium">{row.class_code}</td>
               {showCourse && <td className="p-3">{row.course_name}</td>}
-              <td className="min-w-32 p-3">
-                {row.assignments.map(({ full_name }) => full_name).join(', ') || '—'}
+              <td className="p-3">
+                {row.assignments.map(({ full_name }) => full_name).join(', ') || (
+                  <span className={cn('text-xs font-semibold', RED_TEXT)}>Chưa có giảng viên</span>
+                )}
               </td>
-              <td className="p-3 tabular-nums">{formatNumber(row.enrollmentCount)}</td>
               <td className="whitespace-nowrap p-3">
-                <Tag tone={row.assignments.length ? 'emerald' : 'amber'}>
-                  {row.assignments.length ? 'Có phân công' : 'Chưa có phân công'}
-                </Tag>
+                {row.room?.trim() || (
+                  <span className={cn('text-xs font-semibold', RED_TEXT)}>Chưa có phòng</span>
+                )}
+              </td>
+              <td className="p-3">
+                <FillBar value={row.enrollmentCount} capacity={row.max_capacity ?? 0} />
               </td>
               <td className="whitespace-nowrap p-3">
                 <Link
-                  className="font-medium text-primary hover:underline"
+                  className="font-medium text-[#BE123C] hover:underline"
                   href={`${teachingRoute}/${row.class_id}`}
                 >
                   Xem chi tiết
@@ -468,5 +588,30 @@ function SectionTable({ rows, showCourse }: { rows: SectionSummary[]; showCourse
         </tbody>
       </table>
     </div>
+  )
+}
+
+/** Thanh lấp đầy: số đăng ký / sức chứa; dưới mức LOW_FILL thì chữ đỏ. */
+function FillBar({ value, capacity }: { value: number; capacity: number }) {
+  if (!capacity) return <span className="tabular-nums">{formatNumber(value)} SV</span>
+  const rate = percent(value, capacity)
+  const low = rate < LOW_FILL
+  return (
+    <span
+      className="inline-flex items-center gap-2"
+      title={`${formatNumber(value)}/${formatNumber(capacity)} chỗ (${rate}%)`}
+    >
+      <span className="h-2 w-20 overflow-hidden rounded bg-slate-100">
+        <span
+          className={cn('block h-full rounded', low ? 'bg-rose-300' : 'bg-slate-400')}
+          style={{ width: `${Math.min(100, rate)}%` }}
+        />
+      </span>
+      <span
+        className={cn('whitespace-nowrap text-xs tabular-nums', low ? RED_TEXT : 'text-slate-600')}
+      >
+        {formatNumber(value)}/{formatNumber(capacity)}
+      </span>
+    </span>
   )
 }

@@ -72,6 +72,16 @@ export interface StaffImportLayout {
 }
 
 export interface StaffImportReport {
+  /** Giải thích lỗi của bước xử lý tự động khi không có lỗi theo dòng/cột. */
+  failure_explanation?: {
+    stage?: string | null
+    stage_label?: string | null
+    reason: string
+    action: string
+    system_fault: boolean
+    similar_failures: number
+    recovered: boolean
+  } | null
   quality_review?: boolean
   quality_evidence?: QualityEvidenceData
   workbook_batch?: { batch_id: string; step_id: number }
@@ -131,6 +141,10 @@ export type WorkbookDiscovery = {
     candidates: string[]
     unsupported_workflows: string[]
     mapping_issues?: Record<string, { code: string; field?: string; columns?: string[] }[]>
+    /** Tệp khớp công việc của bộ dữ liệu khác (lý do incompatible_destination). */
+    matching_workflows?: string[]
+    /** Phân hệ mà tệp thuộc về khi tài khoản không có quyền (lý do forbidden_domain). */
+    foreign_domains?: string[]
   }[]
   groups: string[][]
   legacy_relational: boolean

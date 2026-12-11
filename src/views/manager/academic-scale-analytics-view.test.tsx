@@ -44,7 +44,7 @@ describe('AcademicScaleAnalyticsView', () => {
     vi.restoreAllMocks()
   })
 
-  it('hiển thị 3 KPI, cơ cấu theo khoa, khóa đơn compact và bảng chi tiết theo tab có tìm kiếm', async () => {
+  it('hiển thị thẻ chỉ số, kết luận theo khoa và theo khóa và bảng chi tiết theo tab có tìm kiếm', async () => {
     const adapter: AxiosAdapter = (config) => {
       const key = `${config.method} ${config.url}`
       const map: Record<string, unknown> = {
@@ -152,9 +152,10 @@ describe('AcademicScaleAnalyticsView', () => {
     http.defaults.adapter = adapter
     renderWithClient(<AcademicScaleAnalyticsView />)
 
-    expect(await screen.findByText('Sinh viên theo khoa')).toBeInTheDocument()
+    expect(await screen.findByText('Khoa nào đông sinh viên nhất?')).toBeInTheDocument()
     expect(screen.getAllByText('Khoa Công nghệ thông tin').length).toBeGreaterThan(0)
-    expect(screen.getByText('Chưa có nhiều khóa để so sánh biến động')).toBeInTheDocument()
+    expect(screen.getByText(/Mới có 1 khóa .* nên chưa so sánh được giữa các khóa\./)).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Chỉ số quy mô đào tạo' })).toBeInTheDocument()
     expect(screen.getByText('An toàn thông tin')).toBeInTheDocument()
 
     // Tìm kiếm theo ngành

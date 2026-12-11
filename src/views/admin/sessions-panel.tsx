@@ -14,7 +14,7 @@ import {
 } from '@/components/page/page-parts'
 import { useAuth } from '@/hooks/use-auth'
 
-function formatUserAgent(ua?: string | null) {
+export function formatUserAgent(ua?: string | null) {
   if (!ua) return 'Thiết bị không xác định'
   const browser = /Edg\//.test(ua)
     ? 'Microsoft Edge'

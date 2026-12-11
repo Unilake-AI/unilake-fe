@@ -171,9 +171,11 @@ describe('StaffIngestionView', () => {
       const user = userEvent.setup()
 
       const detailBtn = await screen.findByRole('button', { name: 'Xem chi tiết #101' })
-      expect(screen.getByRole('columnheader', { name: 'Trạng thái tiếp nhận' })).toBeVisible()
+      expect(screen.getByRole('columnheader', { name: 'Kết quả' })).toBeVisible()
       expect(screen.getByText('Không thành công')).toBeInTheDocument()
-      expect(screen.getAllByText('Chờ thử lại').length).toBeGreaterThanOrEqual(2)
+      expect(screen.getAllByText('Chờ thử lại').length).toBeGreaterThanOrEqual(1)
+      // Bảng gọn, không cuộn ngang: không đặt độ rộng tối thiểu.
+      expect(screen.getByRole('table').className).not.toMatch(/min-w-/)
 
       await user.click(detailBtn)
       expect(await screen.findByText(/Cấu hình đọc tệp không hợp lệ/)).toBeInTheDocument()

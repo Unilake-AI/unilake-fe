@@ -36,7 +36,8 @@ export interface WorkspaceShellProps {
   role: RoleCode
   homeHref: string
   subtitle: string
-  workspaceLabel: string
+  /** Nhãn phụ sau dấu "/" trên thanh trên cùng; bỏ trống thì chỉ hiện tiêu đề. */
+  workspaceLabel?: string
   navLabel: string
   groups: WorkspaceNavGroup[]
   isItemActive?: (item: WorkspaceNavItem) => boolean
@@ -319,10 +320,14 @@ export function WorkspaceShell({
               </button>
               <div className="flex min-w-0 items-center gap-2 text-sm">
                 <span className="truncate font-semibold text-[#BE123C]">{subtitle}</span>
-                <span className="text-slate-300" aria-hidden="true">
-                  /
-                </span>
-                <span className="truncate font-medium text-[#64748B]">{workspaceLabel}</span>
+                {workspaceLabel && (
+                  <>
+                    <span className="text-slate-300" aria-hidden="true">
+                      /
+                    </span>
+                    <span className="truncate font-medium text-[#64748B]">{workspaceLabel}</span>
+                  </>
+                )}
               </div>
             </div>
 

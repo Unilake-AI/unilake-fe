@@ -1,7 +1,7 @@
-import { StaffWorkspaceView } from '@/views/staff/staff-workspace-view'
+import { StaffDataQualityView } from '@/views/staff/staff-data-pages'
 
-export const metadata = { title: 'Kiểm tra dữ liệu | UniLake AI' }
+export const metadata = { title: 'Chất lượng dữ liệu | UniLake AI' }
 
 export default function Page() {
-  return <StaffWorkspaceView mode="quality" />
+  return <StaffDataQualityView />
 }

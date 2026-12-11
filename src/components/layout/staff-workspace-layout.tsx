@@ -118,7 +118,7 @@ export function getStaffNavGroups(role: RoleCode): WorkspaceNavGroup[] {
     {
       title: 'Quản lý dữ liệu',
       items: [
-        { title: 'Nhập dữ liệu', href: '/staff/upload', icon: Upload },
+        { title: 'Nạp dữ liệu', href: '/staff/upload', icon: Upload },
         { title: 'Quản lý dữ liệu nguồn', href: '/staff/files', icon: FolderOpen },
         { title: 'Chất lượng dữ liệu', href: '/staff/quality', icon: FileWarning },
       ],
@@ -168,7 +168,6 @@ export function StaffWorkspaceLayout({
       role={role}
       homeHref="/staff"
       subtitle={departmentName}
-      workspaceLabel="Staff Workspace"
       navLabel="Điều hướng Staff"
       groups={groups}
       isItemActive={isItemActive}

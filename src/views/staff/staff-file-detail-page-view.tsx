@@ -3,11 +3,23 @@
 import { useState } from 'react'
 
 import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, CheckCircle2, Clock, Database, Download, FileSpreadsheet } from 'lucide-react'
+import {
+  ArrowLeft,
+  CheckCircle2,
+  CircleAlert,
+  Clock,
+  Database,
+  Download,
+  FileSpreadsheet,
+  Upload,
+} from 'lucide-react'
 
 import { http } from '@/api/http'
+import { API_GetIngestionJob } from '@/api/shared/ingestion'
+import { API_GetStaffWorkboard } from '@/api/staff/dashboard'
 import {
   Button,
   Card,
@@ -18,6 +30,7 @@ import {
 } from '@/components/page/page-parts'
 import { cn } from '@/lib/utils'
 
+import { StaffBusinessImportStatus } from './staff-business-import'
 import { StaffContextGate } from './staff-context-gate'
 import { displayUploadedAt, fileStatus } from './staff-file-details'
 
@@ -34,8 +47,28 @@ export function StaffFileDetailPageView({ jobId }: { jobId: string }) {
   )
 }
 
+type DetailTab = 'source' | 'processed' | 'issues' | 'history'
+const TABS: DetailTab[] = ['source', 'processed', 'issues', 'history']
+
 function FileDetailWorkspace({ domain, jobId }: { domain: string; jobId: string }) {
-  const [tab, setTab] = useState<'source' | 'processed' | 'issues' | 'history'>('source')
+  // ?tab=errors (từ nút "Xem lỗi") hoặc tệp nạp thất bại thì mở thẳng phần lỗi.
+  const tabParam = useSearchParams()?.get('tab')
+  const [chosenTab, setTab] = useState<DetailTab | null>(
+    tabParam === 'errors'
+      ? 'issues'
+      : TABS.includes(tabParam as DetailTab)
+        ? (tabParam as DetailTab)
+        : null
+  )
+  const job = useQuery({
+    queryKey: ['ingestion-jobs', Number(jobId)],
+    queryFn: () => API_GetIngestionJob(Number(jobId)),
+    enabled: Number.isFinite(Number(jobId)),
+  })
+  const board = useQuery({
+    queryKey: ['staff-workboard', domain],
+    queryFn: () => API_GetStaffWorkboard(domain),
+  })
 
   const detail = useQuery({
     queryKey: ['staff-file-full-detail', domain, jobId],
@@ -49,6 +82,11 @@ function FileDetailWorkspace({ domain, jobId }: { domain: string; jobId: string 
 
   const file = detail.data?.file
   const state = fileStatus(file?.processing_status)
+  const failed = state?.tone === 'rose'
+  const tab: DetailTab = chosenTab ?? (failed ? 'issues' : 'source')
+  const jobData = job.data
+  const businessImport = Boolean(jobData?.import_type) && jobData?.status === 'SUCCESS'
+  const datasetInfo = board.data?.datasets.find((d) => d.dataset_id === jobData?.dataset_id)
 
   const handleDownload = async () => {
     if (!file) return
@@ -92,7 +130,8 @@ function FileDetailWorkspace({ domain, jobId }: { domain: string; jobId: string 
                 <div>
                   <h1 className="text-xl font-bold text-[#172033]">{file.filename}</h1>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    {file.dataset} · Người nạp: {file.uploader} · {displayUploadedAt(file.uploaded_at)}
+                    {file.dataset} · Người nạp: {file.uploader} ·{' '}
+                    {displayUploadedAt(file.uploaded_at)}
                   </p>
                 </div>
               </div>
@@ -118,7 +157,7 @@ function FileDetailWorkspace({ domain, jobId }: { domain: string; jobId: string 
               [
                 ['source', 'Dữ liệu trong tệp'],
                 ['processed', 'Dữ liệu sau xử lý'],
-                ['issues', 'Lỗi và hiệu chỉnh'],
+                ['issues', failed ? 'Lỗi cần xử lý' : 'Lỗi và hiệu chỉnh'],
                 ['history', 'Lịch sử xử lý'],
               ] as const
             ).map(([key, label]) => (
@@ -144,9 +183,11 @@ function FileDetailWorkspace({ domain, jobId }: { domain: string; jobId: string 
                 <p className="text-slate-700">
                   Số dòng nguồn ghi nhận: <strong>{file.rows ?? 'Chưa đánh giá'}</strong>
                 </p>
-                <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
-                  Lưu ý: API xem trước trực tiếp từng sheet và từng dòng Excel gốc cho Staff hiện chưa được Backend cung cấp. Bạn có thể tải tệp gốc để kiểm tra chi tiết.
-                </p>
+                {file.can_download && (
+                  <p className="text-xs text-slate-600">
+                    Muốn xem từng dòng, bấm “Tải tệp gốc” ở trên để mở tệp đã nạp.
+                  </p>
+                )}
               </div>
             </Card>
           )}
@@ -174,82 +215,119 @@ function FileDetailWorkspace({ domain, jobId }: { domain: string; jobId: string 
                     Số bản ghi đã đồng bộ: <strong>{file.synced_records}</strong>
                   </p>
                 )}
-                <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
-                  Lưu ý: API xem trước danh sách bản ghi đã chuẩn hóa theo từng lần nạp hiện chưa được Backend hỗ trợ. Vui lòng nhấn &ldquo;Xem dữ liệu nghiệp vụ&rdquo; để tra cứu bản ghi đã đồng bộ.
+                <p className="text-xs text-slate-600">
+                  Bấm “Xem dữ liệu nghiệp vụ” để tra cứu các bản ghi đã lưu.
                 </p>
               </div>
             </Card>
           )}
 
-          {tab === 'issues' && (
-            <div className="space-y-4">
-              <Card title="Tổng hợp chất lượng bản ghi">
-                <div className="grid gap-3 p-4 sm:grid-cols-3">
-                  <div className="rounded-lg border border-slate-200 p-3">
-                    <p className="text-xs text-slate-500">Hợp lệ</p>
-                    <p className="mt-1 text-lg font-bold text-[#15803D]">
-                      {file.valid_rows ?? 'Chưa đánh giá'}
-                    </p>
+          {tab === 'issues' &&
+            (businessImport && jobData ? (
+              <div className="space-y-4" data-testid="file-issues">
+                <Card title={failed ? 'Vì sao tệp chưa được lưu' : 'Kết quả xử lý'}>
+                  <div className="space-y-4 p-4">
+                    <StaffBusinessImportStatus
+                      jobId={jobData.ingestion_job_id}
+                      rows={{
+                        read: jobData.rows_read ?? 0,
+                        written: jobData.rows_written ?? 0,
+                        rejected: jobData.rows_rejected ?? 0,
+                      }}
+                    />
+                    {failed && (
+                      <div className="flex flex-wrap gap-2">
+                        <Link
+                          href={`/staff/upload?dataset_id=${jobData.dataset_id}`}
+                          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#BE123C] px-3.5 text-sm font-semibold text-white hover:bg-[#9F1239]"
+                        >
+                          <Upload className="size-3.5" aria-hidden="true" />
+                          Nạp lại tệp này
+                        </Link>
+                        {file.can_download && (
+                          <Button
+                            variant="outline"
+                            icon={<Download className="size-3.5" />}
+                            onClick={() => void handleDownload()}
+                          >
+                            Tải tệp gốc
+                          </Button>
+                        )}
+                      </div>
+                    )}
                   </div>
-                  <div className="rounded-lg border border-slate-200 p-3">
-                    <p className="text-xs text-slate-500">Đã chuẩn hóa / Gộp</p>
-                    <p className="mt-1 text-lg font-bold text-[#172033]">
-                      {file.merged_rows ?? 'Chưa đánh giá'}
-                    </p>
-                  </div>
-                  <div className="rounded-lg border border-slate-200 p-3">
-                    <p className="text-xs text-slate-500">Cần sửa</p>
-                    <p className="mt-1 text-lg font-bold text-[#DC2626]">
-                      {file.rows_to_fix ?? 'Chưa đánh giá'}
-                    </p>
-                  </div>
+                </Card>
+                {failed && datasetInfo && (
+                  <p className="text-sm text-slate-600" data-testid="file-impact">
+                    {datasetInfo.last_success_at ? (
+                      <>
+                        Trong lúc chờ, bộ <strong>{datasetInfo.dataset_name}</strong> vẫn dùng bản
+                        nạp lúc {displayUploadedAt(datasetInfo.last_success_at)}
+                        {datasetInfo.last_success_file && ` (${datasetInfo.last_success_file})`}.
+                      </>
+                    ) : (
+                      <>
+                        Bộ <strong>{datasetInfo.dataset_name}</strong> chưa có lần nạp thành công
+                        nào, các trang dùng bộ này đang trống.
+                      </>
+                    )}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <Card title="Lỗi và hiệu chỉnh">
+                <div className="p-4 text-sm text-slate-600">
+                  {file.processing_error
+                    ? file.processing_error
+                    : file.rows_to_fix && file.rows_to_fix > 0
+                      ? `Có ${file.rows_to_fix} dòng cần sửa. Mở mục Yêu cầu sửa lỗi để xử lý và gửi lại tệp đã hiệu chỉnh.`
+                      : 'Không ghi nhận dòng lỗi cần sửa ở lần nạp này.'}
+                  {file.rows_to_fix ? (
+                    <Link
+                      href="/staff/quality-issues"
+                      className="ml-2 text-xs font-semibold text-[#BE123C] hover:underline"
+                    >
+                      Mở yêu cầu sửa lỗi
+                    </Link>
+                  ) : null}
                 </div>
               </Card>
-              <Card
-                title="Hiệu chỉnh dữ liệu lỗi"
-                right={
-                  <Link
-                    href="/staff/quality-issues"
-                    className="text-xs font-semibold text-[#BE123C] hover:underline"
-                  >
-                    Mở Yêu cầu sửa lỗi
-                  </Link>
-                }
-              >
-                <div className="p-4 text-xs text-slate-600">
-                  {file.rows_to_fix && file.rows_to_fix > 0
-                    ? `Có ${file.rows_to_fix} dòng cần sửa. Vui lòng mở mục Yêu cầu sửa lỗi để xử lý và gửi lại tệp đã hiệu chỉnh.`
-                    : 'Không ghi nhận dòng lỗi cần sửa ở lần nạp này.'}
-                </div>
-              </Card>
-            </div>
-          )}
+            ))}
 
           {tab === 'history' && (
             <Card title="Tiến trình xử lý dữ liệu">
               <ul className="divide-y divide-slate-100">
                 {[
-                  { label: 'Tiếp nhận tệp (Bronze)', status: file.status },
-                  { label: 'Kiểm tra chất lượng', status: file.review_status },
+                  { label: 'Nhận tệp', status: file.status },
+                  { label: 'Kiểm tra dữ liệu', status: file.review_status },
                   { label: 'Tổng hợp dữ liệu', status: file.summary_status },
-                  { label: 'Đồng bộ nghiệp vụ', status: file.update_status },
+                  { label: 'Lưu vào hệ thống', status: file.update_status },
                 ].map((stage) => {
                   const s = (stage.status ?? '').toUpperCase()
-                  const isSuccess = ['SUCCEEDED', 'SUCCESS', 'CURRENT', 'PUBLISHED', 'SYNCED', 'COMPLETED'].includes(s)
+                  const isSuccess = [
+                    'SUCCEEDED',
+                    'SUCCESS',
+                    'CURRENT',
+                    'PUBLISHED',
+                    'SYNCED',
+                    'COMPLETED',
+                  ].includes(s)
                   const stageLabels: Record<string, string> = {
-                    SUCCESS: 'Đã tiếp nhận tệp',
-                    SUCCEEDED: 'Đã hoàn tất',
-                    PUBLISHED: 'Đã xuất bản',
-                    SYNCED: 'Cập nhật thành công',
-                    COMPLETED: 'Hoàn tất',
-                    CURRENT: 'Đã đồng bộ',
-                    FAILED: 'Thất bại',
+                    SUCCESS: 'Xong',
+                    SUCCEEDED: 'Xong',
+                    PUBLISHED: 'Xong',
+                    SYNCED: 'Xong',
+                    COMPLETED: 'Xong',
+                    CURRENT: 'Xong',
+                    FAILED: 'Bị lỗi',
                   }
                   return (
                     <li key={stage.label} className="flex items-center justify-between p-4 text-sm">
                       <span className="flex items-center gap-2 font-medium text-[#172033]">
                         {isSuccess ? (
                           <CheckCircle2 className="size-4 text-[#15803D]" />
+                        ) : s === 'FAILED' ? (
+                          <CircleAlert className="size-4 text-[#BE123C]" />
                         ) : (
                           <Clock className="size-4 text-slate-400" />
                         )}

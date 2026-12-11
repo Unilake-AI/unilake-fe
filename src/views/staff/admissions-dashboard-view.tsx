@@ -775,7 +775,7 @@ export function AdmissionsDashboard() {
               href="/staff/upload"
             >
               <Upload className="size-4" aria-hidden="true" />
-              Nhập dữ liệu
+              Nạp dữ liệu
             </Link>
           }
         />

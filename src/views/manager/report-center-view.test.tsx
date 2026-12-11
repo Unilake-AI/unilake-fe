@@ -61,11 +61,11 @@ it('bắt buộc xem trước, giữ bộ lọc khi xuất và hiển thị số
       <ManagerReportCenter />
     </QueryClientProvider>
   )
-  fireEvent.change(await screen.findByLabelText('Loại báo cáo'), { target: { value: 'quality' } })
+  fireEvent.change(await screen.findByLabelText('Danh sách'), { target: { value: 'quality' } })
   await screen.findByRole('option', { name: 'Nhân sự' })
-  fireEvent.change(screen.getByLabelText('Bộ dữ liệu'), { target: { value: '8' } })
+  fireEvent.change(screen.getByLabelText('Đợt nhập dữ liệu'), { target: { value: '8' } })
   fireEvent.change(screen.getByLabelText('Ngày nạp · Từ ngày'), { target: { value: '2026-11-01' } })
-  expect(screen.getByRole('button', { name: 'Tải PDF' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Tải Excel' })).toBeDisabled()
   fireEvent.click(screen.getByRole('button', { name: 'Xem trước báo cáo' }))
   expect(await screen.findByRole('cell', { name: '0' })).toBeInTheDocument()
   fireEvent.change(screen.getByLabelText('Định dạng xuất'), { target: { value: 'xlsx' } })
@@ -80,45 +80,69 @@ it('bắt buộc xem trước, giữ bộ lọc khi xuất và hiển thị số
   expect(screen.getByRole('button', { name: 'Tải Excel' })).toBeDisabled()
 })
 
-it('giữ các nguồn riêng khi cùng nhãn và hiển thị tên đầy đủ trên biểu đồ', async () => {
-  const topic = {
-    code: 'work-status',
-    title: 'Tình trạng công tác theo nguồn',
-    category: 'Số liệu đã tổng hợp',
-    formats: ['pdf', 'xlsx'],
-    date_label: 'Ngày cập nhật báo cáo',
-    supports_search: true,
-    chart: true,
-  }
-  const longLabel = 'Hồ sơ nhân sự của Phòng Nhân sự trong đợt rà soát cuối năm'
-  catalog.mockResolvedValue({ items: [], total: 0 })
-  get.mockImplementation((endpoint: string) => ({
-    data: endpoint.endsWith('/hr')
-      ? { reports: [topic] }
-      : {
-          report: topic,
-          department: 'Nhân sự',
-          offset: 0,
-          total: 2,
-          created_at: '2026-12-07T10:00:00+07:00',
-          rows: [
-            ['Đang hoạt động', 12, longLabel, 'Lần nạp 1'],
-            ['Đang hoạt động', 7, longLabel, 'Lần nạp 2'],
+it('Xuất danh sách chỉ gồm danh sách chi tiết và giải thích khi đợt nhập không có dòng nào', async () => {
+  catalog.mockResolvedValue({ items: [{ dataset_id: 8, dataset_name: 'Khoa' }], total: 1 })
+  get.mockImplementation((endpoint: string) => {
+    if (endpoint.endsWith('/hr'))
+      return {
+        data: {
+          reports: [
+            {
+              code: 'overview',
+              title: 'Tổng quan',
+              category: 'Nghiệp vụ',
+              formats: ['pdf', 'xlsx'],
+              date_label: 'Ngày',
+              supports_search: false,
+              chart: false,
+            },
+            {
+              code: 'by-group',
+              title: 'Theo nhóm',
+              category: 'Nghiệp vụ',
+              formats: ['pdf', 'xlsx'],
+              date_label: 'Ngày',
+              supports_search: true,
+              chart: true,
+            },
+            {
+              code: 'employees',
+              title: 'Danh sách nhân viên',
+              category: 'Nghiệp vụ',
+              formats: ['pdf', 'xlsx'],
+              date_label: 'Ngày',
+              supports_search: true,
+              chart: false,
+            },
           ],
-          columns: ['Tình trạng', 'Số bản ghi', 'Bộ dữ liệu', 'Lần nạp'],
-          filters: {},
         },
-  }))
+      }
+    return {
+      data: {
+        department: 'Nhân sự',
+        offset: 0,
+        total: 0,
+        created_at: '2026-12-07T10:00:00+07:00',
+        rows: [],
+        columns: ['Họ và tên'],
+        filters: {},
+      },
+    }
+  })
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <ManagerReportCenter explore />
+      <ManagerReportCenter />
     </QueryClientProvider>
   )
-  expect(await screen.findByRole('cell', { name: '12' })).toBeInTheDocument()
-  expect(screen.getByLabelText('Chủ đề phân tích')).toHaveValue(topic.code)
-  expect(screen.getByRole('cell', { name: '7' })).toBeInTheDocument()
-  expect(screen.queryByRole('cell', { name: '19' })).not.toBeInTheDocument()
-  expect(screen.getByText(longLabel + ' · Lần nạp 1')).toBeInTheDocument()
-  expect(screen.getByText(longLabel + ' · Lần nạp 2')).toBeInTheDocument()
-  expect(screen.queryByText(/Nhóm #|Chưa có tên diễn giải/)).not.toBeInTheDocument()
+  const list = await screen.findByLabelText('Danh sách')
+  expect([...list.querySelectorAll('option')].map((o) => o.textContent)).toEqual([
+    'Chọn danh sách',
+    'Danh sách nhân viên',
+  ])
+  expect(screen.getByLabelText('Định dạng xuất')).toHaveValue('xlsx')
+  fireEvent.change(list, { target: { value: 'employees' } })
+  await waitFor(() => expect(screen.getByRole('option', { name: 'Khoa' })).toBeInTheDocument())
+  fireEvent.change(screen.getByLabelText('Đợt nhập dữ liệu'), { target: { value: '8' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Xem trước báo cáo' }))
+  expect(await screen.findByText(/Đợt nhập "Khoa" không có dòng nào/)).toBeInTheDocument()
 })

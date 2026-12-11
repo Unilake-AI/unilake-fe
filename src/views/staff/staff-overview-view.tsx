@@ -25,12 +25,12 @@ import {
 } from '@/components/page/page-parts'
 import type { StaffContext } from '@/types/staff-context'
 
-import { AcademicPerformanceAnalytics } from './academic-performance-analytics'
 import { AdmissionsDashboard } from './admissions-dashboard-view'
 import { StaffAnalyticsCharts } from './staff-analytics-charts'
 import { formatIssueMessage } from './staff-business-import'
 import { StaffContextGate } from './staff-context-gate'
 import { displayUploadedAt, fileStatus } from './staff-file-details'
+import { StaffWorkboardView } from './staff-workboard'
 
 import type { StaffFileDetail } from './staff-file-details'
 
@@ -288,11 +288,15 @@ function DepartmentDashboard({ domain, name }: { domain: string; name: string })
   const result = useQuery({
     queryKey: ['staff-dashboard', domain, filters],
     queryFn: () => API_GetStaffDashboard(domain, filters),
-    enabled: domain !== 'admissions',
+    // Đào tạo dùng trang "Việc cần làm" (staff-workboard); Tuyển sinh có trang riêng.
+    enabled: domain !== 'admissions' && domain !== 'academic',
     placeholderData: (previous) => previous,
   })
   if (domain === 'admissions') {
     return <AdmissionsDashboard />
+  }
+  if (domain === 'academic') {
+    return <StaffWorkboardView domain={domain} name={name} />
   }
   const dashboard = result.data
   function change(key: string, value: string) {
@@ -409,12 +413,7 @@ function DepartmentDashboard({ domain, name }: { domain: string; name: string })
 
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
               <section aria-label="Tổng quan nghiệp vụ" className="min-w-0 xl:col-span-7">
-                {domain === 'academic' ? (
-                  <AcademicPerformanceAnalytics
-                    dashboard={dashboard}
-                    hasBusinessFilters={Object.keys(filters).some((key) => key !== 'dataset_id')}
-                  />
-                ) : dashboard.charts.length === 0 ? (
+                {dashboard.charts.length === 0 ? (
                   <EmptyState title="Chưa có dữ liệu để lập biểu đồ" />
                 ) : (
                   <StaffAnalyticsCharts domain={domain} charts={dashboard.charts.slice(0, 1)} />
