@@ -165,7 +165,7 @@ describe('Màn phân tích nhân sự của HR_MANAGER', () => {
           kpi('hired_this_year', 'Vào làm năm 2026', 3),
         ],
         [
-          chart('active_by_highest_level', 'Trình độ cao nhất (đang công tác)', [
+          chart('active_by_highest_level', 'Trình độ cao nhất', [
             ['Tiến sĩ', 22],
             ['Chưa có văn bằng trong hồ sơ', 4],
           ]),
@@ -177,7 +177,7 @@ describe('Màn phân tích nhân sự của HR_MANAGER', () => {
       expect(await screen.findByText('Tổng nhân sự')).toBeInTheDocument()
       expect(screen.getByText('112')).toBeInTheDocument()
       expect(screen.getByText('Vào làm năm 2026')).toBeInTheDocument()
-      expect(screen.getByText('Trình độ cao nhất (đang công tác)')).toBeInTheDocument()
+      expect(screen.getByText('Trình độ cao nhất')).toBeInTheDocument()
       expect(screen.getByText('Chưa có văn bằng trong hồ sơ')).toBeInTheDocument()
       expect(screen.getByText('Phạm vi: nhân sự do phòng Nhân sự nạp.')).toBeInTheDocument()
     } finally {
