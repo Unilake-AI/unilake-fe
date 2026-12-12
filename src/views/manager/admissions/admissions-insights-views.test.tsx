@@ -131,10 +131,36 @@ const DATA: AdmissionInsights = {
   ],
   provinces: [{ province: 'Đồng Nai', applicants: 30 }],
   province_missing: 65,
-  score_bins: [
-    { score_from: 17, admitted: 0, rejected: 20, confirmed: 0, declined: 0 },
-    { score_from: 18, admitted: 20, rejected: 10, confirmed: 15, declined: 1 },
-    { score_from: 21, admitted: 40, rejected: 0, confirmed: 30, declined: 4 },
+  score_methods: [
+    {
+      method_code: 'THPT',
+      method_name: 'Điểm thi THPT',
+      max_score: 30,
+      bin_width: 1,
+      decided: 90,
+      admitted: 60,
+      min_admitted_score: 18,
+      score_missing: 0,
+      bins: [
+        { score_from: 17, score_to: 18, admitted: 0, rejected: 20, confirmed: 0, declined: 0 },
+        { score_from: 18, score_to: 19, admitted: 20, rejected: 10, confirmed: 15, declined: 1 },
+        { score_from: 21, score_to: 22, admitted: 40, rejected: 0, confirmed: 30, declined: 4 },
+      ],
+    },
+    {
+      method_code: 'DGNL',
+      method_name: 'Đánh giá năng lực',
+      max_score: 1200,
+      bin_width: 50,
+      decided: 12,
+      admitted: 8,
+      min_admitted_score: 905,
+      score_missing: 2,
+      bins: [
+        { score_from: 900, score_to: 950, admitted: 5, rejected: 4, confirmed: 2, declined: 3 },
+        { score_from: 950, score_to: 1000, admitted: 3, rejected: 0, confirmed: 3, declined: 0 },
+      ],
+    },
   ],
   score_missing: 0,
   confirmation_season: [],
@@ -309,7 +335,34 @@ describe('3 trang tuyển sinh', () => {
       'Công nghệ thông tin2021,5▲ Tăng 1,5 điểm'
     )
     expect(screen.getByText('Nguyễn Văn A')).toBeInTheDocument()
-    expect(screen.getByText('Điểm trúng tuyển thấp nhất năm 2025-2026: 18.')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /Thang 30 điểm, mỗi khoảng 1 điểm\. Điểm trúng tuyển thấp nhất năm 2025-2026: 18\./
+      )
+    ).toBeInTheDocument()
+    // Đổi phương thức: trục điểm theo thang 1.200, điểm trúng thấp nhất của phương thức đó.
+    fireEvent.change(screen.getByRole('combobox', { name: 'Phương thức xét tuyển' }), {
+      target: { value: 'DGNL' },
+    })
+    expect(screen.getByText(/Thang 1\.200 điểm, mỗi khoảng 50 điểm\./)).toHaveTextContent(
+      'Điểm trúng tuyển thấp nhất năm 2025-2026: 905. 2 hồ sơ đã có kết quả nhưng chưa có điểm.'
+    )
+  })
+
+  it('Phân tích nhập học: xác nhận theo khoảng điểm tách theo phương thức', async () => {
+    renderView(<AdmissionsEnrollmentView />)
+    const picker = await screen.findByRole('combobox', { name: 'Phương thức xét tuyển' })
+    expect(picker).toHaveValue('THPT')
+    expect(screen.getByRole('img', { name: /^21–22 điểm: đã xác nhận 30/ })).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: /^900–950 điểm/ })).not.toBeInTheDocument()
+    fireEvent.change(picker, { target: { value: 'DGNL' } })
+    expect(
+      screen.getByRole('img', { name: '950–1.000 điểm: đã xác nhận 3, từ chối 0, chưa trả lời 0' })
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: /^21–22 điểm/ })).not.toBeInTheDocument()
+    expect(screen.getByText(/Xác nhận nhập học theo khoảng điểm/).parentElement).toHaveTextContent(
+      'Đánh giá năng lực'
+    )
   })
 
   it('Phân tích nhập học: bảng ngành × năm, bật tắt năm', async () => {

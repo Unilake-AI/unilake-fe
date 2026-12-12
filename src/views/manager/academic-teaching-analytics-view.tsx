@@ -617,8 +617,8 @@ function TeachingAnalyticsContent() {
 
                 <div className="grid gap-4 lg:grid-cols-2">
                   <Card
-                    title="Học phần nào đông sinh viên nhất?"
-                    subtitle="Lượt đăng ký theo học phần. Bấm vào cột để xem các lớp."
+                    title="Học phần có nhiều lượt đăng ký nhất"
+                    subtitle="Lượt đăng ký theo học phần. Bấm vào một học phần để xem các lớp."
                   >
                     {courseChart ? (
                       <DecisionChartView
@@ -638,7 +638,7 @@ function TeachingAnalyticsContent() {
                     )}
                   </Card>
                   <Card
-                    title="Sinh viên các khoa đăng ký bao nhiêu?"
+                    title="Lượt đăng ký học phần theo khoa"
                     subtitle="Theo khoa của sinh viên; một lớp có thể có sinh viên nhiều khoa"
                   >
                     {facultyChart ? (

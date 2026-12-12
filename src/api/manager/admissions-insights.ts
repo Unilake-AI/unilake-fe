@@ -35,12 +35,28 @@ export interface MethodInsight {
   admitted: number
 }
 
+/** Một khoảng điểm [score_from, score_to). */
 export interface ScoreBin {
   score_from: number
+  score_to: number
   admitted: number
   rejected: number
   confirmed: number
   declined: number
+}
+
+/** Phổ điểm của một phương thức: mỗi phương thức có thang điểm riêng (30, 100, 1200...). */
+export interface MethodScores {
+  method_code: string
+  method_name: string
+  max_score: number | null
+  /** Độ rộng mỗi khoảng điểm, theo thang của phương thức. */
+  bin_width: number
+  decided: number
+  admitted: number
+  min_admitted_score: number | null
+  score_missing: number
+  bins: ScoreBin[]
 }
 
 export interface CaseItem {
@@ -77,7 +93,8 @@ export interface AdmissionInsights {
   method_by_major: { major_code: string; method_code: string; applications: number }[]
   provinces: { province: string; applicants: number }[]
   province_missing: number
-  score_bins: ScoreBin[]
+  /** Phổ điểm theo phương thức, phương thức nhiều hồ sơ có kết quả đứng trước. */
+  score_methods: MethodScores[]
   score_missing: number
   confirmation_season: AdmissionSeasonSeries[]
   pending_cases: CaseItem[]

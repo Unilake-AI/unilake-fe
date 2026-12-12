@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { DecisionChart } from '@/types/ai'
 
-import { DecisionChartView } from './decision-chart'
+import { DecisionChartView, axisLabels, prefersColumns } from './decision-chart'
 
 vi.mock('recharts', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('recharts')
@@ -56,5 +56,54 @@ describe('DecisionChartView', () => {
   it('không vẽ khi chỉ có một cột', () => {
     render(<DecisionChartView chart={{ ...CHART, bars: CHART.bars.slice(0, 1) }} />)
     expect(screen.queryByTestId('decision-chart')).not.toBeInTheDocument()
+  })
+})
+
+describe('chọn kiểu biểu đồ theo độ dài nhãn', () => {
+  it('nhãn ngắn giữ cột đứng, tên khoa dài chuyển thanh ngang', () => {
+    expect(prefersColumns('columns', ['A', 'B', 'C', 'D', 'F'])).toBe(true)
+    expect(prefersColumns('columns', ['K26', 'K27', 'K28', 'K29', 'K30', 'K31', 'K32'])).toBe(true)
+    const faculties = [
+      'Khoa Công nghệ Thông tin',
+      'Khoa Quan hệ Quốc tế & Quan hệ Công chúng',
+      'Khoa Dược',
+      'Trường Du lịch',
+    ]
+    expect(prefersColumns('columns', faculties)).toBe(false)
+    expect(prefersColumns('bars', ['A', 'B'])).toBe(false)
+  })
+
+  it('bỏ tiền tố "Khoa " lặp lại và cắt tên quá dài', () => {
+    const ticks = axisLabels(
+      ['Khoa Công nghệ Thông tin', 'Khoa Quan hệ Quốc tế & Quan hệ Công chúng', 'Trường Du lịch'],
+      24
+    )
+    expect(ticks.get('Khoa Công nghệ Thông tin')).toBe('Công nghệ Thông tin')
+    expect(ticks.get('Khoa Quan hệ Quốc tế & Quan hệ Công chúng')).toBe('Quan hệ Quốc tế & Quan…')
+    expect(ticks.get('Trường Du lịch')).toBe('Trường Du lịch')
+    // Ít nhãn có tiền tố thì giữ nguyên.
+    expect(axisLabels(['Khoa Dược', 'Lớp A', 'Lớp B'], 24).get('Khoa Dược')).toBe('Khoa Dược')
+  })
+
+  it('cột đứng với nhãn dài được vẽ thành thanh ngang (chiều cao theo số thanh)', () => {
+    const chart: DecisionChart = {
+      ...CHART,
+      unit: 'sinh viên',
+      references: [],
+      bars: [
+        { label: 'Khoa Công nghệ Thông tin', value: 1512, display: '1.512' },
+        { label: 'Khoa Quản trị Kinh doanh', value: 1062, display: '1.062' },
+        { label: 'Trường Du lịch', value: 958, display: '958' },
+      ],
+    }
+    const plot = (c: DecisionChart) => {
+      const { container, unmount } = render(<DecisionChartView variant="columns" chart={c} />)
+      const height = (container.querySelector('figure > div') as HTMLElement).style.height
+      unmount()
+      return height
+    }
+    expect(plot(chart)).toBe('106px')
+    const short = chart.bars.map((b, i) => ({ ...b, label: `K${28 + i}` }))
+    expect(plot({ ...chart, bars: short })).toBe('240px')
   })
 })

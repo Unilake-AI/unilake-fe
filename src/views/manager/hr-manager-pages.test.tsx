@@ -167,7 +167,7 @@ describe('Màn phân tích nhân sự của HR_MANAGER', () => {
         [
           chart('active_by_highest_level', 'Trình độ cao nhất', [
             ['Tiến sĩ', 22],
-            ['Chưa có văn bằng trong hồ sơ', 4],
+            ['Chưa có bằng', 4],
           ]),
         ]
       ),
@@ -178,7 +178,7 @@ describe('Màn phân tích nhân sự của HR_MANAGER', () => {
       expect(screen.getByText('112')).toBeInTheDocument()
       expect(screen.getByText('Vào làm năm 2026')).toBeInTheDocument()
       expect(screen.getByText('Trình độ cao nhất')).toBeInTheDocument()
-      expect(screen.getByText('Chưa có văn bằng trong hồ sơ')).toBeInTheDocument()
+      expect(screen.getByText('Chưa có bằng')).toBeInTheDocument()
       expect(screen.getByText('Phạm vi: nhân sự do phòng Nhân sự nạp.')).toBeInTheDocument()
     } finally {
       client.clear()

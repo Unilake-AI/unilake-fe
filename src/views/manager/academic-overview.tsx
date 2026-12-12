@@ -181,7 +181,7 @@ export function buildFacultyChart(
   passLine: number,
   clickable = true
 ): DecisionChart {
-  const hint = clickable ? ' Bấm vào cột để xem học phần của khoa.' : ''
+  const hint = clickable ? ' Bấm vào một khoa để xem học phần của khoa đó.' : ''
   const rated = faculties
     .map((f) => ({ f, rate: passRate(f) }))
     .filter((x): x is { f: FacultyResultItem; rate: number } => x.rate != null)
@@ -886,8 +886,8 @@ export function AcademicOverview() {
           <div className="grid gap-4 lg:grid-cols-3">
             <Card
               className="lg:col-span-2"
-              title="Học phần nào cần rà soát?"
-              subtitle={`Phân bố ${formatNumber(courses.length)} học phần theo tỷ lệ đạt · ${period.label}`}
+              title="Phân bố học phần theo tỷ lệ đạt"
+              subtitle={`${formatNumber(courses.length)} học phần · ${period.label}`}
               right={<AskAiLink question="Học phần nào cần ưu tiên rà soát?" />}
             >
               <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -997,9 +997,11 @@ export function AcademicOverview() {
 
           <div className="grid gap-4 lg:grid-cols-3">
             <Card
-              title="Khoa nào có tỷ lệ đạt thấp?"
+              title="Tỷ lệ đạt theo khoa"
               subtitle={
-                byStudent ? 'Tỷ lệ lượt đạt theo khoa của sinh viên' : 'Tỷ lệ lượt đạt theo khoa'
+                byStudent
+                  ? 'Lượt đạt / lượt có điểm, theo khoa của sinh viên'
+                  : 'Lượt đạt / lượt có điểm, theo khoa quản lý học phần'
               }
             >
               {facultyChart ? (
@@ -1041,7 +1043,7 @@ export function AcademicOverview() {
             </Card>
 
             <Card
-              title="Lớp nào có tỷ lệ đạt thấp?"
+              title="Tỷ lệ đạt theo lớp học phần"
               subtitle={focusCourse ? courseName(focusCourse) : undefined}
             >
               {!focusCourse || focusClasses.length === 0 ? (
@@ -1060,7 +1062,7 @@ export function AcademicOverview() {
             </Card>
 
             <Card
-              title="Giảng viên đã nhập đủ điểm chưa?"
+              title="Tiến độ nhập điểm"
               subtitle={`Học phần nhập điểm chưa đủ ${fmtPct(target)}`}
             >
               {lagging.length === 0 ? (
@@ -1107,23 +1109,16 @@ export function AcademicOverview() {
           <div className="grid gap-4 lg:grid-cols-3">
             <Card
               className="lg:col-span-2"
-              title="Học phần nào đông sinh viên nhất?"
+              title="Học phần đông sinh viên nhất"
               subtitle={`${TOP_N} học phần đông nhất · ${period.label}`}
             >
               {scaleChart ? (
-                <DecisionChartView
-                  variant="columns"
-                  chart={scaleChart}
-                  showCaption={false}
-                />
+                <DecisionChartView variant="columns" chart={scaleChart} showCaption={false} />
               ) : (
                 <Muted>Chưa có số liệu đăng ký học phần.</Muted>
               )}
             </Card>
-            <Card
-              title="Sinh viên phân bổ theo khoa ra sao?"
-              subtitle="Sinh viên đang học theo khoa"
-            >
+            <Card title="Phân bổ sinh viên theo khoa" subtitle="Số sinh viên đang học của mỗi khoa">
               {studentFacultyChart ? (
                 <DecisionChartView
                   variant="columns"
@@ -1138,7 +1133,7 @@ export function AcademicOverview() {
           </div>
 
           <Card
-            title="Sinh viên yếu từ giữa kỳ hay chỉ trượt ở cuối kỳ?"
+            title="So sánh điểm giữa kỳ và cuối kỳ"
             subtitle="Học phần có điểm cuối kỳ giảm nhiều nhất so với giữa kỳ (thang 10)"
             right={
               focusCourse ? (

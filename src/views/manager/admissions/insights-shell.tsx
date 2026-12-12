@@ -7,7 +7,12 @@ import { useQuery } from '@tanstack/react-query'
 
 import { getApiErrorMessage } from '@/api/http'
 import { API_AdmissionsInsights } from '@/api/manager/admissions-insights'
-import type { AdmissionInsights, CaseItem, InsightFilters } from '@/api/manager/admissions-insights'
+import type {
+  AdmissionInsights,
+  CaseItem,
+  InsightFilters,
+  MethodScores,
+} from '@/api/manager/admissions-insights'
 import { API_ManagerDashboard } from '@/api/manager/analytics'
 import { ChartCard } from '@/components/charts/chart-card'
 import { chartBrand, chartPalette, chartStatus } from '@/components/charts/chart-format'
@@ -78,6 +83,54 @@ export function Legend({ items }: { items: { label: string; color: string }[] })
       ))}
     </ul>
   )
+}
+
+/** Nhãn khoảng điểm [từ, đến): "18–19", "900–950". */
+export function bandLabel(bin: { score_from: number; score_to: number }) {
+  return `${score(bin.score_from)}–${score(bin.score_to)}`
+}
+
+/**
+ * Phương thức đang xem trong biểu đồ phổ điểm. Mỗi phương thức có thang riêng nên không gộp;
+ * mặc định là phương thức nhiều hồ sơ có kết quả nhất, giữ lựa chọn khi đổi năm nếu còn tồn tại.
+ */
+export function useScoreMethod(data: AdmissionInsights) {
+  const [picked, setPicked] = useState<string | null>(null)
+  const methods = data.score_methods
+  const method = methods.find((m) => m.method_code === picked) ?? methods[0] ?? null
+  return { methods, method, setMethod: setPicked }
+}
+
+export function ScoreMethodPicker({
+  methods,
+  method,
+  onChange,
+}: {
+  methods: MethodScores[]
+  method: MethodScores | null
+  onChange: (code: string) => void
+}) {
+  if (methods.length < 2 || !method) return null
+  return (
+    <select
+      aria-label="Phương thức xét tuyển"
+      className={filterControlClassName}
+      value={method.method_code}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      {methods.map((m) => (
+        <option key={m.method_code} value={m.method_code}>
+          {m.method_name}
+        </option>
+      ))}
+    </select>
+  )
+}
+
+/** Thang điểm và độ rộng khoảng của phương thức: "Thang 1.200 điểm, mỗi khoảng 50 điểm." */
+export function scaleNote(method: MethodScores) {
+  const scale = method.max_score ? `Thang ${formatNumber(method.max_score)} điểm, m` : 'M'
+  return `${scale}ỗi khoảng ${score(method.bin_width)} điểm.`
 }
 
 /** Một thanh chia đoạn; độ dài tổng theo `scale` (0–100%), mỗi đoạn theo giá trị. */

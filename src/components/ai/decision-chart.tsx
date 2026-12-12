@@ -41,6 +41,14 @@ const REFERENCE_STROKE = '#94a3b8'
 
 const ROW_HEIGHT = 30
 const COLUMN_CHART_HEIGHT = 240
+/** Cột đứng chỉ hợp khi nhãn ngắn: tổng (số cột × nhãn dài nhất) vượt ngưỡng thì tên sẽ đè nhau. */
+const COLUMN_LABEL_BUDGET = 64
+/** Độ rộng cột nhãn của thanh ngang: theo tên dài nhất, trong khoảng này (px). */
+const LABEL_WIDTH_MIN = 72
+const LABEL_WIDTH_MAX = 168
+const LABEL_CHAR_PX = 6.6
+/** Tiền tố lặp lại ở mọi nhãn (tiêu đề đã nói "theo khoa"), bỏ trên trục cho gọn. */
+const REPEATED_PREFIXES = ['Khoa ', 'Ngành ', 'Chương trình ']
 
 type Bar = DecisionChart['bars'][number]
 
@@ -58,6 +66,30 @@ function ChartTooltip({ active, payload }: { active?: boolean; payload?: { paylo
 }
 
 /**
+ * Chọn cột đứng hay thanh ngang: `columns` chỉ giữ cột đứng khi nhãn đủ ngắn để không đè nhau
+ * (A–F, K28, "Dưới 50%"); tên khoa, chương trình, lớp học phần dài thì chuyển sang thanh ngang.
+ */
+export function prefersColumns(variant: 'bars' | 'columns', labels: string[]) {
+  if (variant !== 'columns') return false
+  const longest = Math.max(0, ...labels.map((label) => label.length))
+  return longest * labels.length <= COLUMN_LABEL_BUDGET
+}
+
+/** Nhãn hiển thị trên trục: bỏ tiền tố lặp lại ở đa số nhãn, cắt "…" khi quá rộng. */
+export function axisLabels(labels: string[], maxChars: number) {
+  const prefix = REPEATED_PREFIXES.find(
+    (p) => labels.filter((label) => label.startsWith(p)).length * 2 >= labels.length
+  )
+  return new Map(
+    labels.map((label) => {
+      const short = prefix && label.startsWith(prefix) ? label.slice(prefix.length) : label
+      const text = short.length > maxChars ? `${short.slice(0, maxChars - 1).trimEnd()}…` : short
+      return [label, text]
+    })
+  )
+}
+
+/**
  * Biểu đồ trả lời đúng một câu hỏi: tiêu đề nói đo gì, câu kết luận nói nhìn vào thấy gì.
  * - `columns`: cột đứng, số ghi trên đầu cột — dùng cho trang tổng quan rộng.
  * - `bars`: cột ngang — dùng khi khung hẹp hoặc nhãn dài (vd. trong khung chat).
@@ -67,7 +99,7 @@ export function DecisionChartView({
   showCaption = true,
   onBarClick,
   selectedLabel,
-  labelWidth = 104,
+  labelWidth,
   minBars = 2,
   variant = 'bars',
 }: {
@@ -77,14 +109,20 @@ export function DecisionChartView({
   /** Bấm vào cột để xem chi tiết (vd. theo lớp). */
   onBarClick?: (label: string) => void
   selectedLabel?: string
-  /** Độ rộng cột nhãn bên trái của biểu đồ cột ngang, tăng khi tên dài. */
+  /** Độ rộng cột nhãn bên trái của thanh ngang; mặc định theo tên dài nhất. */
   labelWidth?: number
   minBars?: number
   variant?: 'bars' | 'columns'
 }) {
   const gradientPrefix = `dc-${useId().replace(/:/g, '')}`
   if (chart.bars.length < minBars) return null
-  const columns = variant === 'columns'
+  const labels = chart.bars.map((b) => b.label)
+  const columns = prefersColumns(variant, labels)
+  const ticks = axisLabels(labels, Math.floor(LABEL_WIDTH_MAX / LABEL_CHAR_PX))
+  const longestTick = Math.max(0, ...[...ticks.values()].map((t) => t.length))
+  const yAxisWidth =
+    labelWidth ??
+    Math.min(LABEL_WIDTH_MAX, Math.max(LABEL_WIDTH_MIN, Math.ceil(longestTick * LABEL_CHAR_PX) + 8))
   const references = chart.references ?? []
   const max = Math.max(...chart.bars.map((b) => b.value), ...references.map((r) => r.value), 0)
   const domainMax =
@@ -217,10 +255,11 @@ export function DecisionChartView({
               <YAxis
                 type="category"
                 dataKey="label"
-                width={labelWidth}
+                width={yAxisWidth}
                 tickLine={false}
                 axisLine={false}
                 tick={{ fontSize: 12, fill: 'hsl(var(--muted-foreground))' }}
+                tickFormatter={(label: string) => ticks.get(label) ?? label}
                 interval={0}
               />
               <Tooltip cursor={{ fill: 'hsl(var(--accent))' }} content={<ChartTooltip />} />

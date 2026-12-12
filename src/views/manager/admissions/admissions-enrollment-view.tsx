@@ -13,9 +13,13 @@ import {
   COLORS,
   CaseTable,
   Legend,
+  ScoreMethodPicker,
   SegmentBar,
+  bandLabel,
   pct,
   ratio,
+  scaleNote,
+  useScoreMethod,
 } from './insights-shell'
 
 const ANSWER_SERIES = [
@@ -295,28 +299,38 @@ function ConfirmationTrendCard({ data }: { data: AdmissionInsights }) {
 }
 
 function ScoreAnswerCard({ data }: { data: AdmissionInsights }) {
-  const bins = data.score_bins.filter((b) => b.admitted > 0)
+  const { methods, method, setMethod } = useScoreMethod(data)
+  const bins = (method?.bins ?? []).filter((b) => b.admitted > 0)
   return (
     <Card
       title="Xác nhận nhập học theo khoảng điểm"
-      subtitle="Thí sinh điểm cao có bỏ trường không"
+      subtitle={
+        method
+          ? `Thí sinh điểm cao có bỏ trường không · ${method.method_name}`
+          : 'Thí sinh điểm cao có bỏ trường không'
+      }
+      right={<ScoreMethodPicker methods={methods} method={method} onChange={setMethod} />}
     >
-      {bins.length ? (
+      {method && bins.length ? (
         <div className="space-y-3 p-4">
           <Legend items={ANSWER_SERIES.map(({ label, color }) => ({ label, color }))} />
           <ul className="space-y-2">
             {[...bins].reverse().map((b) => {
               const awaiting = b.admitted - b.confirmed - b.declined
+              const band = bandLabel(b)
               return (
                 <li
                   key={b.score_from}
-                  className="grid grid-cols-[5.5rem_1fr_3.5rem] items-center gap-3 text-sm"
+                  className="grid grid-cols-[6.5rem_1fr_3.5rem] items-center gap-3 text-sm"
                 >
                   <span className="tabular-nums text-slate-700">
-                    {b.score_from}–{b.score_from + 1} điểm
+                    {band} điểm
+                    <span className="block text-xs text-slate-500">
+                      {formatNumber(b.admitted)} trúng tuyển
+                    </span>
                   </span>
                   <SegmentBar
-                    label={`${b.score_from} điểm: đã xác nhận ${b.confirmed}, từ chối ${b.declined}, chưa trả lời ${awaiting}`}
+                    label={`${band} điểm: đã xác nhận ${b.confirmed}, từ chối ${b.declined}, chưa trả lời ${awaiting}`}
                     segments={[
                       { value: b.confirmed, color: COLORS.current, label: 'confirmed' },
                       { value: b.declined, color: COLORS.rejected, label: 'declined' },
@@ -330,9 +344,20 @@ function ScoreAnswerCard({ data }: { data: AdmissionInsights }) {
               )
             })}
           </ul>
+          <p className="text-xs text-slate-600">
+            {scaleNote(method)} Tỷ lệ = đã xác nhận / trúng tuyển trong khoảng điểm.
+            {method.score_missing > 0 &&
+              ` ${formatNumber(method.score_missing)} hồ sơ đã có kết quả nhưng chưa có điểm.`}
+          </p>
         </div>
       ) : (
-        <EmptyState title="Chưa có điểm của thí sinh trúng tuyển" />
+        <EmptyState
+          title={
+            method
+              ? `Chưa có điểm của thí sinh trúng tuyển theo ${method.method_name}`
+              : 'Chưa có điểm của thí sinh trúng tuyển'
+          }
+        />
       )}
     </Card>
   )

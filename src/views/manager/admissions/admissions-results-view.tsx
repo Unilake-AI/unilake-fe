@@ -11,10 +11,13 @@ import {
   COLORS,
   CaseTable,
   Legend,
+  ScoreMethodPicker,
   SegmentBar,
   pct,
   ratio,
+  scaleNote,
   score,
+  useScoreMethod,
 } from './insights-shell'
 
 const RESULT_SERIES = [
@@ -87,17 +90,22 @@ function ResultsByMajorCard({ data }: { data: AdmissionInsights }) {
 }
 
 function ScoreDistributionCard({ data }: { data: AdmissionInsights }) {
-  const rows = data.score_bins.map((b) => ({ ...b, label: `${b.score_from}` }))
+  const { methods, method, setMethod } = useScoreMethod(data)
+  const rows = (method?.bins ?? []).map((b) => ({ ...b, label: score(b.score_from) }))
   const peak = Math.max(1, ...rows.map((r) => r.admitted + r.rejected))
   const step = [1, 2, 5, 10, 20, 25, 50, 100].find((m) => Math.ceil(peak / m) <= 5) ?? 200
   const yTicks = Array.from({ length: Math.ceil(peak / step) + 1 }, (_, i) => i * step)
-  const minAdmitted = Math.min(
-    ...data.majors.map((m) => m.min_admitted_score ?? Number.POSITIVE_INFINITY)
-  )
+  const minAdmitted = method?.min_admitted_score ?? null
+  const missing = method?.score_missing ?? 0
   return (
     <Card
       title="Phân bố điểm xét tuyển"
-      subtitle="Số hồ sơ đã có kết quả theo khoảng điểm (mỗi cột 1 điểm)"
+      subtitle={
+        method
+          ? `Số hồ sơ đã có kết quả theo khoảng điểm · ${method.method_name}`
+          : 'Số hồ sơ đã có kết quả theo khoảng điểm'
+      }
+      right={<ScoreMethodPicker methods={methods} method={method} onChange={setMethod} />}
     >
       {rows.length ? (
         <div className="space-y-3 p-4">
@@ -138,7 +146,7 @@ function ScoreDistributionCard({ data }: { data: AdmissionInsights }) {
                     return (
                       <div className="rounded-lg border bg-card px-3 py-2 text-xs shadow-md">
                         <p className="mb-1 font-semibold">
-                          Từ {row.score_from} đến dưới {row.score_from + 1} điểm
+                          Từ {score(row.score_from)} đến dưới {score(row.score_to)} điểm
                         </p>
                         <p>Trúng tuyển: {formatNumber(row.admitted)}</p>
                         <p>Không trúng tuyển: {formatNumber(row.rejected)}</p>
@@ -165,11 +173,11 @@ function ScoreDistributionCard({ data }: { data: AdmissionInsights }) {
             </ResponsiveContainer>
           </div>
           <p className="text-xs text-slate-600">
-            {Number.isFinite(minAdmitted)
+            {method && `${scaleNote(method)} `}
+            {minAdmitted != null
               ? `Điểm trúng tuyển thấp nhất năm ${data.selected_year}: ${score(minAdmitted)}.`
               : 'Chưa có hồ sơ trúng tuyển.'}
-            {data.score_missing > 0 &&
-              ` ${formatNumber(data.score_missing)} hồ sơ đã có kết quả nhưng chưa có điểm.`}
+            {missing > 0 && ` ${formatNumber(missing)} hồ sơ đã có kết quả nhưng chưa có điểm.`}
           </p>
         </div>
       ) : (
