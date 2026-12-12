@@ -269,7 +269,7 @@ export function ProgressRow({
   tone?: 'indigo' | 'emerald' | 'amber' | 'rose'
 }) {
   const fill = {
-    indigo: 'bg-indigo-600',
+    indigo: 'bg-primary',
     emerald: 'bg-emerald-500',
     amber: 'bg-amber-500',
     rose: 'bg-rose-500',

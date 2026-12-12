@@ -312,7 +312,7 @@ export function AcademicResultsView() {
             <KpiCard
               label="Điểm trung bình"
               icon={<TrendingUp className="size-4" />}
-              accent="blue"
+              accent="brand"
               value={fmtScore(avgScore)}
               context={
                 scored

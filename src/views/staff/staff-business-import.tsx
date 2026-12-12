@@ -526,7 +526,7 @@ export function AdmissionsUpdateDownload({
     <div className="space-y-1 text-xs">
       <button
         type="button"
-        className="font-medium text-indigo-700 hover:underline disabled:opacity-60"
+        className="font-medium text-primary hover:underline disabled:opacity-60"
         disabled={download.isPending}
         onClick={() => download.mutate()}
       >

@@ -5,8 +5,13 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import type { DailyCount } from '@/api/admin/system-status'
 import { EmptyState, formatNumber } from '@/components/page/page-parts'
 
-/** Màu đã kiểm tra mù màu (xanh dương ↔ đỏ ↔ xám); xám dưới 3:1 nên luôn có bảng số liệu. */
-export const DAILY_COLORS = { ok: '#3b6fd4', failed: '#dc3c3d', other: '#9ca3af' } as const
+import { chartBrand, chartStatus } from './chart-format'
+
+export const DAILY_COLORS = {
+  ok: chartBrand.medium,
+  failed: chartStatus.error,
+  other: chartStatus.neutral,
+} as const
 
 export interface DailySeries {
   key: keyof typeof DAILY_COLORS

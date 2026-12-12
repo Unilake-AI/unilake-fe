@@ -206,7 +206,7 @@ export function AcademicManagerDashboard() {
                 unitFallback="sinh viên"
                 metric={activeStudents}
                 definitionMeta={findDefinition(defs, 'active_students')}
-                icon={<Users className="size-4 text-[#2563EB]" />}
+                icon={<Users className="size-4 text-primary" />}
                 supportingText={
                   uniqueStudents?.availability_status === 'AVAILABLE' &&
                   uniqueStudents.value != null
@@ -219,14 +219,14 @@ export function AcademicManagerDashboard() {
                 unitFallback="chương trình"
                 metric={totalPrograms}
                 definitionMeta={findDefinition(defs, 'total_programs', 'programs_count')}
-                icon={<Layers className="size-4 text-[#2563EB]" />}
+                icon={<Layers className="size-4 text-primary" />}
               />
               <ManagerMetricCard
                 label="Lớp học phần"
                 unitFallback="lớp"
                 metric={totalClasses}
                 definitionMeta={findDefinition(defs, 'total_classes')}
-                icon={<BookOpen className="size-4 text-[#2563EB]" />}
+                icon={<BookOpen className="size-4 text-primary" />}
               />
               <ManagerMetricCard
                 label="Tỷ lệ học phần đạt"
@@ -240,7 +240,7 @@ export function AcademicManagerDashboard() {
                 unitFallback="%"
                 metric={gradeCompletionRate}
                 definitionMeta={findDefinition(defs, 'grade_completion_rate')}
-                icon={<ClipboardCheck className="size-4 text-[#2563EB]" />}
+                icon={<ClipboardCheck className="size-4 text-primary" />}
               />
             </section>
 

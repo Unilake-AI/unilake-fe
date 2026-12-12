@@ -249,7 +249,7 @@ function CutoffCard({ data }: { data: AdmissionInsights }) {
                         <span
                           className={
                             m.change.diff > 0
-                              ? 'text-blue-700'
+                              ? 'text-emerald-700'
                               : m.change.diff < 0
                                 ? 'text-rose-700'
                                 : 'text-slate-500'

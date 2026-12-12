@@ -50,7 +50,7 @@ function IssueDetail({ issueId }: { issueId: string }) {
         title={issue.title}
         description={`${issue.department_name ?? 'Phòng phụ trách'} · ${label(issue.status)}`}
         actions={
-          <Link href="/manager/quality-issues" className="text-sm font-semibold text-indigo-700">
+          <Link href="/manager/quality-issues" className="text-sm font-semibold text-primary">
             Danh sách yêu cầu
           </Link>
         }

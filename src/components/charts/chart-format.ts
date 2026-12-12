@@ -2,11 +2,27 @@ const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 20 })
 const percent = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 })
 const compactNumber = new Intl.NumberFormat('vi-VN', { notation: 'compact' })
 
-export const chartPalette = ['#BE123C', '#FB7185', '#881337', '#FDA4AF', '#9F1239', '#E11D48']
+export const chartBrand = {
+  dark: '#881337',
+  primary: '#BE123C',
+  medium: '#E11D48',
+  light: '#FB7185',
+  soft: '#FFF1F2',
+  pale: '#FDA4AF',
+} as const
+
+export const chartPalette = [
+  chartBrand.primary,
+  chartBrand.light,
+  chartBrand.dark,
+  chartBrand.pale,
+  chartBrand.medium,
+]
+export const chartGradient = [chartBrand.light, chartBrand.medium, chartBrand.primary]
 export const chartStatus = {
   success: '#15803D',
   warning: '#B45309',
-  error: '#BE123C',
+  error: chartBrand.dark,
   neutral: '#64748B',
 }
 

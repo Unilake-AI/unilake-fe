@@ -3,6 +3,7 @@
 import { AlertTriangle, BarChart3, Database, Info, ShieldAlert } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 
+import { chartBrand } from '@/components/charts/chart-format'
 import type {
   AnyEvidenceItem,
   BusinessImpact,
@@ -267,7 +268,7 @@ export function EvidenceChart({
             />
             <YAxis tick={{ fontSize: 11, fill: '#475569' }} />
             <Tooltip />
-            <Bar dataKey="value" name={valueLabel} fill="#2563eb" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="value" name={valueLabel} fill={chartBrand.primary} radius={[4, 4, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </div>

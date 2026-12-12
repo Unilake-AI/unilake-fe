@@ -10,6 +10,7 @@ import { getApiErrorMessage } from '@/api/http'
 import { API_ManagerCatalog } from '@/api/manager/catalog'
 import { API_ManagerAnalysisOptions, API_ManagerAnalytics } from '@/api/manager/reports'
 import type { AnalyticsFilters, ManagerContext } from '@/api/manager/reports'
+import { chartBrand } from '@/components/charts/chart-format'
 import { FilterForm, filterControlClassName } from '@/components/page/filter-bar'
 import {
   PageHeader,
@@ -438,7 +439,7 @@ function AnalyticsWorkspace({ context }: { context: ManagerContext }) {
                         }
                         formatter={(val) => [number(Number(val)), 'Số lượng']}
                       />
-                      <Bar dataKey="value" fill="#B5122B" radius={[4, 4, 0, 0]} maxBarSize={48} />
+                      <Bar dataKey="value" fill={chartBrand.primary} radius={[4, 4, 0, 0]} maxBarSize={48} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>

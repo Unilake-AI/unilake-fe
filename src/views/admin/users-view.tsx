@@ -405,7 +405,7 @@ function CreateAccountModal({
                   type="checkbox"
                   checked={assignDepartment}
                   onChange={(e) => setAssignDepartment(e.target.checked)}
-                  className="size-4 rounded text-indigo-600"
+                  className="size-4 rounded text-primary"
                 />
                 Phân công phòng ban luôn khi tạo (tùy chọn)
               </label>
@@ -473,7 +473,7 @@ function CreateAccountModal({
                       type="checkbox"
                       checked={isPrimary}
                       onChange={(e) => setIsPrimary(e.target.checked)}
-                      className="size-4 rounded text-indigo-600"
+                      className="size-4 rounded text-primary"
                     />
                     Phân công chính
                   </label>
@@ -745,7 +745,7 @@ function LinkEmployeeModal({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-lg">
-            <LinkIcon className="size-5 text-indigo-600" />
+            <LinkIcon className="size-5 text-primary" />
             Liên kết hồ sơ nhân sự: {account.username}
           </DialogTitle>
           <DialogDescription>
@@ -776,7 +776,7 @@ function LinkEmployeeModal({
                 onClick={() => setEmployeeId(String(emp.employee_id))}
                 className={`flex w-full items-center justify-between rounded p-1.5 text-left transition-colors ${
                   employeeId === String(emp.employee_id)
-                    ? 'bg-indigo-100 font-semibold text-indigo-900'
+                    ? 'bg-rose-100 font-semibold text-rose-900'
                     : 'hover:bg-slate-100'
                 }`}
               >
@@ -973,7 +973,7 @@ function CreateAssignmentModal({
       <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-lg">
-            <Briefcase className="size-5 text-indigo-600" />
+            <Briefcase className="size-5 text-primary" />
             {initialAccount
               ? `Phân công đơn vị: ${initialAccount.username}`
               : 'Tạo phân công nhân sự mới'}
@@ -1076,7 +1076,7 @@ function CreateAssignmentModal({
                         <span className="font-medium text-slate-900">{a.department_name}</span> ·{' '}
                         {a.position_name}
                         {a.is_primary && (
-                          <span className="ml-1.5 rounded bg-indigo-50 px-1 py-0.5 text-[10px] font-medium text-indigo-700">
+                          <span className="ml-1.5 rounded bg-rose-50 px-1 py-0.5 text-[10px] font-medium text-primary">
                             Chính
                           </span>
                         )}
@@ -1165,7 +1165,7 @@ function CreateAssignmentModal({
               type="checkbox"
               checked={isPrimary}
               onChange={(e) => setIsPrimary(e.target.checked)}
-              className="size-4 rounded text-indigo-600"
+              className="size-4 rounded text-primary"
             />
             Phân công chính
           </label>
@@ -1349,14 +1349,14 @@ export function UsersView() {
 
       {/* Workspace Switcher Banner for dual-role users (ADMIN + DATA_ADMIN) */}
       {canSwitchWorkspace && (
-        <div className="shadow-xs flex flex-col items-start justify-between gap-3 rounded-lg border border-indigo-200 bg-gradient-to-r from-indigo-50/80 via-white to-purple-50/80 p-4 sm:flex-row sm:items-center">
+        <div className="shadow-xs flex flex-col items-start justify-between gap-3 rounded-lg border border-rose-200 bg-gradient-to-r from-rose-50/80 via-white to-rose-50/80 p-4 sm:flex-row sm:items-center">
           <div className="flex items-start gap-3">
-            <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-indigo-600 text-white">
+            <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground">
               <Database className="size-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-indigo-700">
+                <span className="text-xs font-bold uppercase tracking-wider text-primary">
                   Không gian làm việc kép
                 </span>
                 <Tag tone="indigo">ADMIN & DATA_ADMIN</Tag>
@@ -1368,7 +1368,7 @@ export function UsersView() {
             </div>
           </div>
           <Link href="/data">
-            <Button size="sm" className="bg-indigo-600 text-white hover:bg-indigo-700">
+            <Button size="sm" className="bg-primary text-primary-foreground hover:bg-primary/90">
               Chuyển sang Quản trị Dữ liệu
               <ArrowRight className="ml-1.5 size-4" />
             </Button>
@@ -1725,7 +1725,7 @@ export function UsersView() {
                           )}
                           {evt.changes && (
                             <details className="mt-1">
-                              <summary className="cursor-pointer text-[11px] text-indigo-600 hover:underline">
+                              <summary className="cursor-pointer text-[11px] text-primary hover:underline">
                                 Xem thay đổi
                               </summary>
                               <pre className="mt-1 max-w-xs overflow-auto rounded bg-slate-100 p-2 text-[10px] text-slate-800">

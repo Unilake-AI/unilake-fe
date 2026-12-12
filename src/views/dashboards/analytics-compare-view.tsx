@@ -16,6 +16,7 @@ import {
   YAxis,
 } from 'recharts'
 
+import { chartBrand } from '@/components/charts/chart-format'
 import {
   Card,
   EmptyState,
@@ -137,8 +138,8 @@ export function AnalyticsCompareView({ askHref }: { askHref: string }) {
                   }}
                 />
                 <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} />
-                <Bar dataKey="previous" name="2025" fill="#c9d0e5" radius={[5, 5, 0, 0]} />
-                <Bar dataKey="current" name="2026" fill="#514cf2" radius={[5, 5, 0, 0]} />
+                <Bar dataKey="previous" name="2025" fill={chartBrand.light} radius={[5, 5, 0, 0]} />
+                <Bar dataKey="current" name="2026" fill={chartBrand.primary} radius={[5, 5, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
