@@ -79,15 +79,15 @@ const WORKFORCE = dashboard(
     kpi('active_lecturers', 32, 'người'),
   ],
   [
-    chart('active_by_gender', 'Giới tính (đang công tác)', 'donut', [
+    chart('active_by_gender', 'Giới tính', 'donut', [
       ['Nữ', 52],
       ['Nam', 37],
     ]),
-    chart('active_by_age', 'Độ tuổi (đang công tác)', 'bar', [
+    chart('active_by_age', 'Độ tuổi', 'bar', [
       ['Dưới 30', 4],
       ['30-39', 41],
     ]),
-    chart('active_by_tenure', 'Thâm niên (đang công tác)', 'bar', [
+    chart('active_by_tenure', 'Thâm niên', 'bar', [
       ['Dưới 1 năm', 3],
       ['1-3 năm', 14],
     ]),
@@ -185,9 +185,9 @@ describe('Tổng quan nhân sự (HR_MANAGER)', () => {
 
       for (const title of [
         'Nhân sự theo đơn vị',
-        'Giới tính (đang công tác)',
-        'Độ tuổi (đang công tác)',
-        'Thâm niên (đang công tác)',
+        'Giới tính',
+        'Độ tuổi',
+        'Thâm niên',
         'Số người vào làm theo năm',
         'Học vị giảng viên',
         'Lĩnh vực nghiên cứu',

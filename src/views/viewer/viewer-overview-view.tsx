@@ -51,7 +51,8 @@ export function ViewerOverviewView() {
   return <ViewerGate>{() => <ViewerOverviewWorkspace />}</ViewerGate>
 }
 
-function ViewerOverviewWorkspace() {
+/** Tình trạng công bố và chất lượng dữ liệu; `embedded` ẩn tiêu đề trang khi nằm trong tab. */
+export function ViewerOverviewWorkspace({ embedded = false }: { embedded?: boolean }) {
   const { domain, availableDomains, setDomain } = useDomain()
   const isAll = domain.code === 'all'
   const currentDomain = !isAll ? (domain.code as 'academic' | 'hr' | 'admissions') : null
@@ -126,23 +127,25 @@ function ViewerOverviewWorkspace() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        icon={<LayoutDashboard />}
-        breadcrumb={[
-          'Điều hành',
-          currentDomain ? `Phân hệ ${labelDomain(currentDomain)}` : 'Tổng quan toàn trường',
-        ]}
-        title={
-          currentDomain
-            ? `Tổng quan phân hệ ${labelDomain(currentDomain)}`
-            : 'Tổng quan điều hành dữ liệu'
-        }
-        description={
-          currentDomain
-            ? `Theo dõi trạng thái sẵn sàng, nguồn Gold và chất lượng dữ liệu của phân hệ ${labelDomain(currentDomain)}.`
-            : 'Phạm vi đọc gồm các bộ dữ liệu hoạt động của ba phân hệ Đào tạo, Nhân sự và Tuyển sinh trên toàn trường.'
-        }
-      />
+      {!embedded && (
+        <PageHeader
+          icon={<LayoutDashboard />}
+          breadcrumb={[
+            'Điều hành',
+            currentDomain ? `Phân hệ ${labelDomain(currentDomain)}` : 'Tổng quan toàn trường',
+          ]}
+          title={
+            currentDomain
+              ? `Tổng quan phân hệ ${labelDomain(currentDomain)}`
+              : 'Tổng quan điều hành dữ liệu'
+          }
+          description={
+            currentDomain
+              ? `Theo dõi trạng thái sẵn sàng, nguồn Gold và chất lượng dữ liệu của phân hệ ${labelDomain(currentDomain)}.`
+              : 'Phạm vi đọc gồm các bộ dữ liệu hoạt động của ba phân hệ Đào tạo, Nhân sự và Tuyển sinh trên toàn trường.'
+          }
+        />
+      )}
 
       {/* Domain Switcher Pills Bar */}
       <div className="shadow-xs flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/90 bg-white p-3">
