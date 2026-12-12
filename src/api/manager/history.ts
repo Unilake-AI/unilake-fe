@@ -35,7 +35,7 @@ export async function API_ManagerHistory(
 ): Promise<ManagerHistoryPage> {
   const limit = params.limit ?? 20
   const offset = params.offset ?? 0
-  const res = await http.get<ManagerHistoryPage | ManagerHistoryItem[]>('/manager/history', {
+  const res = await http.get<ManagerHistoryPage | ManagerHistoryItem[]>('/manager/query-history', {
     params: {
       domain: params.domain || undefined,
       limit,
@@ -50,7 +50,7 @@ export async function API_ManagerHistory(
 
 export async function API_ManagerHistoryDetail(queryId: string): Promise<ManagerHistoryDetail> {
   const res = await http.get<ManagerHistoryDetail>(
-    `/manager/history/${encodeURIComponent(queryId)}`
+    `/manager/query-history/${encodeURIComponent(queryId)}`
   )
   return res.data
 }

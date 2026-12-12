@@ -91,10 +91,10 @@ export function DataDashboardView() {
         description="Theo dõi lượt nạp dữ liệu, tiến độ làm sạch và tình trạng vận hành."
         actions={
           <Link
-            href="/data/upload"
+            href="/data/ingestion"
             className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
           >
-            Nạp dữ liệu
+            Lịch sử tiếp nhận
             <ArrowRight className="size-3.5" aria-hidden="true" />
           </Link>
         }

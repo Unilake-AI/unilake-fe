@@ -1,7 +1,9 @@
-import { StaffUploadPage } from '@/views/staff/staff-upload-view'
+import { redirect } from 'next/navigation'
 
-export const metadata = { title: 'Nạp dữ liệu | UniLake AI' }
-
+/**
+ * Quản trị dữ liệu không nạp tệp nghiệp vụ mới (phòng ban sở hữu dữ liệu tự nạp). Đường cũ
+ * chuyển sang lịch sử tiếp nhận, nơi theo dõi các lần nạp của phòng ban.
+ */
 export default function Page() {
-  return <StaffUploadPage dataAdmin />
+  redirect('/data/ingestion')
 }

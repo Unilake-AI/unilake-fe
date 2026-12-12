@@ -25,7 +25,6 @@ export const ROLE_MENUS: Record<RoleWorkspace, MenuGroup[]> = {
       items: [
         { title: 'Bộ dữ liệu', href: '/data/datasets', iconName: 'Layers' },
         { title: 'Nguồn dữ liệu', href: '/data/sources', iconName: 'Database' },
-        { title: 'Nạp dữ liệu', href: '/data/upload', iconName: 'Upload' },
         { title: 'Quản lý tệp', href: '/data/files', iconName: 'File' },
         { title: 'Dữ liệu nghiệp vụ', href: '/data/business', iconName: 'BookOpen' },
       ],
