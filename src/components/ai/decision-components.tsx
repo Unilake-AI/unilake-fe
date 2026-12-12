@@ -42,7 +42,7 @@ const FEASIBILITY_META: Record<FeasibilityStatus, { label: string; className: st
   },
   REQUIRES_APPROVAL: {
     label: 'Cần phê duyệt',
-    className: 'border-indigo-200 bg-indigo-50 text-indigo-800',
+    className: 'border-rose-200 bg-rose-50 text-rose-800',
   },
 }
 
@@ -193,7 +193,7 @@ export function AlternativeComparison({ alternatives }: { alternatives?: Alterna
                 <h4 className="text-sm font-semibold text-slate-900">{alt.title}</h4>
                 {alt.approval_status === 'EXPERIMENTAL' && (
                   <span
-                    className="inline-flex items-center gap-1 rounded-full border border-purple-200 bg-purple-50 px-2 py-0.5 text-[10px] font-semibold text-purple-800"
+                    className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-800"
                     data-testid="experimental-badge"
                   >
                     <FlaskConical className="size-3" aria-hidden="true" />
@@ -385,7 +385,7 @@ export function ActionPlan({ items }: { items?: ActionPlanItem[] }) {
                 {idx + 1}. {item.action_description}
               </p>
               {item.requires_approval && (
-                <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-800">
+                <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-800">
                   Cần phê duyệt
                 </span>
               )}

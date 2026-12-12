@@ -131,7 +131,7 @@ function RateCell({ cell }: { cell: YearRate | undefined }) {
 function ChangeCell({ change }: { change: ReturnType<typeof rateChange> }) {
   if (!change) return <span className="text-slate-400">—</span>
   const tone =
-    change.diff > 0 ? 'text-blue-700' : change.diff < 0 ? 'text-rose-700' : 'text-slate-500'
+    change.diff > 0 ? 'text-emerald-700' : change.diff < 0 ? 'text-rose-700' : 'text-slate-500'
   return <span className={`whitespace-nowrap font-medium ${tone}`}>{change.short}</span>
 }
 
@@ -174,7 +174,7 @@ function RateByMajorCard({ data }: { data: AdmissionInsights }) {
                 onClick={() => toggle(year)}
                 className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
                   on
-                    ? 'border-blue-700 bg-blue-700 text-white'
+                    ? 'border-rose-700 bg-rose-800 text-white'
                     : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
                 }`}
               >
@@ -186,7 +186,7 @@ function RateByMajorCard({ data }: { data: AdmissionInsights }) {
             <button
               type="button"
               onClick={() => setPicked(data.years)}
-              className="text-xs font-medium text-blue-700 hover:underline"
+              className="text-xs font-medium text-primary hover:underline"
             >
               Chọn tất cả
             </button>

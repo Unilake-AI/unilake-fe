@@ -25,7 +25,7 @@ import {
 import { EmptyState } from '@/components/page/page-parts'
 import { cn } from '@/lib/utils'
 
-import { chartAxisNumber, chartNumber, chartPalette, chartValue } from './chart-format'
+import { chartAxisNumber, chartBrand, chartGradient, chartNumber, chartPalette, chartValue } from './chart-format'
 
 const foreground = 'hsl(var(--foreground))'
 const muted = 'hsl(var(--muted-foreground))'
@@ -199,8 +199,13 @@ export function ComparisonChart({
             <BarChart data={data} margin={plotMargin}>
               <defs>
                 <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#FB7185" />
-                  <stop offset="100%" stopColor="#881337" />
+                  {chartGradient.map((color, index) => (
+                    <stop
+                      key={color}
+                      offset={index / (chartGradient.length - 1)}
+                      stopColor={color}
+                    />
+                  ))}
                 </linearGradient>
               </defs>
               <CartesianGrid vertical={false} stroke={border} strokeDasharray="3 5" />
@@ -382,8 +387,8 @@ export function TrendChart({
               <>
                 <defs>
                   <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#FB7185" stopOpacity={0.47} />
-                    <stop offset="100%" stopColor="#FB7185" stopOpacity={0} />
+                    <stop offset="0%" stopColor={chartBrand.light} stopOpacity={0.47} />
+                    <stop offset="100%" stopColor={chartBrand.light} stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <Area {...series} fill={`url(#${id})`} />

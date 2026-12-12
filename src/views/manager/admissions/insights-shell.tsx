@@ -10,6 +10,7 @@ import { API_AdmissionsInsights } from '@/api/manager/admissions-insights'
 import type { AdmissionInsights, CaseItem, InsightFilters } from '@/api/manager/admissions-insights'
 import { API_ManagerDashboard } from '@/api/manager/analytics'
 import { ChartCard } from '@/components/charts/chart-card'
+import { chartBrand, chartPalette, chartStatus } from '@/components/charts/chart-format'
 import { filterControlClassName } from '@/components/page/filter-bar'
 import { KpiStripSkeleton } from '@/components/page/kpi-strip'
 import { EmptyState, ErrorState, PageHeader, formatNumber } from '@/components/page/page-parts'
@@ -18,17 +19,16 @@ import { Button } from '@/components/ui/button'
 
 import { ManagerGate } from '../report-parts'
 
-/** Màu dùng chung cho các trang tuyển sinh (đã kiểm tra mù màu). */
+/** Màu cho kỳ báo cáo và trạng thái tuyển sinh. */
 export const COLORS = {
-  current: '#1d4ed8',
-  previous: '#0f9a8a',
-  rejected: '#dc3c3d',
-  neutral: '#9ca3af',
-  accent: '#b45309',
+  current: chartBrand.primary,
+  previous: chartBrand.light,
+  rejected: chartStatus.error,
+  neutral: '#CBD5E1',
 } as const
 
 /** Thứ tự màu cố định cho phương thức xét tuyển: màu đi theo phương thức, không theo hạng. */
-export const SERIES_COLORS = [COLORS.current, COLORS.previous, COLORS.accent, COLORS.neutral]
+export const SERIES_COLORS = chartPalette
 
 export function pct(part: number, whole: number): string {
   if (!whole) return '—'
@@ -113,7 +113,7 @@ export function SegmentBar({
 export function DeltaTag({ value }: { value: string | null }) {
   if (!value) return null
   const tone = value.startsWith('+')
-    ? 'bg-blue-50 text-blue-800'
+    ? 'bg-emerald-50 text-emerald-800'
     : value.startsWith('−')
       ? 'bg-rose-50 text-rose-800'
       : 'bg-slate-100 text-slate-700'

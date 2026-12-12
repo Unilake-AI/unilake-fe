@@ -163,7 +163,7 @@ export function QueryHistoryView({ askHref }: { askHref: string }) {
             aria-label="Bảng lịch sử truy vấn"
           >
             <table className="w-full min-w-[720px] text-left text-sm">
-              <thead className="bg-[#f0f2ff] text-xs font-semibold text-[#34415f]">
+              <thead className="bg-accent text-xs font-semibold text-[#34415f]">
                 <tr>
                   {['Câu hỏi', 'Trạng thái', 'Số dòng', 'Thời gian chạy', 'Lúc', ''].map((head) => (
                     <th key={head} scope="col" className="px-3 py-2 font-medium">

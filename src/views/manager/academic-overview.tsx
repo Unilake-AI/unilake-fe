@@ -813,7 +813,7 @@ export function AcademicOverview() {
             <KpiCard
               label="Sinh viên đang học"
               icon={<Users className="size-4" />}
-              accent="blue"
+              accent="brand"
               loading={dashboardQuery.isPending}
               value={activeStudents?.value != null ? formatNumber(activeStudents.value) : '—'}
               context={`${formatNumber(summary.total_enrollments)} lượt đăng ký · ${period.label}`}
@@ -821,7 +821,7 @@ export function AcademicOverview() {
             <KpiCard
               label="Học phần mở trong kỳ"
               icon={<BookOpen className="size-4" />}
-              accent="violet"
+              accent="brand-dark"
               value={formatNumber(summary.course_count)}
               context={
                 totalClasses?.value
@@ -893,7 +893,6 @@ export function AcademicOverview() {
               <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                 <DecisionChartView
                   variant="columns"
-                  palette="rose"
                   chart={distributionChart}
                   showCaption={false}
                   minBars={1}
@@ -1007,7 +1006,6 @@ export function AcademicOverview() {
                 <div className="space-y-2">
                   <DecisionChartView
                     variant="columns"
-                    palette="rose"
                     chart={facultyChart}
                     showCaption={false}
                     minBars={1}
@@ -1051,7 +1049,6 @@ export function AcademicOverview() {
               ) : (
                 <DecisionChartView
                   variant="columns"
-                  palette="rose"
                   chart={buildClassChart(focusClasses, focusCourse)}
                   showCaption={false}
                   minBars={1}
@@ -1116,7 +1113,6 @@ export function AcademicOverview() {
               {scaleChart ? (
                 <DecisionChartView
                   variant="columns"
-                  palette="rose"
                   chart={scaleChart}
                   showCaption={false}
                 />
@@ -1131,7 +1127,6 @@ export function AcademicOverview() {
               {studentFacultyChart ? (
                 <DecisionChartView
                   variant="columns"
-                  palette="rose"
                   chart={studentFacultyChart}
                   showCaption={false}
                   minBars={1}

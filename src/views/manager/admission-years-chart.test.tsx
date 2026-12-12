@@ -9,7 +9,7 @@ import {
   monthLabel,
   sameDateComparison,
   seasonRows,
-  yearColors,
+  yearStyles,
 } from './admission-years-chart'
 
 const years = [
@@ -67,10 +67,10 @@ it('so năm đang xem với cùng ngày năm trước', () => {
     'Đến 15/06, năm 2026-2027 có 20 hồ sơ; cùng ngày năm 2025-2026 đã có 80 hồ sơ, kém 75% (cả mùa năm đó: 175).'
   )
   expect(sameDateComparison(season, years, '2024-2025')).toBeNull()
-  expect(yearColors(['2024-2025', '2025-2026', '2026-2027'], '2026-2027')).toEqual({
-    '2026-2027': '#1d4ed8',
-    '2025-2026': '#0f9a8a',
-    '2024-2025': '#b45309',
+  expect(yearStyles(['2024-2025', '2025-2026', '2026-2027'], '2026-2027')).toEqual({
+    '2026-2027': { color: '#BE123C' },
+    '2025-2026': { color: '#0F766E', dash: '6 3' },
+    '2024-2025': { color: '#A16207', dash: '2 3' },
   })
 })
 

@@ -475,7 +475,7 @@ function Issues({ domain, userId }: { domain: Domain; userId: number }) {
               label: 'Tất cả yêu cầu',
               count: totalCount,
               icon: <ListChecks className="size-4" />,
-              accent: 'blue',
+              accent: 'brand',
               tone: 'neutral',
               context: 'trong phạm vi phòng phụ trách',
             },

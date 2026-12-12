@@ -12,11 +12,29 @@ import {
 } from 'recharts'
 
 import type { AdmissionSeasonSeries, AdmissionYearSummary } from '@/api/manager/analytics'
+import { chartBrand } from '@/components/charts/chart-format'
 import { Card, formatNumber } from '@/components/page/page-parts'
 
-/** Năm đang xem luôn xanh dương; các năm trước theo thứ tự cố định (đã kiểm tra mù màu). */
-const SELECTED_COLOR = '#1d4ed8'
-const OTHER_COLORS = ['#0f9a8a', '#b45309', '#9ca3af']
+const SELECTED_COLOR = chartBrand.primary
+const COMPARISON_LINES = [
+  { color: '#0F766E', dash: '6 3' },
+  { color: '#A16207', dash: '2 3' },
+  { color: '#6D28D9', dash: '8 3 2 3' },
+]
+
+function YearSwatch({ color, dash }: { color: string; dash?: string }) {
+  return (
+    <svg aria-hidden="true" className="h-2 w-6 shrink-0" viewBox="0 0 24 8">
+      <path
+        d="M1 4H23"
+        stroke={color}
+        strokeWidth={2.5}
+        strokeLinecap="round"
+        strokeDasharray={dash}
+      />
+    </svg>
+  )
+}
 
 const DAY_MS = 86_400_000
 const BASE = Date.UTC(2001, 0, 1)
@@ -41,12 +59,12 @@ export function cumulativeAt(series: AdmissionSeasonSeries, dayOfYear: number) {
   return value
 }
 
-export function yearColors(years: string[], selected: string | null) {
+export function yearStyles(years: string[], selected: string | null) {
   const others = years.filter((year) => year !== selected).reverse()
-  return Object.fromEntries([
-    ...(selected ? [[selected, SELECTED_COLOR]] : []),
-    ...others.map((year, index) => [year, OTHER_COLORS[index % OTHER_COLORS.length]!]),
-  ]) as Record<string, string>
+  return Object.fromEntries<{ color: string; dash?: string }>([
+    ...(selected ? ([[selected, { color: SELECTED_COLOR }]] as const) : []),
+    ...others.map((year, index) => [year, COMPARISON_LINES[index % COMPARISON_LINES.length]!]),
+  ])
 }
 
 /** Mỗi ngày/tháng là một dòng; mỗi năm có giá trị từ hồ sơ đầu tới hồ sơ cuối của năm đó. */
@@ -132,13 +150,15 @@ export function SeasonLineChart({
   series,
   selected,
   unit,
+  yearLabels,
 }: {
   series: AdmissionSeasonSeries[]
   selected: string | null
   unit: string
+  yearLabels?: string[]
 }) {
   const labels = series.map((s) => s.year_label)
-  const colors = yearColors(labels, selected)
+  const styles = yearStyles([...new Set([...(yearLabels ?? []), ...labels])], selected)
   const rows = seasonRows(series)
   const axis = chartAxis(
     rows,
@@ -164,11 +184,7 @@ export function SeasonLineChart({
       <ul className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-600" aria-label="Chú giải">
         {labels.map((label) => (
           <li key={label} className="flex items-center gap-2">
-            <span
-              className="h-[3px] w-5 rounded-full"
-              style={{ backgroundColor: colors[label] }}
-              aria-hidden="true"
-            />
+            <YearSwatch color={styles[label]!.color} dash={styles[label]!.dash} />
             <span className={label === selected ? 'font-semibold text-slate-900' : ''}>
               {label}
             </span>
@@ -190,14 +206,14 @@ export function SeasonLineChart({
                 <stop offset="100%" stopColor={SELECTED_COLOR} stopOpacity={0} />
               </linearGradient>
             </defs>
-            <CartesianGrid vertical={false} stroke="#eef0f3" />
+            <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
             <XAxis
               dataKey="day"
               type="number"
               domain={[axis.from, axis.to]}
               ticks={axis.monthTicks}
               tickFormatter={monthLabel}
-              axisLine={{ stroke: '#d4d8de' }}
+              axisLine={{ stroke: 'hsl(var(--border))' }}
               tickLine={false}
               tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
             />
@@ -222,11 +238,7 @@ export function SeasonLineChart({
                     <p className="mb-1.5 font-semibold">Đến ngày {row.label}</p>
                     {[...values].reverse().map((label) => (
                       <p key={label} className="flex items-center gap-2 py-0.5">
-                        <span
-                          className="h-[3px] w-3 rounded-full"
-                          style={{ backgroundColor: colors[label] }}
-                          aria-hidden="true"
-                        />
+                        <YearSwatch color={styles[label]!.color} dash={styles[label]!.dash} />
                         <span className="text-slate-600">{label}</span>
                         <span className="ml-auto pl-3 font-semibold tabular-nums">
                           {formatNumber(Number(row[label]))} {unit}
@@ -255,12 +267,13 @@ export function SeasonLineChart({
                 type="monotone"
                 dataKey={s.year_label}
                 name={s.year_label}
-                stroke={colors[s.year_label]}
+                stroke={styles[s.year_label]!.color}
+                strokeDasharray={styles[s.year_label]!.dash}
                 strokeWidth={s.year_label === selected ? 2.5 : 2}
                 strokeLinecap="round"
                 dot={
                   s.points.length === 1
-                    ? { r: 5, fill: colors[s.year_label], stroke: '#ffffff', strokeWidth: 2 }
+                    ? { r: 5, fill: styles[s.year_label]!.color, stroke: '#ffffff', strokeWidth: 2 }
                     : false
                 }
                 activeDot={{ r: 4, stroke: '#ffffff', strokeWidth: 2 }}
@@ -277,7 +290,7 @@ export function SeasonLineChart({
                       y={Number(props.y ?? 0) + 4}
                       fontSize={11}
                       fontWeight={600}
-                      fill="#334155"
+                      fill="hsl(var(--foreground))"
                     >
                       {formatNumber(Number(props.value))}
                     </text>
@@ -305,32 +318,26 @@ export function AdmissionYearsCard({
   series: AdmissionSeasonSeries[]
   selected: string | null
 }) {
-  const colors = yearColors(
-    years.map((year) => year.year_label),
-    selected
-  )
+  const labels = years.map((year) => year.year_label)
+  const styles = yearStyles(labels, selected)
   return (
     <Card
       title="So sánh với các năm trước"
       subtitle="Số hồ sơ cộng dồn theo ngày nộp; các năm đặt chung một lịch ngày/tháng"
     >
       <div className="space-y-3 p-4">
-        <SeasonLineChart series={series} selected={selected} unit="hồ sơ" />
+        <SeasonLineChart series={series} selected={selected} unit="hồ sơ" yearLabels={labels} />
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Kết quả các năm">
           {[...years].reverse().map((year) => (
             <li
               key={year.year_label}
               className={`rounded-lg border p-3 ${
-                year.year_label === selected ? 'border-blue-200 bg-blue-50/50' : 'border-slate-200'
+                year.year_label === selected ? 'border-rose-200 bg-accent' : 'border-slate-200'
               }`}
               data-testid="year-summary"
             >
               <p className="flex items-center gap-2 text-xs font-medium text-slate-600">
-                <span
-                  className="h-[3px] w-4 rounded-full"
-                  style={{ backgroundColor: colors[year.year_label] }}
-                  aria-hidden="true"
-                />
+                <YearSwatch color={styles[year.year_label]!.color} dash={styles[year.year_label]!.dash} />
                 Năm {year.year_label}
               </p>
               <p className="mt-1 text-2xl font-semibold tabular-nums text-slate-900">

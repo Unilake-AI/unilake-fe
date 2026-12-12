@@ -481,7 +481,7 @@ function TeachingAnalyticsContent() {
             <KpiCard
               label="Lớp học phần"
               icon={<BookOpen className="size-4" />}
-              accent="blue"
+              accent="brand"
               value={metricText(totalClasses)}
               context={[
                 coursesQuery.data ? `${formatNumber(coursesQuery.data.total)} học phần` : null,
@@ -497,7 +497,7 @@ function TeachingAnalyticsContent() {
             <KpiCard
               label="Lượt đăng ký"
               icon={<ClipboardList className="size-4" />}
-              accent="violet"
+              accent="brand-dark"
               value={metricText(totalEnrollments)}
               context={
                 enrolledStudents?.value != null

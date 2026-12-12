@@ -216,7 +216,7 @@ function ScaleAnalyticsContent() {
             <KpiCard
               label="Sinh viên"
               icon={<Users className="size-4" />}
-              accent="blue"
+              accent="brand"
               value={metricText(uniqueStudents)}
               context={
                 available(activeStudents) != null && available(uniqueStudents)
@@ -228,7 +228,7 @@ function ScaleAnalyticsContent() {
             <KpiCard
               label="Đăng ký học trong kỳ"
               icon={<ClipboardList className="size-4" />}
-              accent="violet"
+              accent="brand-dark"
               value={metricText(enrolledInPeriod)}
               context={
                 available(enrolledInPeriod) != null && available(activeStudents)

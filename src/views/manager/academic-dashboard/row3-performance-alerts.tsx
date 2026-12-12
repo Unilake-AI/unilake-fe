@@ -14,6 +14,7 @@ import {
 } from 'recharts'
 
 import type { AvailabilityStatus, ManagerChart, ManagerMetricValue } from '@/api/manager/analytics'
+import { chartBrand } from '@/components/charts/chart-format'
 import { formatNumber } from '@/components/page/page-parts'
 
 import { CompactChartCard, MetricAvailabilityState } from './metric-availability-state'
@@ -71,7 +72,7 @@ export function PassRateByMajorChart({ chart }: { chart?: ManagerChart }) {
                 return item?.fullLabel ?? ''
               }}
             />
-            <Bar dataKey="value" fill="#2563EB" radius={[4, 4, 0, 0]} maxBarSize={36} />
+            <Bar dataKey="value" fill={chartBrand.primary} radius={[4, 4, 0, 0]} maxBarSize={36} />
           </BarChart>
         </ResponsiveContainer>
       </div>

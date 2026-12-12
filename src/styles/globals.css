@@ -50,32 +50,37 @@ a {
     --card-foreground: 219 38% 16%;
     --popover: 0 0% 100%;
     --popover-foreground: 219 38% 16%;
-    --primary: 349 78% 41%;
+    --brand-dark: 341.54 75.48% 30.39%;
+    --brand-primary: 345.35 82.69% 40.78%;
+    --brand-medium: 346.84 77.17% 49.8%;
+    --brand-light: 351.3 94.52% 71.37%;
+    --brand-soft: 355.71 100% 97.25%;
+    --primary: var(--brand-primary);
     --primary-foreground: 0 0% 100%;
     --secondary: 210 40% 96%;
     --secondary-foreground: 222 47% 11%;
     --muted: 210 40% 96%;
     --muted-foreground: 215 16% 47%;
-    --accent: 348 80% 97%;
-    --accent-foreground: 350 78% 36%;
+    --accent: var(--brand-soft);
+    --accent-foreground: var(--brand-dark);
     --destructive: 347 77% 50%;
     --border: 214 32% 91%;
     --input: 213 27% 84%;
-    --ring: 214 69% 42%;
-    --chart-1: 243 75% 59%;
-    --chart-2: 161 94% 30%;
-    --chart-3: 222 47% 11%;
-    --chart-4: 38 92% 50%;
-    --chart-5: 347 77% 50%;
+    --ring: var(--brand-primary);
+    --chart-1: var(--brand-primary);
+    --chart-2: var(--brand-light);
+    --chart-3: var(--brand-dark);
+    --chart-4: 352.58 95.7% 81.76%;
+    --chart-5: var(--brand-medium);
     --radius: 0.5rem;
-    --sidebar: 218 52% 13%;
+    --sidebar: 340 65% 18%;
     --sidebar-foreground: 215 20% 65%;
-    --sidebar-primary: 349 78% 41%;
+    --sidebar-primary: var(--brand-primary);
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 217 33% 17%;
+    --sidebar-accent: 341 61% 22%;
     --sidebar-accent-foreground: 210 40% 96%;
-    --sidebar-border: 217 33% 17%;
-    --sidebar-ring: 239 84% 67%;
+    --sidebar-border: 341 46% 29%;
+    --sidebar-ring: var(--brand-light);
   }
   .dark :where(.workspace-main, [data-workspace-surface], .toaster) {
     --background: 0 0% 4%;
@@ -84,31 +89,26 @@ a {
     --card-foreground: var(--foreground);
     --popover: 0 0% 9%;
     --popover-foreground: var(--foreground);
-    --primary: 350 92% 77%;
+    --primary: var(--brand-light);
     --primary-foreground: 350 50% 12%;
     --secondary: 0 0% 16%;
     --secondary-foreground: var(--foreground);
     --muted: 0 0% 14%;
     --muted-foreground: 0 0% 93%;
-    --accent: 0 0% 17%;
-    --accent-foreground: var(--foreground);
+    --accent: 346 32% 18%;
+    --accent-foreground: var(--brand-light);
     --destructive: 350 89% 60%;
     --border: 0 0% 22%;
     --input: 0 0% 32%;
-    --ring: 350 90% 75%;
-    --chart-1: 239 84% 67%;
-    --chart-2: 160 84% 39%;
-    --chart-3: 210 40% 98%;
-    --chart-4: 38 92% 50%;
-    --chart-5: 350 89% 60%;
-    --sidebar: 229 84% 5%;
+    --ring: var(--brand-light);
+    --sidebar: 340 62% 12%;
     --sidebar-foreground: 215 20% 65%;
-    --sidebar-primary: 239 84% 67%;
+    --sidebar-primary: var(--brand-primary);
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 217 33% 17%;
+    --sidebar-accent: 341 61% 22%;
     --sidebar-accent-foreground: 210 40% 98%;
-    --sidebar-border: 217 33% 17%;
-    --sidebar-ring: 239 84% 67%;
+    --sidebar-border: 341 46% 29%;
+    --sidebar-ring: var(--brand-light);
   }
 }
 
@@ -159,6 +159,10 @@ a {
   .action-positive {
     @apply bg-green-700 text-white hover:bg-green-800;
   }
+}
+
+input:is([type='checkbox'], [type='radio'], [type='range']) {
+  accent-color: hsl(var(--primary));
 }
 
 :where(.workspace-main) :focus-visible {

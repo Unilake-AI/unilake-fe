@@ -137,7 +137,7 @@ const uploadDialogTiming =
   'data-[state=open]:duration-300 data-[state=closed]:duration-75 motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none'
 
 const inputClass =
-  'h-10 w-full rounded-lg border border-[#cbd4e3] bg-white px-3 text-sm text-[#17233d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6761ed]/30 disabled:bg-slate-50 disabled:text-slate-500'
+  'h-10 w-full rounded-lg border border-[#cbd4e3] bg-white px-3 text-sm text-[#17233d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:bg-slate-50 disabled:text-slate-500'
 
 type CheckedUpload = {
   file: File
@@ -1878,7 +1878,7 @@ function UploadContent({
             </div>
             <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
               <div
-                className="h-full bg-indigo-600 transition-all"
+                className="h-full bg-primary transition-all"
                 style={{ width: `${uploadProgress ?? 0}%` }}
               />
             </div>

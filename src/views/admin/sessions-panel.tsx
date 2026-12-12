@@ -71,7 +71,7 @@ export function SessionsPanel() {
         />
       ) : sessions.data?.length ? (
         <div className="overflow-x-auto">
-          <div className="hidden min-w-[840px] grid-cols-[140px_160px_minmax(220px,1fr)_130px_230px] gap-3 rounded-lg bg-[#f0f2ff] px-4 py-3 text-xs font-semibold text-[#34415f] md:grid">
+          <div className="hidden min-w-[840px] grid-cols-[140px_160px_minmax(220px,1fr)_130px_230px] gap-3 rounded-lg bg-accent px-4 py-3 text-xs font-semibold text-[#34415f] md:grid">
             <span>Phiên</span>
             <span>Thời gian đăng nhập</span>
             <span>Thiết bị / Trình duyệt</span>

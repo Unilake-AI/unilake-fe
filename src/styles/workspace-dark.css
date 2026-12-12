@@ -89,6 +89,10 @@
   &:is(
     .bg-rose-50,
     .bg-rose-50\/20,
+    .bg-rose-50\/30,
+    .bg-rose-50\/40,
+    .bg-rose-50\/50,
+    .bg-rose-50\/80,
     .bg-rose-100,
     .bg-red-50,
     .bg-red-100,
@@ -107,6 +111,7 @@
     .text-rose-700,
     .text-rose-800,
     .text-rose-900,
+    .text-rose-950,
     .text-red-600,
     .text-red-700,
     .text-\[\#b91830\],
@@ -138,25 +143,11 @@
     color: #6ee7b7;
   }
 
-  &:is(
-    .bg-indigo-50,
-    .bg-indigo-100,
-    .bg-\[\#eeedff\],
-    .bg-\[\#f0f2ff\],
-    .bg-\[\#f6f5ff\],
-    .bg-\[\#f6f6ff\]
-  ) {
+  &:is(.bg-indigo-50, .bg-indigo-100) {
     background-color: rgb(129 140 248 / 13%);
   }
 
-  &:is(
-    .text-indigo-600,
-    .text-indigo-700,
-    .text-indigo-800,
-    .text-indigo-900,
-    .text-\[\#5146e7\],
-    .text-\[\#514cf2\]
-  ) {
+  &:is(.text-indigo-600, .text-indigo-700, .text-indigo-800, .text-indigo-900) {
     color: #a5b4fc;
   }
 

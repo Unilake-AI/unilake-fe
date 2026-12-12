@@ -12,6 +12,7 @@ import { API_ManagerDashboard } from '@/api/manager/analytics'
 import type { BreakdownItem, ManagerMetricValue } from '@/api/manager/analytics'
 import { API_ManagerIssueStats } from '@/api/manager/reports'
 import { ChartCard } from '@/components/charts/chart-card'
+import { chartBrand, chartStatus } from '@/components/charts/chart-format'
 import { filterControlClassName } from '@/components/page/filter-bar'
 import { KpiStripSkeleton } from '@/components/page/kpi-strip'
 import { Card, ErrorState, PageHeader, formatNumber } from '@/components/page/page-parts'
@@ -22,10 +23,10 @@ import { AdmissionYearsCard, sameDateComparison } from './admission-years-chart'
 
 /** Thứ tự cố định của trạng thái hồ sơ: màu đi theo trạng thái, không theo thứ hạng. */
 export const STATUS_SERIES = [
-  { key: 'confirmed', label: 'Đã xác nhận nhập học', color: '#1d4ed8' },
-  { key: 'admitted', label: 'Trúng tuyển, chưa nhập học', color: '#0f9a8a' },
-  { key: 'rejected', label: 'Không trúng tuyển', color: '#dc3c3d' },
-  { key: 'pending', label: 'Chưa có kết quả', color: '#9ca3af' },
+  { key: 'confirmed', label: 'Đã xác nhận nhập học', color: chartStatus.success },
+  { key: 'admitted', label: 'Trúng tuyển, chưa nhập học', color: chartBrand.medium },
+  { key: 'rejected', label: 'Không trúng tuyển', color: chartStatus.error },
+  { key: 'pending', label: 'Chưa có kết quả', color: chartStatus.neutral },
 ] as const
 
 type StatusKey = (typeof STATUS_SERIES)[number]['key']
@@ -150,7 +151,7 @@ function Funnel({ totals }: { totals: Totals }) {
             </div>
             <div className="mt-1 h-2 rounded-full bg-slate-100">
               <div
-                className="h-2 rounded-full bg-[#1d4ed8]"
+                className="h-2 rounded-full bg-gradient-to-r from-rose-700 via-rose-600 to-rose-400"
                 style={{
                   width: totals.applications
                     ? `${(step.value / totals.applications) * 100}%`
@@ -300,7 +301,7 @@ function TrendCard({ items, granularity }: { items: BreakdownItem[]; granularity
                 {formatNumber(item.value)}
               </span>
               <span
-                className="w-full max-w-8 rounded-t bg-[#1d4ed8]"
+                className="w-full max-w-8 rounded-t-md bg-gradient-to-t from-rose-700 via-rose-600 to-rose-400"
                 style={{ height: `${(item.value / max) * 100}%` }}
               />
               <span className="truncate text-[10px] text-slate-500">
@@ -340,7 +341,7 @@ function MethodCard({ items }: { items: BreakdownItem[] }) {
               </div>
               <div className="mt-1 h-2 rounded-full bg-slate-100">
                 <div
-                  className="h-2 rounded-full bg-[#1d4ed8]"
+                  className="h-2 rounded-full bg-gradient-to-r from-rose-700 via-rose-600 to-rose-400"
                   style={{ width: `${(item.value / (sorted[0]!.value || 1)) * 100}%` }}
                 />
               </div>
