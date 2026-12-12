@@ -96,6 +96,27 @@ export interface ManagerDashboardResponse {
   metrics: ManagerMetricValue[]
   charts: ManagerChart[]
   note?: string | null
+  /** Tuyển sinh: năm đang xem (mặc định năm mới nhất). */
+  selected_year?: string | null
+  /** Tuyển sinh: các năm, cũ trước mới sau, cùng bộ lọc trừ năm. */
+  admission_years?: AdmissionYearSummary[] | null
+  admission_season?: AdmissionSeasonSeries[] | null
+}
+
+export interface AdmissionYearSummary {
+  year_label: string
+  first_application: string | null
+  applications: number
+  decided: number
+  admitted: number
+  confirmed: number
+  /** Trúng tuyển nhưng từ chối nhập học. */
+  declined?: number
+}
+
+export interface AdmissionSeasonSeries {
+  year_label: string
+  points: { day: number; applied_on: string; cumulative: number }[]
 }
 
 export interface DatasetQualitySummaryItem {

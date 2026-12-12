@@ -1,7 +1,7 @@
-import { SettingsView } from '@/views/admin/settings-view'
+import { SystemStatusView } from '@/views/admin/system-status-view'
 
-export const metadata = { title: 'Cấu hình hệ thống & AI | UniLake AI' }
+export const metadata = { title: 'Tình trạng hệ thống | UniLake AI' }
 
 export default function SettingsPage() {
-  return <SettingsView />
+  return <SystemStatusView />
 }

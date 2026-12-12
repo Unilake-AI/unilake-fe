@@ -20,8 +20,8 @@ import {
   Users,
 } from 'lucide-react'
 
-import { API_ManagerAiCapabilities } from '@/api/manager/analytics'
 import { API_ReviewQueue } from '@/api/manager/reviews'
+import { API_GetAiContext } from '@/api/shared/ai'
 import type { RoleCode } from '@/types/roles'
 
 import { WorkspaceShell } from './workspace-shell'
@@ -114,15 +114,20 @@ export function ManagerWorkspaceLayout({
     staleTime: 60_000,
   })
 
-  const aiCaps = useQuery({
-    queryKey: ['manager', 'ai-capabilities'],
-    queryFn: API_ManagerAiCapabilities,
+  const aiContext = useQuery({
+    queryKey: ['ai', 'context'],
+    queryFn: API_GetAiContext,
     retry: false,
     staleTime: 60_000,
   })
 
   const hasGovernanceGrant = Boolean(reviewQueue.data?.grants?.length)
-  const aiConfigured = aiCaps.data ? aiCaps.data.configured : undefined
+  const aiConfigured = aiContext.data
+    ? (aiContext.data.allowed_capabilities?.length ?? 0) > 0 ||
+      (aiContext.data.allowed_tools?.length ?? 0) > 0
+    : aiContext.isError
+      ? false
+      : undefined
   const departmentName = MANAGER_DEPARTMENT_LABELS[role] ?? 'Quản lý phòng ban'
   const groups = getManagerNavGroups(role, { hasGovernanceGrant, aiConfigured })
 
@@ -131,7 +136,6 @@ export function ManagerWorkspaceLayout({
       role={role}
       homeHref="/manager"
       subtitle={departmentName}
-      workspaceLabel="Manager Workspace"
       navLabel="Điều hướng Manager"
       groups={groups}
       showNotifications

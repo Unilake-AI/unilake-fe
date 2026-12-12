@@ -9,8 +9,15 @@ export interface Account {
   full_name: string | null
   is_active: boolean
   roles: string[]
-  departments: { department_id: number; department_name: string }[]
+  departments: {
+    department_id: number
+    department_name: string
+    department_code?: string
+    /** Ngày hết hạn phân công; null là không thời hạn. */
+    end_date?: string | null
+  }[]
   employee_id?: number | null
+  last_login_at?: string | null
 }
 
 export interface AccountSummary {

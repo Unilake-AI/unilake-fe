@@ -9,10 +9,8 @@ import {
   AlertCircle,
   BookOpen,
   ClipboardCheck,
-  Copy,
   GraduationCap,
   LayoutDashboard,
-  Percent,
   UserCheck,
   Users,
 } from 'lucide-react'
@@ -44,7 +42,7 @@ import {
 } from '@/components/page/page-parts'
 
 import { AcademicOverview } from './academic-overview'
-import { HrManagerOverview } from './hr-manager-overview'
+import { AdmissionsOverview } from './admissions-overview'
 import { ManagerKpiCard, formatMetricDisplay } from './metric-value'
 import { ManagerGate } from './report-parts'
 
@@ -277,83 +275,76 @@ function DomainDashboardContent({ domain }: { domain: DomainName }) {
         href: '/manager/supervision',
       },
     ]
-  } else if (domain === 'admissions') {
-    const uniqueApplicants = getMetric(metrics, 'unique_applicants')
-    const totalApplications = getMetric(metrics, 'total_applications')
-    const acceptanceRate = getMetric(metrics, 'acceptance_rate')
-    const confirmationRate = getMetric(metrics, 'confirmation_rate')
-    const pendingCount = getMetric(metrics, 'pending_count')
-    const admittedCount = getMetric(metrics, 'admitted_count')
-    const confirmedCount = getMetric(metrics, 'confirmed_count')
+  } else {
+    const uniqueEmployees = getMetric(metrics, 'unique_employees')
+    const activeEmployees = getMetric(metrics, 'active_employees')
+    const totalLecturers = getMetric(metrics, 'total_lecturers')
+    const totalDepartments = getMetric(metrics, 'total_departments')
+    const activeAssignments = getMetric(metrics, 'active_assignments')
 
     kpis = [
       {
-        metric: uniqueApplicants,
-        fallbackTitle: 'Thí sinh duy nhất',
+        metric: uniqueEmployees,
+        fallbackTitle: 'Tổng nhân sự duy nhất',
         icon: <Users className="size-4" />,
       },
       {
-        metric: totalApplications,
-        fallbackTitle: 'Tổng hồ sơ xét tuyển',
-        icon: <Copy className="size-4" />,
-      },
-      {
-        metric: acceptanceRate,
-        fallbackTitle: 'Tỷ lệ trúng tuyển',
-        icon: <Percent className="size-4" />,
-      },
-      {
-        metric: confirmationRate,
-        fallbackTitle: 'Tỷ lệ xác nhận nhập học',
+        metric: activeEmployees,
+        fallbackTitle: 'Nhân sự đang công tác',
         icon: <UserCheck className="size-4" />,
+      },
+      {
+        metric: totalLecturers,
+        fallbackTitle: 'Số giảng viên',
+        icon: <GraduationCap className="size-4" />,
+      },
+      {
+        metric: totalDepartments,
+        fallbackTitle: 'Đơn vị công tác',
+        icon: <Building2 className="size-4" />,
       },
     ]
 
     leftChart = (
       <ComparisonCard
-        title="Hồ sơ theo ngành"
-        orientation="horizontal"
-        chart={getChart(charts, 'breakdown_by_major')}
-        emptyLabel="Chưa có số liệu hồ sơ theo ngành."
+        title="Nhân sự theo đơn vị"
+        chart={getChart(charts, 'employees_by_department')}
+        emptyLabel="Chưa có số liệu phân bổ nhân sự theo đơn vị."
       />
     )
 
-    const methodChart = getChart(charts, 'breakdown_by_method')
+    const degreeChart = getChart(
+      charts,
+      'lecturers_by_academic_degree',
+      'lecturers_by_academic_title'
+    )
     rightChart = (
-      <DonutBreakdownCard
-        title="Phương thức xét tuyển"
-        unit={methodChart?.unit_label ?? 'hồ sơ'}
-        segments={(methodChart?.items ?? []).map((item) => ({
-          label: item.label,
-          value: item.value,
-        }))}
-        emptyLabel="Chưa có số liệu phân bổ theo phương thức."
+      <ComparisonCard
+        title={
+          degreeChart?.chart_id === 'lecturers_by_academic_title'
+            ? 'Học hàm giảng viên'
+            : 'Trình độ giảng viên'
+        }
+        chart={degreeChart}
+        emptyLabel="Chưa có số liệu trình độ / học vị giảng viên."
       />
     )
-
-    const unconfirmedAdmitted =
-      admittedCount?.availability_status === 'AVAILABLE' &&
-      confirmedCount?.availability_status === 'AVAILABLE' &&
-      admittedCount.value != null &&
-      confirmedCount.value != null
-        ? `${formatNumber(Math.max(0, admittedCount.value - confirmedCount.value))} hồ sơ`
-        : '—'
 
     attentionItems = [
       {
-        label: 'Hồ sơ chưa có kết quả cuối',
-        value: formatMetricDisplay(pendingCount),
-        href: '/manager/admissions/results',
-      },
-      {
-        label: 'Hồ sơ trúng tuyển chưa xác nhận',
-        value: unconfirmedAdmitted,
-        href: '/manager/admissions/enrollment',
+        label: 'Phân công nhân sự hiện hành',
+        value: formatMetricDisplay(activeAssignments),
+        href: '/manager/hr/assignments',
       },
       {
         label: 'Yêu cầu hiệu chỉnh dữ liệu đang mở',
         value: totalOpenIssues != null ? formatNumber(totalOpenIssues) : '—',
         href: '/manager/issues',
+      },
+      {
+        label: 'Bộ dữ liệu có vấn đề chất lượng',
+        value: qualityItems.length > 0 ? `${formatNumber(datasetsWithIssues)} bộ` : '—',
+        href: '/manager/supervision',
       },
     ]
   }
@@ -529,8 +520,8 @@ function ManagerDashboardGateContent({ context }: { context: ManagerContext }) {
       )}
       {domain === 'academic' ? (
         <AcademicOverview key={domain} />
-      ) : domain === 'hr' ? (
-        <HrManagerOverview key={domain} />
+      ) : domain === 'admissions' ? (
+        <AdmissionsOverview key={domain} />
       ) : (
         <DomainDashboardContent key={domain} domain={domain} />
       )}

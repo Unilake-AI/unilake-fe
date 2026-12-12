@@ -48,7 +48,6 @@ describe('ROLE_MENUS', () => {
       '/data',
       '/data/datasets',
       '/data/sources',
-      '/data/upload',
       '/data/files',
       '/data/business',
       '/data/quality',

@@ -100,7 +100,7 @@ describe('AppShell (unified sidebar + solid header)', () => {
     expect(within(nav).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(
       getMenuItemsForRole('ADMIN').map((item) => item.href)
     )
-    expect(within(nav).getByRole('link', { name: 'Cấu hình hệ thống & AI' })).toHaveAttribute(
+    expect(within(nav).getByRole('link', { name: 'Tình trạng hệ thống' })).toHaveAttribute(
       'aria-current',
       'page'
     )

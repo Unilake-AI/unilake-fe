@@ -23,6 +23,7 @@ import { ImportTable } from './components/import-table'
 import { StatusBar } from './components/status-bar'
 import { formatSeconds } from './data-helpers'
 import { GovernanceOverview } from './governance-overview'
+import { IngestionStatusCard } from './ingestion-status-card'
 
 function formatPercent(part: number, total: number) {
   if (total <= 0) return '0%'
@@ -90,10 +91,10 @@ export function DataDashboardView() {
         description="Theo dõi lượt nạp dữ liệu, tiến độ làm sạch và tình trạng vận hành."
         actions={
           <Link
-            href="/data/upload"
+            href="/data/ingestion"
             className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
           >
-            Nạp dữ liệu
+            Lịch sử tiếp nhận
             <ArrowRight className="size-3.5" aria-hidden="true" />
           </Link>
         }
@@ -155,6 +156,8 @@ export function DataDashboardView() {
       <GovernanceOverview />
 
       {/* Thanh phân bố trạng thái */}
+      <IngestionStatusCard />
+
       <Card
         title="Phân bố trạng thái nạp dữ liệu"
         right={
