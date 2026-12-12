@@ -18,7 +18,12 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 
-import { getApiErrorCode, getApiErrorMessage, getErrorMessageForCode } from '@/api/http'
+import {
+  getApiErrorCode,
+  getApiErrorDetails,
+  getApiErrorMessage,
+  getErrorMessageForCode,
+} from '@/api/http'
 import { API_GetDataset } from '@/api/shared/datasets'
 import { API_GetIngestionJob } from '@/api/shared/ingestion'
 import { API_GetQualityIssue } from '@/api/shared/quality-issues'
@@ -69,6 +74,48 @@ import {
   isExcelFilename,
   isIngestionJobActive,
 } from './staff-helpers'
+
+export type ResolutionMissingRows = {
+  missing: number
+  comparedBy: 'key' | 'row'
+  samples: string[]
+}
+
+/** Đọc danh sách dòng đúng của file gốc mà bản sửa đã làm rơi, khi máy chủ từ chối bản sửa. */
+export function resolutionMissingRows(error: unknown): ResolutionMissingRows | null {
+  if (getApiErrorCode(error) !== 'RESOLUTION_ROWS_MISSING') return null
+  const details = getApiErrorDetails(error)
+  const missing = details?.missing_rows
+  if (typeof missing !== 'number' || missing <= 0) return null
+  const samples = Array.isArray(details?.samples)
+    ? details.samples.filter((item): item is string => typeof item === 'string')
+    : []
+  return { missing, comparedBy: details?.compared_by === 'key' ? 'key' : 'row', samples }
+}
+
+function MissingRowsDetail({ rows }: { rows: ResolutionMissingRows }) {
+  return (
+    <div className="mt-2 space-y-1 text-sm">
+      <p>
+        Bản sửa thiếu <strong>{formatNumber(rows.missing)}</strong> dòng{' '}
+        {rows.comparedBy === 'key' ? '(so theo mã của dòng)' : '(so nguyên nội dung dòng)'}.
+        {rows.samples.length > 0 && ' Ví dụ:'}
+      </p>
+      {rows.samples.length > 0 && (
+        <ul className="list-disc space-y-0.5 pl-5 font-mono text-xs">
+          {rows.samples.map((sample, index) => (
+            <li key={`${sample}-${index}`}>{sample}</li>
+          ))}
+        </ul>
+      )}
+      {rows.missing > rows.samples.length && rows.samples.length > 0 && (
+        <p className="text-xs">
+          … và {formatNumber(rows.missing - rows.samples.length)} dòng khác.
+        </p>
+      )}
+    </div>
+  )
+}
 
 const inputClass =
   'h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b91830]/30 disabled:bg-slate-50 disabled:text-slate-500'
@@ -301,6 +348,8 @@ function ResolutionWorkflow({
       setConfirmOpen(false)
     },
   })
+
+  const missingRows = resolutionMissingRows(resolutionMutation.error)
 
   // Theo dõi trạng thái mới nhất từ cache nếu ReplacementJobStatus đã poll xong
   const cachedJob = uploadedJob
@@ -774,6 +823,7 @@ function ResolutionWorkflow({
                   resolutionMutation.error,
                   'Không thể gửi báo cáo đã sửa. Vui lòng kiểm tra lại.'
                 )}
+              {!resolutionError && missingRows && <MissingRowsDetail rows={missingRows} />}
             </div>
           )}
 
@@ -842,6 +892,8 @@ function IssueRecords({
   const source = useMutation({
     mutationFn: (id: string) => API_GetStaffIssueRecordSource(issueId, id),
   })
+  // Ô tìm kiếm là bản nháp; chỉ áp dụng vào `search` khi người dùng gửi form.
+  const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [requestedPage, setPage] = useState(0)
   const size = 20

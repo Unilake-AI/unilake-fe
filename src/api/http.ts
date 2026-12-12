@@ -328,6 +328,11 @@ const API_ERROR_MESSAGES = new Map([
     'VERIFICATION_RECORDS_UNEXPECTED',
     'Không gửi danh sách hồ sơ đã xác nhận khi từ chối xác minh.',
   ],
+  [
+    'RESOLUTION_ROWS_MISSING',
+    'File gốc chưa vào kho dòng nào, nhưng bản sửa thiếu các dòng đúng của file gốc. Hãy tải lại toàn bộ file đã sửa, giữ nguyên các dòng không lỗi.',
+  ],
+  ['RESOLUTION_LAYOUT_MISMATCH', 'Bản sửa phải giữ đủ các cột của file gốc.'],
   ['CATALOG_CONFLICT', 'Bộ dữ liệu đã tồn tại trong Data Catalog.'],
   ['CATALOG_NOT_FOUND', 'Không tìm thấy mục dữ liệu này trong Data Catalog.'],
 ])
@@ -338,6 +343,18 @@ export function getApiErrorCode(error: unknown): string | undefined {
   }
   const body = error.response?.data as { error?: { code?: unknown } } | undefined
   return typeof body?.error?.code === 'string' ? body.error.code : undefined
+}
+
+/** Chi tiết có cấu trúc máy chủ trả kèm mã lỗi, để giao diện tự hiển thị. */
+export function getApiErrorDetails(error: unknown): Record<string, unknown> | undefined {
+  if (!axios.isAxiosError(error)) {
+    return undefined
+  }
+  const body = error.response?.data as { error?: { details?: unknown } } | undefined
+  const details = body?.error?.details
+  return details && typeof details === 'object' && !Array.isArray(details)
+    ? (details as Record<string, unknown>)
+    : undefined
 }
 
 export function getErrorMessageForCode(code: unknown): string | undefined {
