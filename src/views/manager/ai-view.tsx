@@ -5,12 +5,11 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Eye, History } from 'lucide-react'
 
 import { getApiErrorMessage } from '@/api/http'
 import { API_ManagerHistory, API_ManagerHistoryDetail } from '@/api/manager/history'
-import { API_AskNlq } from '@/api/shared/nlq'
 import { DetailDrawer } from '@/components/page/detail-drawer'
 import {
   PageHeader,
@@ -22,8 +21,7 @@ import {
   formatDateTime,
 } from '@/components/page/page-parts'
 import { getDomain, isDomainCode } from '@/config/domains'
-import type { BusinessDomain } from '@/types/domains'
-import { AskAiChat } from '@/views/shared/ask-ai-view'
+import { AskAiView } from '@/views/shared/ask-ai-view'
 
 import { ManagerGate, Paging, label, number } from './report-parts'
 
@@ -34,24 +32,6 @@ function formatCell(value: unknown): string {
     return String(value)
   }
   return 'Chưa có diễn giải'
-}
-
-const MANAGER_SUGGESTIONS: Record<BusinessDomain, string[]> = {
-  hr: [
-    'Cơ cấu nhân sự theo trạng thái làm việc hiện tại?',
-    'Đơn vị nào có nhiều giảng viên nhất?',
-    'Cơ cấu học vị của giảng viên theo khoa?',
-  ],
-  academic: [
-    'Tỷ lệ đạt theo từng học kỳ?',
-    'Ngành nào có điểm trung bình cao nhất?',
-    'So sánh số sinh viên đang học theo từng khoa',
-  ],
-  admissions: [
-    'Tỷ lệ nhập học theo từng phương thức xét tuyển?',
-    'Ngành nào có nhiều hồ sơ nhất trong năm tuyển sinh gần đây?',
-    'So sánh số nhập học theo ngành giữa hai năm gần nhất',
-  ],
 }
 
 const HISTORY_PAGE_SIZE = 20
@@ -96,7 +76,6 @@ export function ManagerAiView() {
 
 function ManagerChat({
   domain,
-  userId,
   initialQuestion,
 }: {
   domain: string
@@ -104,28 +83,8 @@ function ManagerChat({
   initialQuestion: string
 }) {
   const domainInfo = getDomain(isDomainCode(domain) ? domain : 'all')
-  const history = useManagerHistory(userId, domain)
-  const queryClient = useQueryClient()
 
-  return (
-    <AskAiChat
-      domain={domainInfo}
-      suggestions={domainInfo.code === 'all' ? [] : MANAGER_SUGGESTIONS[domainInfo.code]}
-      initialQuestion={initialQuestion}
-      historyEntries={history.data?.items ?? []}
-      historyStatus={
-        history.isPending
-          ? 'Đang tải lịch sử…'
-          : history.isError
-            ? 'Không thể tải lịch sử.'
-            : undefined
-      }
-      askQuestion={(text) => API_AskNlq(text, { domain })}
-      onHistoryEntry={() => {
-        void queryClient.invalidateQueries({ queryKey: ['manager', 'history', userId, domain] })
-      }}
-    />
-  )
+  return <AskAiView domainOverride={domainInfo} initialQuestion={initialQuestion} />
 }
 
 function ManagerHistoryTab({ domain, userId }: { domain: string; userId: number }) {
@@ -164,7 +123,7 @@ function ManagerHistoryTab({ domain, userId }: { domain: string; userId: number 
             message={getApiErrorMessage(historyQuery.error, 'Không thể tải lịch sử truy vấn.')}
             onRetry={() => void historyQuery.refetch()}
           />
-        ) : !historyQuery.data.items.length ? (
+        ) : !historyQuery.data?.items?.length ? (
           <EmptyState
             title="Chưa có lịch sử truy vấn"
             description="Đặt câu hỏi tại Hỏi UniLake AI để lưu lại kết quả phân tích."
