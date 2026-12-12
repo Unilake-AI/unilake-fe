@@ -99,7 +99,10 @@ export function ApprovalOverviewView() {
       <Card
         title="Quy tắc xử lý"
         right={
-          <Link className="text-sm font-medium text-primary underline" href="/data/profiles">
+          <Link
+            className="text-sm font-medium text-primary underline"
+            href="/data/profiles?tab=profiles"
+          >
             Mở cấu hình
           </Link>
         }

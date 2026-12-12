@@ -8,6 +8,7 @@ import { useQuery } from '@tanstack/react-query'
 import {
   AlertCircle,
   BookOpen,
+  Building2,
   ClipboardCheck,
   GraduationCap,
   LayoutDashboard,
@@ -43,6 +44,7 @@ import {
 
 import { AcademicOverview } from './academic-overview'
 import { AdmissionsOverview } from './admissions-overview'
+import { HrManagerOverview } from './hr-manager-overview'
 import { ManagerKpiCard, formatMetricDisplay } from './metric-value'
 import { ManagerGate } from './report-parts'
 
@@ -522,6 +524,8 @@ function ManagerDashboardGateContent({ context }: { context: ManagerContext }) {
         <AcademicOverview key={domain} />
       ) : domain === 'admissions' ? (
         <AdmissionsOverview key={domain} />
+      ) : domain === 'hr' ? (
+        <HrManagerOverview key={domain} />
       ) : (
         <DomainDashboardContent key={domain} domain={domain} />
       )}

@@ -24,6 +24,8 @@ import {
   statusTone,
 } from '@/components/page/page-parts'
 import { Dialog, DialogTitle, RightDrawerContent } from '@/components/ui/dialog'
+import { cn } from '@/lib/utils'
+import { BusinessCharts } from '@/views/data/business-charts'
 import { AdmissionCorrection } from '@/views/manager/admission-correction'
 import { AdmissionsUpdateDownload } from '@/views/staff/staff-business-import'
 
@@ -378,7 +380,11 @@ export function Workspace({
       : ''
   )
   useEffect(() => {
-    if (urlEntity && Object.hasOwn(staffCatalogs[domain] ?? {}, urlEntity) && urlEntity !== entity) {
+    if (
+      urlEntity &&
+      Object.hasOwn(staffCatalogs[domain] ?? {}, urlEntity) &&
+      urlEntity !== entity
+    ) {
       setEntity(urlEntity)
       setOffset(0)
       setSearch('')
@@ -548,11 +554,11 @@ export function Workspace({
           ? manager
             ? 'Tệp dữ liệu'
             : 'Quản lý dữ liệu nguồn'
-        : mode === 'quality'
-          ? 'Kiểm tra dữ liệu'
-          : manager
-            ? 'Dữ liệu nghiệp vụ'
-            : catalog[entity]?.[0] ?? 'Hồ sơ và danh mục'
+          : mode === 'quality'
+            ? 'Kiểm tra dữ liệu'
+            : manager
+              ? 'Dữ liệu nghiệp vụ'
+              : (catalog[entity]?.[0] ?? 'Hồ sơ và danh mục')
   const fields =
     mode !== 'business'
       ? dataAdmin
@@ -678,15 +684,35 @@ export function Workspace({
             onRetry={() => void overview.refetch()}
           />
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {Object.entries(overview.data).map(([kind, count]) => (
-              <Card key={kind}>
-                <button className="block w-full p-4 text-left" onClick={() => changeEntity(kind)}>
-                  <span className="block text-sm">{catalog[kind]?.[0] ?? kind}</span>
-                  <strong className="text-2xl">{count.toLocaleString('vi-VN')}</strong>
-                </button>
-              </Card>
-            ))}
+          <div className="space-y-3">
+            <div
+              className={cn(
+                'grid gap-3 sm:grid-cols-2',
+                dataAdmin ? 'md:grid-cols-4 xl:grid-cols-7' : 'lg:grid-cols-3'
+              )}
+            >
+              {Object.entries(overview.data).map(([kind, count]) => (
+                <Card key={kind}>
+                  <button
+                    className={cn('block w-full text-left', dataAdmin ? 'px-3 py-2.5' : 'p-4')}
+                    onClick={() => changeEntity(kind)}
+                  >
+                    <span
+                      className={cn(
+                        'block',
+                        dataAdmin ? 'truncate text-xs text-slate-500' : 'text-sm'
+                      )}
+                    >
+                      {catalog[kind]?.[0] ?? kind}
+                    </span>
+                    <strong className={dataAdmin ? 'text-lg tabular-nums' : 'text-2xl'}>
+                      {count.toLocaleString('vi-VN')}
+                    </strong>
+                  </button>
+                </Card>
+              ))}
+            </div>
+            {dataAdmin && <BusinessCharts domain={domain} />}
           </div>
         )
       ) : (

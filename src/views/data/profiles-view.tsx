@@ -3,6 +3,8 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 
+import Link from 'next/link'
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Settings, ChevronLeft, ChevronRight, Edit3, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -729,13 +731,21 @@ export function ProfilesView() {
         title="Quản lý cấu hình chuẩn hóa Silver (Profiles)"
         description="Khai báo quy tắc ánh xạ cột, kiểu dữ liệu, hợp đồng schema và quyền xem cột nguồn cho quy trình Cleaning & Silver."
         actions={
-          <Button
-            variant="positive"
-            onClick={() => setFormMode('create')}
-            icon={<Plus className="size-3.5" aria-hidden="true" />}
-          >
-            Tạo profile mới
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/data/approvals"
+              className="inline-flex h-8 items-center rounded-md px-3 text-xs font-semibold text-[#a9162e] hover:bg-[#fff3f5]"
+            >
+              Phê duyệt và quyền duyệt
+            </Link>
+            <Button
+              variant="positive"
+              onClick={() => setFormMode('create')}
+              icon={<Plus className="size-3.5" aria-hidden="true" />}
+            >
+              Tạo profile mới
+            </Button>
+          </div>
         }
       />
 

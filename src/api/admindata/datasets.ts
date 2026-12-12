@@ -64,3 +64,38 @@ export async function API_UpdateDataset(
 ) {
   return (await http.patch<DatasetItem>(`/datasets/${id}`, payload)).data
 }
+
+export type DatasetHealthState = 'issues' | 'stale' | 'never' | 'ok' | 'inactive'
+
+export interface DatasetHealthItem {
+  dataset_id: number
+  dataset_code: string
+  dataset_name: string
+  domain: string
+  status: string
+  description: string | null
+  created_at: string
+  department_name: string | null
+  last_success_at: string | null
+  last_job_status: string | null
+  last_job_at: string | null
+  last_job_error: string | null
+  /** Số dòng của lần kiểm tra gần nhất. */
+  records: number | null
+  valid_rate: number | null
+  open_issues: number
+  stale_after_days: number
+  days_since_success: number | null
+  /** Bộ cần chú ý đứng trước: issues, stale, never, ok, inactive. */
+  health: DatasetHealthState
+}
+
+export interface DatasetHealthResponse {
+  items: DatasetHealthItem[]
+  counts: Record<'total' | DatasetHealthState, number>
+}
+
+/** Tình trạng mọi bộ dữ liệu (chỉ Data Admin). */
+export async function API_DatasetHealth() {
+  return (await http.get<DatasetHealthResponse>('/datasets/health')).data
+}

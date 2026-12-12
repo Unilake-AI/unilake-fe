@@ -4,7 +4,9 @@ import userEvent from '@testing-library/user-event'
 import { AxiosError, AxiosHeaders } from 'axios'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import type { DatasetHealthItem } from '@/api/admindata/datasets'
 import { http } from '@/api/http'
+
 
 import { DatasetsView } from './datasets-view'
 
@@ -70,20 +72,18 @@ describe('DatasetsView', () => {
           config,
         })
       }
-      if (key === 'get /datasets') {
+      if (key === 'get /datasets/health') {
         return Promise.resolve({
-          data: [
-            {
-              dataset_id: 1,
-              dataset_code: 'HR_EMP',
-              dataset_name: 'Nhân viên hiện hữu',
-              domain: 'hr',
-              source_system_id: 12,
-              data_layer_id: 1,
-              status: 'ACTIVE',
-              created_at: '2026-11-10T00:00:00Z',
-            },
-          ],
+          data: {
+            items: [
+              healthItem({
+                dataset_id: 1,
+                dataset_code: 'HR_EMP',
+                dataset_name: 'Nhân viên hiện hữu',
+              }),
+            ],
+            counts: { total: 1, issues: 0, stale: 0, never: 0, ok: 1, inactive: 0 },
+          },
           status: 200,
           statusText: 'OK',
           headers: {},
@@ -164,4 +164,88 @@ describe('DatasetsView', () => {
       client.clear()
     }
   })
+
+  it('xếp bộ cần chú ý lên trước, lọc theo thẻ tình trạng và theo phòng', async () => {
+    const items = [
+      healthItem({
+        dataset_id: 3,
+        dataset_name: 'Sinh viên',
+        health: 'issues',
+        open_issues: 2,
+        department_name: 'Phòng Đào tạo',
+        domain: 'academic',
+      }),
+      healthItem({
+        dataset_id: 4,
+        dataset_name: 'Kết quả nhập học',
+        health: 'never',
+        last_success_at: null,
+        days_since_success: null,
+        records: null,
+        valid_rate: null,
+        department_name: 'Phòng Tuyển sinh',
+        domain: 'admissions',
+      }),
+      healthItem({ dataset_id: 1, dataset_name: 'Nhân viên hiện hữu' }),
+    ]
+    http.defaults.adapter = (config: InternalAxiosRequestConfig) =>
+      Promise.resolve({
+        data:
+          config.url === '/datasets/health'
+            ? { items, counts: { total: 3, issues: 1, stale: 0, never: 1, ok: 1, inactive: 0 } }
+            : [],
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      })
+    const { client } = renderDatasets()
+    try {
+      const user = userEvent.setup()
+      expect(await screen.findByText('2 phiếu lỗi đang mở')).toBeInTheDocument()
+      expect(screen.getByText('Chưa từng nạp')).toBeInTheDocument()
+      expect(screen.getAllByText('6 ngày trước')).toHaveLength(2)
+      expect(screen.getAllByText('97,5%')).toHaveLength(2)
+
+      await user.click(screen.getByRole('button', { name: /bộ chưa từng có dữ liệu/ }))
+      expect(screen.getByRole('button', { name: /bộ chưa từng có dữ liệu/ })).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      )
+      expect(screen.queryByText('Sinh viên')).not.toBeInTheDocument()
+      expect(screen.getByText('Kết quả nhập học')).toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: 'Xóa lọc' }))
+      await user.selectOptions(screen.getByLabelText('Phòng sở hữu'), 'Phòng Đào tạo')
+      expect(screen.getByText('Sinh viên')).toBeInTheDocument()
+      expect(screen.queryByText('Kết quả nhập học')).not.toBeInTheDocument()
+      expect(screen.getByText('1/3 bộ dữ liệu khớp bộ lọc.', { exact: false })).toBeInTheDocument()
+    } finally {
+      client.clear()
+    }
+  })
 })
+
+function healthItem(over: Partial<DatasetHealthItem>): DatasetHealthItem {
+  return {
+    dataset_id: 1,
+    dataset_code: 'HR_EMP',
+    dataset_name: 'Nhân viên',
+    domain: 'hr',
+    status: 'ACTIVE',
+    description: null,
+    created_at: '2026-11-10T00:00:00Z',
+    department_name: 'Phòng Nhân sự',
+    last_success_at: '2026-12-06T00:00:00Z',
+    last_job_status: 'SUCCESS',
+    last_job_at: '2026-12-06T00:00:00Z',
+    last_job_error: null,
+    records: 200,
+    valid_rate: 97.5,
+    open_issues: 0,
+    stale_after_days: 180,
+    days_since_success: 6,
+    health: 'ok',
+    ...over,
+  }
+}
