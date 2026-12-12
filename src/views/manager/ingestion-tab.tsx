@@ -129,7 +129,7 @@ function Kpis({ data }: { data: IngestionSummaryResponse }) {
       <KpiCard
         label={`Lượt nhập ${data.window_days} ngày qua`}
         icon={<Upload className="size-4" />}
-        accent="blue"
+        accent="brand"
         value={formatNumber(data.uploads_recent)}
         context={`${formatNumber(data.succeeded_recent)} thành công · ${formatNumber(data.failed_recent)} lỗi`}
       />
@@ -152,7 +152,7 @@ function Kpis({ data }: { data: IngestionSummaryResponse }) {
       <KpiCard
         label="Người nhập"
         icon={<UserRound className="size-4" />}
-        accent="violet"
+        accent="brand-dark"
         value={formatNumber(data.uploaders_recent)}
         context={`trong ${data.window_days} ngày qua`}
       />

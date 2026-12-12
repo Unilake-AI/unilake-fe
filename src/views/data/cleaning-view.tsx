@@ -203,7 +203,7 @@ function PreviewOutcome({ preview }: { preview: CleaningPreviewResponse }) {
       <div className="space-y-4 text-xs">
         <div
           role="status"
-          className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sky-900"
+          className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-rose-900"
         >
           {preview.note ??
             'Đây chỉ là kết quả xem trước (Preview), chưa kiểm tra liên kết toàn bộ snapshot và chưa xuất bản Silver.'}

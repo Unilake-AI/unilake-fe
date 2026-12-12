@@ -15,11 +15,13 @@ import {
 
 import { EmptyState, formatNumber } from '@/components/page/page-parts'
 
+import { chartBrand, chartStatus } from './chart-format'
+
 const COUNT_COLORS = {
-  neutral: '#334f72',
-  warning: '#a55b09',
-  success: '#1e7858',
-  error: '#ac2b47',
+  neutral: chartBrand.primary,
+  warning: chartStatus.warning,
+  success: chartStatus.success,
+  error: chartStatus.error,
 }
 
 export interface CountCategory {

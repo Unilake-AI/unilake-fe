@@ -61,7 +61,7 @@ export function buildFillChart(s: TeachingFillSummary): DecisionChart {
 
 const BAND_STYLES: Record<Exclude<FillBand, 'no_capacity'>, string> = {
   low: 'bg-amber-400',
-  mid: 'bg-sky-400',
+  mid: 'bg-rose-500',
   full: 'bg-emerald-500',
   over: 'bg-rose-500',
 }

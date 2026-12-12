@@ -16,11 +16,10 @@ import {
 } from 'recharts'
 
 import type { ManagerChart, ManagerMetricValue } from '@/api/manager/analytics'
+import { chartBrand, chartPalette } from '@/components/charts/chart-format'
 import { formatNumber } from '@/components/page/page-parts'
 
 import { CompactChartCard, MetricAvailabilityState } from './metric-availability-state'
-
-const ANALYTICS_PALETTE = ['#2563EB', '#059669', '#D97706', '#6366F1', '#64748B']
 
 export function StudentDistributionChart({ chart }: { chart?: ManagerChart }) {
   const rawItems = (chart?.items ?? []).filter((it) => it.value > 0)
@@ -67,7 +66,7 @@ export function StudentDistributionChart({ chart }: { chart?: ManagerChart }) {
                 {segments.map((s, idx) => (
                   <Cell
                     key={s.label}
-                    fill={ANALYTICS_PALETTE[idx % ANALYTICS_PALETTE.length]}
+                    fill={chartPalette[idx % chartPalette.length]}
                   />
                 ))}
               </Pie>
@@ -96,7 +95,7 @@ export function StudentDistributionChart({ chart }: { chart?: ManagerChart }) {
                 <span className="flex min-w-0 items-center gap-1.5">
                   <span
                     className="size-2.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: ANALYTICS_PALETTE[idx % ANALYTICS_PALETTE.length] }}
+                    style={{ backgroundColor: chartPalette[idx % chartPalette.length] }}
                   />
                   <span className="truncate text-slate-700" title={s.label}>
                     {s.label}
@@ -136,8 +135,8 @@ export function StudentScaleTrendChart({ chart }: { chart?: ManagerChart }) {
           <AreaChart data={points} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
             <defs>
               <linearGradient id="academicScaleFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#2563EB" stopOpacity={0.22} />
-                <stop offset="95%" stopColor="#2563EB" stopOpacity={0.02} />
+                <stop offset="5%" stopColor={chartBrand.light} stopOpacity={0.22} />
+                <stop offset="95%" stopColor={chartBrand.light} stopOpacity={0.02} />
               </linearGradient>
             </defs>
             <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
@@ -152,10 +151,10 @@ export function StudentScaleTrendChart({ chart }: { chart?: ManagerChart }) {
             <Area
               type="monotone"
               dataKey="value"
-              stroke="#2563EB"
+              stroke={chartBrand.primary}
               strokeWidth={2}
               fill="url(#academicScaleFill)"
-              dot={{ r: 3, fill: '#2563EB' }}
+              dot={{ r: 3, fill: chartBrand.primary }}
             />
           </AreaChart>
         </ResponsiveContainer>
@@ -304,28 +303,28 @@ export function KeyMetricsProgress({
           pctValue={activeRatio}
           fractionText={activeFraction}
           metric={activeStudents ?? uniqueStudents}
-          barColor="bg-[#2563EB]"
+          barColor="bg-rose-700"
         />
         <ProgressItem
           label="Tỷ lệ học phần đạt"
           pctValue={passPct}
           fractionText={passFraction}
           metric={passRate}
-          barColor="bg-[#059669]"
+          barColor="bg-rose-600"
         />
         <ProgressItem
           label="Tiến độ cập nhật kết quả"
           pctValue={completionPct}
           fractionText={completionFraction}
           metric={gradeCompletionRate}
-          barColor="bg-[#2563EB]"
+          barColor="bg-rose-700"
         />
         <ProgressItem
           label="Tiến độ phân công giảng viên"
           pctValue={assignmentPct}
           fractionText={assignmentFraction}
           metric={lecturerAssignmentRate}
-          barColor="bg-[#D97706]"
+          barColor="bg-rose-500"
         />
       </div>
     </CompactChartCard>

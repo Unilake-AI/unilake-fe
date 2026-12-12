@@ -269,7 +269,7 @@ export function StaffAcademicWorkbook({
                   {result && <p role="status">{statuses[result.status]}</p>}
                   {result?.job && (
                     <Link
-                      className="text-indigo-700 underline"
+                      className="text-primary underline"
                       href={`/staff/ingestion?jobId=${result.job}`}
                       target="_blank"
                       rel="noreferrer"
@@ -298,7 +298,7 @@ export function StaffAcademicWorkbook({
             </p>
             {!catalogCommitted && plan.catalog.to_create.length > 0 && (
               <details>
-                <summary className="cursor-pointer text-indigo-700">Xem mã dự kiến tạo</summary>
+                <summary className="cursor-pointer text-primary">Xem mã dự kiến tạo</summary>
                 <ul className="list-disc space-y-1 pl-5">
                   {plan.catalog.to_create.map((row) => (
                     <li key={row.location}>

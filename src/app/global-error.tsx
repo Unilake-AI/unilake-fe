@@ -23,7 +23,7 @@ export default function GlobalError({
           <button
             type="button"
             onClick={reset}
-            className="mt-6 inline-flex h-9 items-center rounded-md bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700"
+            className="mt-6 inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
           >
             Thử lại
           </button>

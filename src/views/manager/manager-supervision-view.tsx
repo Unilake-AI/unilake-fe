@@ -214,7 +214,7 @@ function QualityTabContent({
         <KpiCard
           label="Lâu chưa cập nhật"
           icon={<Clock className="size-4" />}
-          accent="blue"
+          accent="brand"
           value={`${stale} bộ`}
           tone={stale ? 'warn' : 'neutral'}
           context={stale ? 'quá mốc cập nhật' : 'đều trong mốc cập nhật'}

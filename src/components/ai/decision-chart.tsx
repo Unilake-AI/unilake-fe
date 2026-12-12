@@ -15,36 +15,25 @@ import {
   YAxis,
 } from 'recharts'
 
+import { chartBrand, chartGradient } from '@/components/charts/chart-format'
 import type { ChartTone, DecisionChart } from '@/types/ai'
 
 /** Màu chuyển sắc từ đầu đến chân cột. */
 const TONE_GRADIENTS: Record<ChartTone, readonly string[]> = {
-  focus: ['#7aa7f7', '#2f63e0'],
-  normal: ['#cbd5e1', '#94a3b8'],
+  focus: chartGradient,
+  normal: [chartBrand.pale, chartBrand.light],
   warning: ['#fcd34d', '#f59e0b'],
-  danger: ['#fb7185', '#e11d48'],
+  danger: [chartBrand.primary, chartBrand.dark],
   neutral: ['#94a3b8', '#64748b'],
 }
 
 /** Màu đặc dùng cho chú thích. */
 const TONE_SWATCH: Record<ChartTone, string> = {
-  focus: '#3b6fe6',
-  normal: '#a3b1c4',
+  focus: chartBrand.medium,
+  normal: chartBrand.light,
   warning: '#f59e0b',
-  danger: '#e11d48',
+  danger: chartBrand.dark,
   neutral: '#64748b',
-}
-
-const ROSE_GRADIENTS: Record<ChartTone, readonly string[]> = {
-  ...TONE_GRADIENTS,
-  focus: ['#fb7185', '#e11d48', '#be123c'],
-  danger: ['#be123c', '#881337'],
-}
-
-const ROSE_SWATCH: Record<ChartTone, string> = {
-  ...TONE_SWATCH,
-  focus: '#e11d48',
-  danger: '#881337',
 }
 
 /** Vạch so sánh luôn nhạt và nét đứt: không tranh chú ý với cột. */
@@ -59,11 +48,11 @@ function ChartTooltip({ active, payload }: { active?: boolean; payload?: { paylo
   const bar = payload?.[0]?.payload
   if (!active || !bar) return null
   return (
-    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md">
-      <p className="font-semibold text-slate-900">
+    <div className="rounded-lg border border-border bg-card px-3 py-2 text-xs shadow-md">
+      <p className="font-semibold text-foreground">
         {bar.label} · {bar.display}
       </p>
-      {bar.note && <p className="mt-0.5 text-slate-600">{bar.note}</p>}
+      {bar.note && <p className="mt-0.5 text-muted-foreground">{bar.note}</p>}
     </div>
   )
 }
@@ -81,7 +70,6 @@ export function DecisionChartView({
   labelWidth = 104,
   minBars = 2,
   variant = 'bars',
-  palette = 'default',
 }: {
   chart: DecisionChart
   /** Tắt khi khung bên ngoài đã có tiêu đề riêng (câu kết luận vẫn hiện). */
@@ -93,14 +81,10 @@ export function DecisionChartView({
   labelWidth?: number
   minBars?: number
   variant?: 'bars' | 'columns'
-  palette?: 'default' | 'rose'
 }) {
   const gradientPrefix = `dc-${useId().replace(/:/g, '')}`
   if (chart.bars.length < minBars) return null
   const columns = variant === 'columns'
-  const toneGradients = palette === 'rose' ? ROSE_GRADIENTS : TONE_GRADIENTS
-  const toneSwatch = palette === 'rose' ? ROSE_SWATCH : TONE_SWATCH
-  const cursorFill = palette === 'rose' ? '#fff1f2' : '#f8fafc'
   const references = chart.references ?? []
   const max = Math.max(...chart.bars.map((b) => b.value), ...references.map((r) => r.value), 0)
   const domainMax =
@@ -125,8 +109,8 @@ export function DecisionChartView({
 
   const gradients = (
     <defs>
-      {(Object.keys(toneGradients) as ChartTone[]).map((tone) => {
-        const stops = toneGradients[tone]
+      {(Object.keys(TONE_GRADIENTS) as ChartTone[]).map((tone) => {
+        const stops = TONE_GRADIENTS[tone]
         return (
           <linearGradient
             key={tone}
@@ -166,21 +150,21 @@ export function DecisionChartView({
 
   return (
     <figure
-      className={showCaption ? 'rounded-xl border border-slate-200 bg-white p-3.5' : ''}
+      className={showCaption ? 'rounded-xl border border-border bg-card p-3.5' : ''}
       data-testid="decision-chart"
     >
       <figcaption className="space-y-1">
         <p
           className={
             showCaption
-              ? 'flex items-center gap-1.5 text-sm font-semibold text-slate-900'
+              ? 'flex items-center gap-1.5 text-sm font-semibold text-foreground'
               : 'sr-only'
           }
         >
           <BarChart3 className="size-4 text-primary" aria-hidden="true" />
           {chart.title}
         </p>
-        <p className="text-sm text-slate-700" data-testid="decision-chart-takeaway">
+        <p className="text-sm text-foreground" data-testid="decision-chart-takeaway">
           {chart.takeaway}
         </p>
       </figcaption>
@@ -198,11 +182,11 @@ export function DecisionChartView({
                 interval={0}
                 tickLine={false}
                 axisLine={false}
-                tick={{ fontSize: 11, fill: '#64748b' }}
+                tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
                 tickMargin={8}
               />
               <YAxis hide domain={[0, domainMax]} />
-              <Tooltip cursor={{ fill: cursorFill }} content={<ChartTooltip />} />
+              <Tooltip cursor={{ fill: 'hsl(var(--accent))' }} content={<ChartTooltip />} />
               {referenceLines}
               <Bar
                 dataKey="value"
@@ -217,7 +201,7 @@ export function DecisionChartView({
                   dataKey="display"
                   position="top"
                   offset={8}
-                  style={{ fontSize: 12, fill: '#0f172a', fontWeight: 600 }}
+                  style={{ fontSize: 12, fill: 'hsl(var(--foreground))', fontWeight: 600 }}
                 />
               </Bar>
             </BarChart>
@@ -236,10 +220,10 @@ export function DecisionChartView({
                 width={labelWidth}
                 tickLine={false}
                 axisLine={false}
-                tick={{ fontSize: 12, fill: '#475569' }}
+                tick={{ fontSize: 12, fill: 'hsl(var(--muted-foreground))' }}
                 interval={0}
               />
-              <Tooltip cursor={{ fill: cursorFill }} content={<ChartTooltip />} />
+              <Tooltip cursor={{ fill: 'hsl(var(--accent))' }} content={<ChartTooltip />} />
               {referenceLines}
               <Bar
                 dataKey="value"
@@ -253,7 +237,7 @@ export function DecisionChartView({
                   dataKey="display"
                   position="right"
                   offset={8}
-                  style={{ fontSize: 12, fill: '#0f172a', fontWeight: 600 }}
+                  style={{ fontSize: 12, fill: 'hsl(var(--foreground))', fontWeight: 600 }}
                 />
               </Bar>
             </BarChart>
@@ -263,12 +247,12 @@ export function DecisionChartView({
 
       {(legend.length > 0 || references.length > 0) && (
         <ul
-          className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500"
+          className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"
           data-testid="decision-chart-legend"
         >
           {legend.map(([tone, label]) => (
             <li key={tone} className="inline-flex items-center gap-1.5">
-              <span className="size-2.5 rounded-sm" style={{ background: toneSwatch[tone] }} />
+              <span className="size-2.5 rounded-sm" style={{ background: TONE_SWATCH[tone] }} />
               {label}
             </li>
           ))}

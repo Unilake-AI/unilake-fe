@@ -2,11 +2,11 @@ import type { ReactNode } from 'react'
 
 import { cn } from '@/lib/utils'
 
-export type KpiAccent = 'blue' | 'violet' | 'green' | 'amber' | 'rose'
+export type KpiAccent = 'brand' | 'brand-dark' | 'green' | 'amber' | 'rose'
 
 const ACCENTS: Record<KpiAccent, string> = {
-  blue: 'bg-blue-50 text-blue-600',
-  violet: 'bg-violet-50 text-violet-600',
+  brand: 'bg-accent text-accent-foreground',
+  'brand-dark': 'bg-rose-100 text-rose-800 dark:text-rose-300',
   green: 'bg-emerald-50 text-emerald-600',
   amber: 'bg-amber-50 text-amber-600',
   rose: 'bg-rose-50 text-rose-600',

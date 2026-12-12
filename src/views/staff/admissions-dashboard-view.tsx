@@ -886,7 +886,7 @@ export function AdmissionsDashboard() {
                       unitTag="Hồ sơ"
                       value={decidedCount}
                       denominator={applicationsCount}
-                      barColor="bg-sky-600"
+                      barColor="bg-rose-600"
                     />
                     <ProgressRow
                       label="Trúng tuyển"
@@ -900,7 +900,7 @@ export function AdmissionsDashboard() {
                       unitTag="Hồ sơ"
                       value={confirmedCount}
                       denominator={applicationsCount}
-                      barColor="bg-teal-600"
+                      barColor="bg-rose-500"
                     />
                     {isAvailableValue(completedEnrollmentMetric) && (
                       <ProgressRow
@@ -908,7 +908,7 @@ export function AdmissionsDashboard() {
                         unitTag="Hồ sơ"
                         value={completedEnrollmentMetric.value}
                         denominator={confirmedCount ?? applicationsCount}
-                        barColor="bg-indigo-600"
+                        barColor="bg-rose-800"
                       />
                     )}
                     {(pendingCount != null || rejectedCount != null) && (

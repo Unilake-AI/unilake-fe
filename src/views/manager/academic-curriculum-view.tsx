@@ -157,14 +157,14 @@ export function AcademicCurriculumView() {
             <KpiCard
               label="Chương trình đào tạo"
               icon={<BookMarked className="size-4" />}
-              accent="blue"
+              accent="brand"
               value={formatNumber(s.program_count)}
               context={`${formatNumber(s.programs_with_students)} chương trình có sinh viên`}
             />
             <KpiCard
               label="Khung chương trình"
               icon={<Layers className="size-4" />}
-              accent="violet"
+              accent="brand-dark"
               value={formatNumber(s.curriculum_count)}
               tone={s.curricula_without_courses ? 'bad' : 'neutral'}
               context={

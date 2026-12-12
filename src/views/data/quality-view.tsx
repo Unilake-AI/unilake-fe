@@ -345,7 +345,7 @@ export function IssueDetailPanel({ issueId }: { issueId: string }) {
 
       {/* Xác minh khi PENDING_VERIFICATION */}
       {issue.status === 'PENDING_VERIFICATION' && (
-        <div className="space-y-3 rounded-md border border-sky-200 bg-sky-50/50 p-3">
+        <div className="space-y-3 rounded-md border border-rose-200 bg-rose-50/50 p-3">
           <div className="flex items-center justify-between">
             <p className="font-semibold text-slate-900">Quy trình Xác minh bản sửa</p>
             {issue.resolution_job_id && (
