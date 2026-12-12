@@ -17,8 +17,8 @@ import {
 
 import type { ChartTone, DecisionChart } from '@/types/ai'
 
-/** Màu chuyển sắc của cột: [màu đầu cột, màu chân cột]. */
-const TONE_GRADIENTS: Record<ChartTone, [string, string]> = {
+/** Màu chuyển sắc từ đầu đến chân cột. */
+const TONE_GRADIENTS: Record<ChartTone, readonly string[]> = {
   focus: ['#7aa7f7', '#2f63e0'],
   normal: ['#cbd5e1', '#94a3b8'],
   warning: ['#fcd34d', '#f59e0b'],
@@ -33,6 +33,18 @@ const TONE_SWATCH: Record<ChartTone, string> = {
   warning: '#f59e0b',
   danger: '#e11d48',
   neutral: '#64748b',
+}
+
+const ROSE_GRADIENTS: Record<ChartTone, readonly string[]> = {
+  ...TONE_GRADIENTS,
+  focus: ['#fb7185', '#e11d48', '#be123c'],
+  danger: ['#be123c', '#881337'],
+}
+
+const ROSE_SWATCH: Record<ChartTone, string> = {
+  ...TONE_SWATCH,
+  focus: '#e11d48',
+  danger: '#881337',
 }
 
 /** Vạch so sánh luôn nhạt và nét đứt: không tranh chú ý với cột. */
@@ -69,6 +81,7 @@ export function DecisionChartView({
   labelWidth = 104,
   minBars = 2,
   variant = 'bars',
+  palette = 'default',
 }: {
   chart: DecisionChart
   /** Tắt khi khung bên ngoài đã có tiêu đề riêng (câu kết luận vẫn hiện). */
@@ -80,10 +93,14 @@ export function DecisionChartView({
   labelWidth?: number
   minBars?: number
   variant?: 'bars' | 'columns'
+  palette?: 'default' | 'rose'
 }) {
   const gradientPrefix = `dc-${useId().replace(/:/g, '')}`
   if (chart.bars.length < minBars) return null
   const columns = variant === 'columns'
+  const toneGradients = palette === 'rose' ? ROSE_GRADIENTS : TONE_GRADIENTS
+  const toneSwatch = palette === 'rose' ? ROSE_SWATCH : TONE_SWATCH
+  const cursorFill = palette === 'rose' ? '#fff1f2' : '#f8fafc'
   const references = chart.references ?? []
   const max = Math.max(...chart.bars.map((b) => b.value), ...references.map((r) => r.value), 0)
   const domainMax =
@@ -108,19 +125,20 @@ export function DecisionChartView({
 
   const gradients = (
     <defs>
-      {(Object.keys(TONE_GRADIENTS) as ChartTone[]).map((tone) => {
-        const [start, end] = TONE_GRADIENTS[tone]
+      {(Object.keys(toneGradients) as ChartTone[]).map((tone) => {
+        const stops = toneGradients[tone]
         return (
           <linearGradient
             key={tone}
             id={`${gradientPrefix}-${tone}`}
-            x1="0"
+            x1={columns ? '0' : '1'}
             y1="0"
-            x2={columns ? '0' : '1'}
+            x2="0"
             y2={columns ? '1' : '0'}
           >
-            <stop offset="0%" stopColor={columns ? start : end} />
-            <stop offset="100%" stopColor={columns ? end : start} />
+            {stops.map((color, index) => (
+              <stop key={color} offset={index / (stops.length - 1)} stopColor={color} />
+            ))}
           </linearGradient>
         )
       })}
@@ -184,7 +202,7 @@ export function DecisionChartView({
                 tickMargin={8}
               />
               <YAxis hide domain={[0, domainMax]} />
-              <Tooltip cursor={{ fill: '#f8fafc' }} content={<ChartTooltip />} />
+              <Tooltip cursor={{ fill: cursorFill }} content={<ChartTooltip />} />
               {referenceLines}
               <Bar
                 dataKey="value"
@@ -221,7 +239,7 @@ export function DecisionChartView({
                 tick={{ fontSize: 12, fill: '#475569' }}
                 interval={0}
               />
-              <Tooltip cursor={{ fill: '#f8fafc' }} content={<ChartTooltip />} />
+              <Tooltip cursor={{ fill: cursorFill }} content={<ChartTooltip />} />
               {referenceLines}
               <Bar
                 dataKey="value"
@@ -250,7 +268,7 @@ export function DecisionChartView({
         >
           {legend.map(([tone, label]) => (
             <li key={tone} className="inline-flex items-center gap-1.5">
-              <span className="size-2.5 rounded-sm" style={{ background: TONE_SWATCH[tone] }} />
+              <span className="size-2.5 rounded-sm" style={{ background: toneSwatch[tone] }} />
               {label}
             </li>
           ))}
