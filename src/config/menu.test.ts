@@ -52,7 +52,6 @@ describe('ROLE_MENUS', () => {
       '/data/business',
       '/data/quality',
       '/data/profiles',
-      '/data/approvals',
       '/data/pipeline',
       '/data/lineage',
       '/data/reports',

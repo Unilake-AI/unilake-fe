@@ -1,46 +1,62 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { API_UpdateDataSource } from '@/api/admindata/data-sources'
-import { API_CreateSourceSystem, API_ListSourceSystems } from '@/api/admindata/datasets'
-import { API_ListDataSources } from '@/api/shared/data-sources'
-import type { DataSourceItem } from '@/types/data-sources'
+import { API_DataSourceOverview, API_UpdateDataSource } from '@/api/admindata/data-sources'
+import type { DataSourceOverviewItem } from '@/api/admindata/data-sources'
+import { API_CreateSourceSystem } from '@/api/admindata/datasets'
 
-import { SourcesView } from './sources-view'
+import { SourcesView, ago } from './sources-view'
 
-vi.mock('@/api/shared/data-sources', () => ({ API_ListDataSources: vi.fn() }))
-vi.mock('@/api/admindata/data-sources', () => ({ API_UpdateDataSource: vi.fn() }))
-
-vi.mock('@/api/admindata/datasets', () => ({
-  API_CreateSourceSystem: vi.fn(),
-  API_ListSourceSystems: vi.fn(),
+vi.mock('@/api/admindata/data-sources', () => ({
+  API_DataSourceOverview: vi.fn(),
+  API_UpdateDataSource: vi.fn(),
 }))
+vi.mock('@/api/admindata/datasets', () => ({ API_CreateSourceSystem: vi.fn() }))
 
-const listSources = vi.mocked(API_ListDataSources)
+const overview = vi.mocked(API_DataSourceOverview)
 const updateSource = vi.mocked(API_UpdateDataSource)
 
-function source(overrides: Partial<DataSourceItem>): DataSourceItem {
+function source(over: Partial<DataSourceOverviewItem>): DataSourceOverviewItem {
   return {
     data_source_id: 1,
-    source_system_id: 1,
-    source_system_name: 'Admissions System',
-    source_name: 'Admissions CSV',
-    source_type: 'CSV',
-    connection_type: 'FILE',
-    location: 's3://unilake-raw/admissions/applicants.csv',
-    description: null,
+    source_name: 'UPLOAD_21_EXCEL',
+    source_type: 'EXCEL',
+    connection_type: 'UPLOAD',
+    location: null,
     is_active: true,
-    last_ingested_at: '2026-10-17T03:00:00',
-    last_ingestion_status: 'SUCCESS',
     ingestion_count: 3,
-    created_by: 1,
-    created_at: '2026-10-01T00:00:00',
-    updated_at: null,
-    ...overrides,
+    created_at: '2026-11-01T00:00:00Z',
+    source_system_id: 1,
+    system_name: 'Tệp tải lên - Đào tạo',
+    kind: 'upload',
+    dataset_id: 21,
+    dataset_name: 'Học phần',
+    dataset_code: 'PDT_COURSE',
+    domain: 'academic',
+    department_name: 'Phòng Đào tạo',
+    recent_statuses: ['SUCCESS', 'SUCCESS', 'FAILED'],
+    last_run_at: '2026-12-06T03:00:00Z',
+    last_error: null,
+    failing: false,
+    ...over,
   }
 }
+
+const items = [
+  source({
+    data_source_id: 2,
+    source_name: 'UPLOAD_42_EXCEL',
+    dataset_name: 'Hồ sơ xét tuyển',
+    department_name: 'Phòng Tuyển sinh',
+    domain: 'admissions',
+    recent_statuses: ['FAILED', 'SUCCESS'],
+    failing: true,
+    last_error: 'Thiếu cột CCCD',
+  }),
+  source({}),
+]
 
 function renderView() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -52,49 +68,81 @@ function renderView() {
 }
 
 describe('SourcesView', () => {
-  const items = [
-    source({}),
-    source({
-      data_source_id: 2,
-      source_name: 'HR Employee API',
-      source_type: 'REST_API',
-      last_ingestion_status: 'FAILED',
-      ingestion_count: 2,
-      is_active: false,
-    }),
-  ]
-
   beforeEach(() => {
     vi.mocked(API_CreateSourceSystem).mockReset()
-    vi.mocked(API_ListSourceSystems).mockResolvedValue([])
-    listSources.mockReset()
     updateSource.mockReset()
-    listSources.mockResolvedValue({ items, total: 2, page: 1, page_size: 10 })
+    overview.mockReset()
+    overview.mockResolvedValue({
+      items,
+      counts: {
+        systems: 2,
+        total: 2,
+        active: 2,
+        inactive: 0,
+        failing: 1,
+        connection: 0,
+        upload: 2,
+      },
+    })
   })
 
-  it('hiển thị danh sách và số liệu tổng quan từ API', async () => {
+  it('chia hai nhóm, gọi nguồn theo bộ dữ liệu và báo số lần lỗi gần đây', async () => {
     renderView()
 
-    expect(await screen.findByText('Admissions CSV')).toBeInTheDocument()
-    expect(screen.getByText('Hiển thị 2 / 2 nguồn')).toBeInTheDocument()
-    expect(screen.getAllByText('HR Employee API').length).toBeGreaterThan(1) // KPI "lần nạp lỗi"
-    expect(screen.getByText('5')).toBeInTheDocument() // tổng số lần nạp
-    expect(listSources).toHaveBeenCalledWith({ page: 1, page_size: 10 })
+    expect(await screen.findByText('Hồ sơ xét tuyển')).toBeInTheDocument()
+    expect(screen.getByText('Chưa có kết nối tự động nào')).toBeInTheDocument()
+    expect(screen.getByText('Tệp tải lên (2)')).toBeInTheDocument()
+    // Nhãn trong bảng, ngoài ô chọn tình trạng.
+    expect(screen.getAllByText('Lỗi lần gần nhất')).toHaveLength(2)
+    expect(screen.getByText('1/3 lần gần nhất lỗi')).toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: '5 lần gần nhất' })).not.toBeInTheDocument()
   })
 
-  it('đăng ký hệ thống nguồn và cập nhật bộ lọc nguồn', async () => {
+  it('lọc theo thẻ lỗi và theo phòng', async () => {
+    const user = userEvent.setup()
+    renderView()
+    await screen.findByText('Học phần')
+
+    await user.click(screen.getByRole('button', { name: /nguồn lỗi lần gần nhất/ }))
+    expect(screen.queryByText('Học phần')).not.toBeInTheDocument()
+    expect(screen.getByText('Hồ sơ xét tuyển')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Xóa lọc' }))
+    await user.selectOptions(screen.getByLabelText('Phòng sở hữu'), 'Phòng Đào tạo')
+    expect(screen.getByText('Học phần')).toBeInTheDocument()
+    expect(screen.queryByText('Hồ sơ xét tuyển')).not.toBeInTheDocument()
+  })
+
+  it('bấm tên mở chi tiết kèm lỗi lần gần nhất', async () => {
+    const user = userEvent.setup()
+    renderView()
+    await user.click(await screen.findByRole('button', { name: 'Hồ sơ xét tuyển' }))
+    expect(screen.getByText('Thiếu cột CCCD')).toBeInTheDocument()
+  })
+
+  it('tắt nguồn tệp tải lên phải xác nhận, nói rõ phòng ban không nạp được nữa', async () => {
+    const user = userEvent.setup()
+    updateSource.mockResolvedValue({ source_name: 'UPLOAD_21_EXCEL', is_active: false } as never)
+    renderView()
+
+    await user.click(await screen.findByRole('button', { name: 'Tắt nguồn Học phần' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/Phòng Đào tạo sẽ không nạp được tệp/)).toBeInTheDocument()
+    expect(updateSource).not.toHaveBeenCalled()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Tắt nguồn' }))
+    await waitFor(() => expect(updateSource).toHaveBeenCalledWith(1, { is_active: false }))
+  })
+
+  it('đăng ký hệ thống nguồn', async () => {
     const create = vi.mocked(API_CreateSourceSystem)
-    const system = {
+    create.mockResolvedValue({
       source_system_id: 19,
       source_name: 'Cổng đào tạo',
       source_code: 'SIS',
       source_type: 'DATABASE',
       is_active: true,
       created_at: '2026-11-18T10:00:00Z',
-    }
-    create.mockImplementation(() => {
-      vi.mocked(API_ListSourceSystems).mockResolvedValue([system])
-      return Promise.resolve(system)
     })
     const user = userEvent.setup()
     renderView()
@@ -102,47 +150,28 @@ describe('SourcesView', () => {
     await user.type(screen.getByLabelText('Mã hệ thống'), 'SIS')
     await user.type(screen.getByLabelText('Tên hệ thống'), 'Cổng đào tạo')
     await user.click(screen.getByRole('button', { name: 'Đăng ký' }))
-    expect(await screen.findByRole('option', { name: 'Cổng đào tạo' })).toBeInTheDocument()
-    expect(create.mock.calls[0]?.[0]).toEqual({
-      source_code: 'SIS',
-      source_name: 'Cổng đào tạo',
-      source_type: 'DATABASE',
-      description: undefined,
-    })
-  })
-
-  it('gửi bộ lọc loại nguồn và trạng thái lên API', async () => {
-    const user = userEvent.setup()
-    renderView()
-    await screen.findByText('Admissions CSV')
-
-    await user.selectOptions(screen.getByLabelText('Loại nguồn:'), 'REST_API')
-    await user.selectOptions(screen.getByLabelText('Trạng thái:'), 'inactive')
-
     await waitFor(() =>
-      expect(listSources).toHaveBeenCalledWith({
-        page: 1,
-        page_size: 10,
-        source_type: 'REST_API',
-        is_active: false,
+      expect(create.mock.calls[0]?.[0]).toEqual({
+        source_code: 'SIS',
+        source_name: 'Cổng đào tạo',
+        source_type: 'DATABASE',
+        description: undefined,
       })
     )
   })
 
-  it('bật/tắt nguồn bằng PATCH is_active', async () => {
-    const user = userEvent.setup()
-    updateSource.mockResolvedValue(source({ is_active: false }))
-    renderView()
-
-    await user.click(await screen.findByRole('button', { name: 'Tắt nguồn Admissions CSV' }))
-    await waitFor(() => expect(updateSource).toHaveBeenCalledWith(1, { is_active: false }))
-  })
-
   it('hiện lỗi và nút thử lại khi API lỗi', async () => {
-    listSources.mockRejectedValue(new Error('network'))
+    overview.mockRejectedValue(new Error('network'))
     renderView()
-
     expect(await screen.findAllByRole('alert')).not.toHaveLength(0)
     expect(screen.getByRole('button', { name: 'Thử lại' })).toBeInTheDocument()
+  })
+
+  it('ghi thời gian theo ngày', () => {
+    const now = new Date(2026, 11, 12, 9)
+    expect(ago(null, now)).toBe('Chưa chạy lần nào')
+    expect(ago(new Date(2026, 11, 12, 1).toISOString(), now)).toBe('Hôm nay')
+    expect(ago(new Date(2026, 11, 11, 23).toISOString(), now)).toBe('Hôm qua')
+    expect(ago(new Date(2026, 11, 6, 8).toISOString(), now)).toBe('6 ngày trước')
   })
 })

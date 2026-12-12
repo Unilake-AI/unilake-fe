@@ -34,7 +34,6 @@ export const ROLE_MENUS: Record<RoleWorkspace, MenuGroup[]> = {
       items: [
         { title: 'Chất lượng dữ liệu', href: '/data/quality', iconName: 'ShieldCheck' },
         { title: 'Cấu hình xử lý', href: '/data/profiles', iconName: 'Settings' },
-        { title: 'Quản lý phê duyệt', href: '/data/approvals', iconName: 'ClipboardCheck' },
       ],
     },
     {
