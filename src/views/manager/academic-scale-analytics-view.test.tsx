@@ -152,7 +152,7 @@ describe('AcademicScaleAnalyticsView', () => {
     http.defaults.adapter = adapter
     renderWithClient(<AcademicScaleAnalyticsView />)
 
-    expect(await screen.findByText('Khoa nào đông sinh viên nhất?')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Sinh viên theo khoa' })).toBeInTheDocument()
     expect(screen.getAllByText('Khoa Công nghệ thông tin').length).toBeGreaterThan(0)
     expect(
       screen.getByText(/Mới có 1 khóa .* nên chưa so sánh được giữa các khóa\./)

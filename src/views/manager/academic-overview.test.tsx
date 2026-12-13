@@ -219,7 +219,9 @@ describe('AcademicOverview', () => {
       )
 
       expect(
-        screen.getByText('Khoa Công nghệ thấp nhất với 70%. Bấm vào cột để xem học phần của khoa.')
+        screen.getByText(
+          'Khoa Công nghệ thấp nhất với 70%. Bấm vào một khoa để xem học phần của khoa đó.'
+        )
       ).toBeVisible()
       // Mặc định xem theo lớp học phần có tỷ lệ đạt thấp nhất.
       expect(

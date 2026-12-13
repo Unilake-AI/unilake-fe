@@ -324,8 +324,8 @@ export function AcademicResultsView() {
 
           <div className="grid gap-4 lg:grid-cols-2">
             <Card
-              title={<SectionTitle index={1}>Điểm phân bố ra sao?</SectionTitle>}
-              subtitle="Điểm tổng kết theo thang chữ A–F"
+              title={<SectionTitle index={1}>Phân bố điểm tổng kết</SectionTitle>}
+              subtitle="Số lượt theo thang điểm chữ A–F"
             >
               {scoreChart ? (
                 <DecisionChartView variant="columns" chart={scoreChart} minBars={1} />
@@ -338,8 +338,8 @@ export function AcademicResultsView() {
               )}
             </Card>
             <Card
-              title={<SectionTitle index={2}>Học phần nào cần rà soát?</SectionTitle>}
-              subtitle="Số học phần theo tỷ lệ đạt"
+              title={<SectionTitle index={2}>Phân bố học phần theo tỷ lệ đạt</SectionTitle>}
+              subtitle="Số học phần trong từng mức tỷ lệ đạt"
             >
               <DecisionChartView
                 variant="columns"
@@ -408,7 +408,7 @@ export function AcademicResultsView() {
 
           <div id="class-compare" className="scroll-mt-4">
             <Card
-              title={<SectionTitle index={3}>Cùng học phần, lớp nào lệch?</SectionTitle>}
+              title={<SectionTitle index={3}>So sánh tỷ lệ đạt giữa các lớp</SectionTitle>}
               subtitle="Lớp thấp hơn hẳn các lớp khác thường do cách dạy, cách chấm, không do học phần"
             >
               {!focus ? (
@@ -440,8 +440,8 @@ export function AcademicResultsView() {
 
           <div className="grid gap-4 lg:grid-cols-2">
             <Card
-              title={<SectionTitle index={4}>Ai còn nợ điểm?</SectionTitle>}
-              subtitle="Lớp chưa nhập đủ điểm, nhiều lượt thiếu nhất trước"
+              title={<SectionTitle index={4}>Lớp chưa nhập đủ điểm</SectionTitle>}
+              subtitle="Xếp theo số lượt còn thiếu điểm, nhiều nhất trước"
             >
               {lagging.length === 0 ? (
                 <GoodNews testId="no-pending">Tất cả lớp đã nhập đủ điểm.</GoodNews>
@@ -477,7 +477,7 @@ export function AcademicResultsView() {
               )}
             </Card>
             <Card
-              title={<SectionTitle index={5}>Khoa nào có tỷ lệ đạt thấp?</SectionTitle>}
+              title={<SectionTitle index={5}>Tỷ lệ đạt theo khoa</SectionTitle>}
               subtitle={
                 byStudent
                   ? 'Tỷ lệ đạt theo khoa của sinh viên'

@@ -45,7 +45,9 @@ export function degreeLabel(level?: string | null): string {
 export function buildProgramChart(programs: CurriculumProgramItem[]): DecisionChart | null {
   const withStudents = programs
     .filter((p) => p.student_count > 0)
-    .sort((a, b) => b.student_count - a.student_count || a.program_name.localeCompare(b.program_name))
+    .sort(
+      (a, b) => b.student_count - a.student_count || a.program_name.localeCompare(b.program_name)
+    )
   if (withStudents.length === 0) return null
   const top = withStudents.slice(0, TOP_N)
   const counts = withStudents.map((p) => p.student_count)
@@ -205,8 +207,8 @@ export function AcademicCurriculumView() {
                 {s.curricula_without_courses > 0 && (
                   <>
                     {formatNumber(s.curricula_without_courses)}/{formatNumber(s.curriculum_count)}{' '}
-                    khung chương trình chưa có học phần, nên chưa xem được số tín chỉ và cơ cấu
-                    bắt buộc / tự chọn.{' '}
+                    khung chương trình chưa có học phần, nên chưa xem được số tín chỉ và cơ cấu bắt
+                    buộc / tự chọn.{' '}
                   </>
                 )}
                 {s.courses_without_curriculum > 0 && (
@@ -226,14 +228,20 @@ export function AcademicCurriculumView() {
           )}
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <Card title="Chương trình nào đông sinh viên?" subtitle="Số sinh viên theo chương trình">
+            <Card
+              title="Sinh viên theo chương trình đào tạo"
+              subtitle="Số sinh viên đang theo học mỗi chương trình"
+            >
               {programChart ? (
                 <DecisionChartView variant="columns" chart={programChart} minBars={1} />
               ) : (
                 <EmptyState title="Chưa có sinh viên theo học chương trình nào" />
               )}
             </Card>
-            <Card title="Khoa nào có chương trình chưa tuyển được sinh viên?" subtitle="Số chương trình theo khoa">
+            <Card
+              title="Chương trình đào tạo theo khoa"
+              subtitle="Số chương trình của mỗi khoa, gồm chương trình chưa có sinh viên"
+            >
               {facultyChart ? (
                 <DecisionChartView variant="columns" chart={facultyChart} minBars={1} />
               ) : (
@@ -242,7 +250,10 @@ export function AcademicCurriculumView() {
             </Card>
           </div>
 
-          <Card title="Tất cả chương trình" subtitle="Khung đang áp dụng là phiên bản còn hiệu lực mới nhất">
+          <Card
+            title="Tất cả chương trình"
+            subtitle="Khung đang áp dụng là phiên bản còn hiệu lực mới nhất"
+          >
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative">
@@ -356,7 +367,9 @@ export function AcademicCurriculumView() {
                   </tbody>
                 </table>
                 {filtered.length === 0 && (
-                  <p className="px-3 py-4 text-sm text-slate-500">Không có chương trình khớp bộ lọc.</p>
+                  <p className="px-3 py-4 text-sm text-slate-500">
+                    Không có chương trình khớp bộ lọc.
+                  </p>
                 )}
               </div>
               {filtered.length > PAGE_SIZE && (

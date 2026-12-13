@@ -57,7 +57,7 @@ export function buildFacultyChart(items: BreakdownItem[]): DecisionChart | null 
     takeaway:
       rows.length === 1
         ? `Toàn bộ ${formatNumber(total)} sinh viên thuộc ${top.label}.`
-        : `${top.label} đông nhất với ${formatNumber(top.value)} sinh viên (${pct(top.value, total)}); ${rows.length} khoa có sinh viên. Bấm vào cột để xem theo ngành của khoa.`,
+        : `${top.label} đông nhất với ${formatNumber(top.value)} sinh viên (${pct(top.value, total)}); ${rows.length} khoa có sinh viên. Bấm vào một khoa để xem theo ngành.`,
     unit: '',
     bars: rows.slice(0, 10).map((r) => ({
       label: r.label,
@@ -295,7 +295,7 @@ function ScaleAnalyticsContent() {
           )}
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <Card title="Khoa nào đông sinh viên nhất?" subtitle="Số sinh viên theo khoa">
+            <Card title="Sinh viên theo khoa" subtitle="Số sinh viên của mỗi khoa">
               {facultyChart ? (
                 <DecisionChartView
                   variant="columns"
@@ -313,10 +313,7 @@ function ScaleAnalyticsContent() {
                 <EmptyState title="Chưa có dữ liệu phân bổ theo khoa" />
               )}
             </Card>
-            <Card
-              title="Khóa mới tuyển nhiều hay ít hơn?"
-              subtitle="Số sinh viên theo khóa tuyển sinh"
-            >
+            <Card title="Sinh viên theo khóa tuyển sinh" subtitle="Số sinh viên của mỗi khóa">
               {cohortChart ? (
                 <DecisionChartView variant="columns" chart={cohortChart} minBars={1} />
               ) : (
