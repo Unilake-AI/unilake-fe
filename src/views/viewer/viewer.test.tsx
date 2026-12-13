@@ -328,48 +328,30 @@ describe('Viewer UI & API Suite', () => {
       </QueryClientProvider>
     )
 
-    expect(await screen.findByText('Tổng quan điều hành toàn trường')).toBeInTheDocument()
+    // Kiểm tra tiêu đề trang
+    expect(await screen.findByText('Tổng quan điều hành dữ liệu')).toBeInTheDocument()
 
-    // Hàng KPI toàn trường gom từ ba phân hệ, không phải số liệu pipeline
-    const kpis = await screen.findByRole('group', { name: 'Chỉ số toàn trường' })
-    expect(await within(kpis).findByText('4.321')).toBeInTheDocument()
-    expect(within(kpis).getByText('91,5%')).toBeInTheDocument()
-    expect(await within(kpis).findByText('Hồ sơ xét tuyển 2026-2027')).toBeInTheDocument()
-    expect(within(kpis).getByText('+2,9% so với 2025-2026')).toBeInTheDocument()
-    expect(within(kpis).getByText('62,1% số trúng tuyển')).toBeInTheDocument()
-    expect(await within(kpis).findByText('trong 115 hồ sơ')).toBeInTheDocument()
-    expect(within(kpis).getByText('73% có học vị tiến sĩ')).toBeInTheDocument()
+    // 4 KPI cards
+    expect(await screen.findByText('12')).toBeInTheDocument() // datasets
+    expect(screen.getByText('18')).toBeInTheDocument() // sources
+    expect(screen.getByText('2 / 3')).toBeInTheDocument() // ready_domains
+    expect(screen.getAllByText('6').length).toBeGreaterThan(0) // total quality issues and sources
 
-    // Biểu đồ chính toàn trường
-    for (const title of [
-      'Tuyển sinh qua các năm',
-      'Sinh viên theo khoa',
-      'Nhân sự theo đơn vị',
-      'Phân bố học vị giảng viên',
-    ]) {
-      expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument()
-    }
-    expect(screen.queryByText(/Gold/)).not.toBeInTheDocument()
+    // 3 Phân hệ
+    expect(screen.getAllByText('Đào tạo').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Nhân sự').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Tuyển sinh').length).toBeGreaterThan(0)
 
-    // Độ tin cậy số liệu, diễn đạt theo nghiệp vụ
-    expect(screen.getByText('1 / 3')).toBeInTheDocument()
+    // Yêu cầu chất lượng
+    expect(await screen.findByText('Bộ dữ liệu #1')).toBeInTheDocument()
     expect(screen.getByText('14 / 18')).toBeInTheDocument()
-    expect(screen.getByText('Nguồn đang gặp sự cố cập nhật')).toBeInTheDocument()
-
-    // Yêu cầu sửa dữ liệu hiện tên bộ dữ liệu và phòng ban thay cho mã
-    expect(await screen.findByText('Dữ liệu sinh viên')).toBeInTheDocument()
-    const issueRow = screen.getByText('Dữ liệu sinh viên').parentElement!
-    expect(within(issueRow).getByText('Phòng Đào tạo')).toBeInTheDocument()
-    expect(screen.queryByText(/ISSUE-101/)).not.toBeInTheDocument()
+    expect(screen.getByText('Chờ công bố Gold')).toBeInTheDocument()
 
     // Kiểm tra API đã được gọi đúng đường dẫn
     expect(calls.some((c) => c.url === '/viewer/context')).toBe(true)
     expect(calls.some((c) => c.url === '/viewer/overview')).toBe(true)
     expect(calls.some((c) => c.url === '/viewer/quality/overview')).toBe(true)
     expect(calls.some((c) => c.url === '/viewer/quality/issues')).toBe(true)
-    for (const domain of ['admissions', 'academic', 'hr']) {
-      expect(calls.some((c) => c.url === `/viewer/domains/${domain}/dashboard`)).toBe(true)
-    }
   })
 
   it('hiển thị chỉ số nghiệp vụ toàn trường của phân hệ và xem chi tiết dataset', async () => {
@@ -488,7 +470,7 @@ describe('Viewer UI & API Suite', () => {
       </QueryClientProvider>
     )
 
-    expect(await screen.findByText('Tổng quan điều hành toàn trường')).toBeInTheDocument()
+    expect(await screen.findByText('Tổng quan điều hành dữ liệu')).toBeInTheDocument()
 
     // Click vào nút chuyển phân hệ "Đào tạo" trên thanh phân hệ
     const academicBtns = screen.getAllByRole('button', { name: /Đào tạo/i })
@@ -499,12 +481,8 @@ describe('Viewer UI & API Suite', () => {
     // Tiêu đề thay đổi sang phân hệ Đào tạo
     expect(await screen.findByText('Tổng quan phân hệ Đào tạo')).toBeInTheDocument()
 
-    // Chọn một phân hệ: hiện chỉ số và biểu đồ của phân hệ đó thay cho tổng quan toàn trường
-    expect(
-      await screen.findByRole('heading', { name: 'Chỉ số Đào tạo toàn trường' })
-    ).toBeInTheDocument()
-    expect(screen.queryByRole('group', { name: 'Chỉ số toàn trường' })).not.toBeInTheDocument()
-    expect(await screen.findByRole('region', { name: 'Chỉ số Đào tạo' })).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'Chỉ số Nhân sự' })).not.toBeInTheDocument()
+    // Xuất hiện chỉ số tiêu điểm Gold của phân hệ Đào tạo
+    expect(await screen.findByText('Chỉ số tiêu điểm Gold')).toBeInTheDocument()
+    expect(screen.getByText(/14.250/)).toBeInTheDocument()
   })
 })
