@@ -51,7 +51,6 @@ import { cn } from '@/lib/utils'
 
 import { StaffContextGate } from './staff-context-gate'
 import {
-  AlertButton,
   AlertList,
   Conclusion,
   Kpi,
@@ -120,8 +119,7 @@ function GradesWorkspace() {
               data!,
               (workboard.data?.open_failures ?? []).filter(
                 (f) => f.dataset_id === data!.grades_dataset_id
-              ),
-              upload
+              )
             )}
           />
           {data!.semesters.length > 1 && (
@@ -151,8 +149,7 @@ function GradesWorkspace() {
 
 function gradeAlerts(
   data: GradeSummary,
-  failures: { job_id: number; file_name: string; error_text: string }[],
-  upload: string
+  failures: { job_id: number; file_name: string; error_text: string }[]
 ): Alert[] {
   return [
     ...failures.map((f) => ({
@@ -163,19 +160,15 @@ function gradeAlerts(
         </>
       ),
       buttons: (
-        <>
-          <a className={RED_LINK} href={`/staff/files/${f.job_id}?tab=errors`}>
-            Xem lỗi
-          </a>
-          <AlertButton href={upload}>Nạp lại</AlertButton>
-        </>
+        <a className={RED_LINK} href={`/staff/files/${f.job_id}?tab=errors`}>
+          Xem lỗi
+        </a>
       ),
     })),
     ...data.gaps.map((gap) => ({
       key: gap.key,
       text: gap.text,
       action: gap.action,
-      buttons: <AlertButton href={upload}>Nạp lại tệp điểm</AlertButton>,
     })),
   ]
 }
@@ -428,7 +421,9 @@ function ChartRow({
               <ChevronRight className="mt-0.5 size-3.5 shrink-0 text-slate-400" />
             ))}
           <div className="min-w-0">
-            <p className={cn('break-words text-[#172033]', strong ? 'font-semibold' : 'font-medium')}>
+            <p
+              className={cn('break-words text-[#172033]', strong ? 'font-semibold' : 'font-medium')}
+            >
               {title}
             </p>
             {code && <p className="font-mono text-xs text-slate-500">{code}</p>}

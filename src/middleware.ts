@@ -42,15 +42,11 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL(defaultHome, request.url))
   }
 
-  // Kiểm tra quyền truy cập các tuyến theo tiền tố vai trò
-  if (
-    pathname === '/viewer/ask' ||
-    pathname.startsWith('/viewer/ask/') ||
-    pathname === '/viewer/history' ||
-    pathname.startsWith('/viewer/history/')
-  ) {
-    return NextResponse.redirect(new URL('/viewer', request.url))
+  // Ban Giám hiệu không dùng trang lịch sử truy vấn; lịch sử chat đã có ngay trong Hỏi AI.
+  if (pathname === '/viewer/history' || pathname.startsWith('/viewer/history/')) {
+    return NextResponse.redirect(new URL('/viewer/ask', request.url))
   }
+  // Kiểm tra quyền truy cập các tuyến theo tiền tố vai trò
   if (!hasAccessToRoute(canonicalPathname, userRoles)) {
     return NextResponse.redirect(new URL(defaultHome, request.url))
   }

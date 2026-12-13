@@ -123,10 +123,7 @@ describe('AcademicStructureView (trang Sinh viên)', () => {
     expect(await screen.findByTestId('student-gaps')).toHaveTextContent(
       '100/100 sinh viên chưa xếp lớp sinh hoạt'
     )
-    expect(screen.getByRole('link', { name: 'Nạp lại bộ Sinh viên' })).toHaveAttribute(
-      'href',
-      '/staff/upload?dataset_id=14'
-    )
+    expect(screen.queryByRole('link', { name: 'Nạp lại bộ Sinh viên' })).not.toBeInTheDocument()
     const table = await screen.findByTestId('student-table')
     expect(within(table).getByText('Chưa xếp lớp')).toBeInTheDocument()
     expect(within(table).getByText('Đang học')).toBeInTheDocument()

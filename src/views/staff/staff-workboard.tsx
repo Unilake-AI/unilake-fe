@@ -259,10 +259,7 @@ export function buildTasks(data: StaffWorkboard): Task[] {
           : 'Bộ này chưa có dữ liệu nào trong hệ thống.'
       }`,
       action: f.action,
-      links: [
-        { label: 'Nạp lại', href: uploadHref(f.dataset_id) },
-        { label: 'Xem lỗi', href: `/staff/files/${f.job_id}?tab=errors` },
-      ],
+      links: [{ label: 'Xem lỗi', href: `/staff/files/${f.job_id}?tab=errors` }],
       bad: true,
     })
   }

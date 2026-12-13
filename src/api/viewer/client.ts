@@ -1,4 +1,5 @@
 import { http } from '@/api/http'
+import type { DomainName, ManagerDashboardResponse } from '@/api/manager/analytics'
 
 export type DomainStatus = 'NO_DATA' | 'PENDING' | 'PARTIAL' | 'READY'
 
@@ -130,7 +131,9 @@ export interface ViewerIssueFilters {
 export interface ViewerIssueItem {
   issue_id: string
   dataset_id: number
+  dataset_name?: string | null
   department_id: number
+  department_name?: string | null
   domain: string
   status: 'ASSIGNED' | 'PENDING_VERIFICATION' | 'VERIFIED'
   created_at: string
@@ -167,3 +170,15 @@ export const API_ViewerQualityOverview = async () =>
 
 export const API_ViewerQualityIssues = async (params?: ViewerIssueFilters) =>
   (await http.get<ViewerPage<ViewerIssueItem>>('/viewer/quality/issues', { params })).data
+
+/** Chỉ số nghiệp vụ toàn trường của một phân hệ, cùng định dạng với dashboard trưởng phòng. */
+export const API_ViewerDomainDashboard = async (
+  domain: DomainName,
+  params?: Record<string, string | number>
+) =>
+  (
+    await http.get<ManagerDashboardResponse>(
+      `/viewer/domains/${encodeURIComponent(domain)}/dashboard`,
+      { params }
+    )
+  ).data

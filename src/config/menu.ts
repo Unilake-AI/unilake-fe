@@ -129,12 +129,17 @@ export const ROLE_MENUS: Record<RoleWorkspace, MenuGroup[]> = {
         { title: 'Dashboard theo phân hệ', href: '/viewer/dashboards', iconName: 'BarChart3' },
       ],
     },
+    {
+      groupTitle: 'HỖ TRỢ PHÂN TÍCH',
+      items: [{ title: 'Hỏi AI', href: '/viewer/ask', iconName: 'Bot' }],
+    },
   ],
 }
 
 export const ASK_AI_PATHS: Partial<Record<RoleWorkspace, string>> = {
   MANAGER: '/manager/ai',
   STAFF: '/staff/ask',
+  VIEWER: '/viewer/ask',
 }
 
 export function getMenuItemsForRole(role: RoleCode): MenuItem[] {

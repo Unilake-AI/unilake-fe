@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { http } from '@/api/http'
@@ -194,6 +194,103 @@ const mockDatasetDetail = {
   ],
 }
 
+const metric = (metric_key: string, business_label: string, value: number, unit_label = '') => ({
+  metric_key,
+  business_label,
+  business_definition: `Định nghĩa ${business_label}`,
+  counting_unit: '',
+  unit_label,
+  data_source: '',
+  aggregation_formula: '',
+  supported_filters: [],
+  required_permissions: [],
+  value,
+  availability_status: 'AVAILABLE',
+})
+
+const mockDashboards: Record<string, unknown> = {
+  admissions: {
+    domain: 'admissions',
+    dataset_id: null,
+    data_freshness: '2026-11-18T10:00:00Z',
+    filters: [],
+    metrics: [
+      metric('total_applications', 'Hồ sơ xét tuyển', 180, 'hồ sơ'),
+      metric('admitted_count', 'Trúng tuyển', 87, 'hồ sơ'),
+      metric('confirmed_count', 'Xác nhận nhập học', 54, 'hồ sơ'),
+      metric('acceptance_rate', 'Tỷ lệ trúng tuyển', 63.97, '%'),
+    ],
+    charts: [],
+    selected_year: '2026-2027',
+    admission_years: [
+      { year_label: '2025-2026', applications: 175, decided: 175, admitted: 113, confirmed: 85 },
+      { year_label: '2026-2027', applications: 180, decided: 136, admitted: 87, confirmed: 54 },
+    ],
+  },
+  academic: {
+    domain: 'academic',
+    dataset_id: null,
+    data_freshness: '2026-11-18T10:00:00Z',
+    filters: [
+      {
+        key: 'academic_year',
+        label: 'Năm học',
+        options: [{ value: '2025-2026', label: '2025-2026' }],
+      },
+    ],
+    metrics: [
+      metric('active_students', 'Sinh viên đang học', 4321, 'sinh viên'),
+      metric('total_classes', 'Lớp học phần', 24, 'lớp'),
+      metric('pass_rate', 'Tỷ lệ học phần đạt', 91.5, '%'),
+      metric('grade_completion_rate', 'Tiến độ có kết quả', 100, '%'),
+      metric('total_programs', 'Chương trình đào tạo', 28, 'chương trình'),
+    ],
+    charts: [
+      {
+        chart_id: 'students_by_faculty',
+        label: 'Sinh viên theo khoa',
+        counting_unit: '',
+        unit_label: 'sinh viên',
+        data_source: '',
+        items: [{ key: 'CNTT', label: 'Khoa CNTT', value: 2000 }],
+      },
+    ],
+  },
+  hr: {
+    domain: 'hr',
+    dataset_id: null,
+    data_freshness: '2026-11-17T08:00:00Z',
+    filters: [],
+    metrics: [
+      metric('active_employees', 'Nhân sự đang công tác', 95, 'người'),
+      metric('total_lecturers', 'Giảng viên', 37, 'người'),
+      metric('unique_employees', 'Tổng nhân sự', 115, 'người'),
+      metric('total_departments', 'Đơn vị công tác', 3, 'đơn vị'),
+    ],
+    charts: [
+      {
+        chart_id: 'employees_by_department',
+        label: 'Nhân sự theo đơn vị hiện hành',
+        counting_unit: '',
+        unit_label: 'người',
+        data_source: '',
+        items: [{ key: 'PDT', label: 'Phòng Đào tạo', value: 50 }],
+      },
+      {
+        chart_id: 'lecturers_by_academic_degree',
+        label: 'Phân bố học vị giảng viên',
+        counting_unit: '',
+        unit_label: 'giảng viên',
+        data_source: '',
+        items: [
+          { key: 'PHD', label: 'Ph.D.', value: 27 },
+          { key: 'MSC', label: 'M.Sc.', value: 10 },
+        ],
+      },
+    ],
+  },
+}
+
 function setupAdapter() {
   const calls: InternalAxiosRequestConfig[] = []
   http.defaults.adapter = (config) => {
@@ -205,6 +302,7 @@ function setupAdapter() {
     else if (url === '/viewer/overview') data = mockOverview
     else if (url === '/viewer/quality/overview') data = mockQualityOverview
     else if (url === '/viewer/quality/issues') data = mockIssues
+    else if (url.endsWith('/dashboard')) data = mockDashboards[url.split('/')[3] ?? '']
     else if (url.includes('/viewer/domains/academic/overview')) data = mockDomainOverviewAcademic
     else if (url.includes('/viewer/domains/academic/analytics')) data = mockDomainAnalytics
     else if (url === '/viewer/datasets') data = mockDatasets
@@ -256,7 +354,7 @@ describe('Viewer UI & API Suite', () => {
     expect(calls.some((c) => c.url === '/viewer/quality/issues')).toBe(true)
   })
 
-  it('hiển thị dashboard theo phân hệ, highlight_metric và xem chi tiết dataset', async () => {
+  it('hiển thị chỉ số nghiệp vụ toàn trường của phân hệ và xem chi tiết dataset', async () => {
     const calls = setupAdapter()
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
@@ -267,15 +365,31 @@ describe('Viewer UI & API Suite', () => {
     )
 
     // Tiêu đề phân hệ
-    expect(await screen.findByText('Phân tích dữ liệu Đào tạo')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Dashboard Đào tạo' })).toBeInTheDocument()
 
-    // Highlight metric
-    expect(await screen.findByText(/14.250/)).toBeInTheDocument()
+    // Chỉ số nghiệp vụ, chỉ số phụ, biểu đồ và bộ lọc lấy từ API toàn trường
+    expect(await screen.findByText('4.321')).toBeInTheDocument()
+    expect(screen.getByText('Chương trình đào tạo')).toBeInTheDocument()
+    expect(screen.getByText('Sinh viên theo khoa')).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('combobox', { name: 'Năm học' }), {
+      target: { value: '2025-2026' },
+    })
+    await waitFor(() =>
+      expect(calls).toContainEqual(
+        expect.objectContaining({
+          url: '/viewer/domains/academic/dashboard',
+          params: { academic_year: '2025-2026' },
+        })
+      )
+    )
+    // Số bản ghi kỹ thuật không còn được gọi là "chỉ số nổi bật"
+    expect(screen.queryByText(/Chỉ số nổi bật/)).not.toBeInTheDocument()
 
     // Analytics data
     expect(await screen.findByText('Chương trình · Chính quy')).toBeInTheDocument()
     expect(screen.getByText('12.500')).toBeInTheDocument()
-    expect(screen.getByText('0')).toBeInTheDocument()
+    const emptyGroup = screen.getByText('Chương trình · Chất lượng cao').closest('tr, li')!
+    expect(within(emptyGroup as HTMLElement).getByText('0')).toBeInTheDocument()
     expect(calls.find((c) => c.url?.endsWith('/analytics'))?.params.entity).toBeUndefined()
 
     // Metadata dataset
@@ -306,9 +420,7 @@ describe('Viewer UI & API Suite', () => {
           </DomainProvider>
         </QueryClientProvider>
       )
-      expect(
-        await screen.findByRole('heading', { name: 'Phân tích dữ liệu Đào tạo' })
-      ).toBeInTheDocument()
+      expect(await screen.findByRole('heading', { name: 'Dashboard Đào tạo' })).toBeInTheDocument()
       const metric = screen.getByRole('combobox', { name: 'Chỉ số' })
       expect(
         await screen.findByRole('option', { name: 'Theo chương trình đào tạo' })

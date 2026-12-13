@@ -36,10 +36,7 @@ export function uploadTodos(board: StaffWorkboard): Todo[] {
     tone: 'red',
     title: `${f.file_name} nạp không thành công`,
     detail: `${f.dataset_name} · ${f.error_text}`,
-    actions: [
-      { label: 'Xem lỗi', href: `/staff/files/${f.job_id}?tab=errors` },
-      { label: 'Nạp lại', href: `/staff/upload?dataset_id=${f.dataset_id}` },
-    ],
+    actions: [{ label: 'Xem lỗi', href: `/staff/files/${f.job_id}?tab=errors` }],
   }))
   const failing = new Set(board.open_failures.map((f) => f.dataset_id))
   for (const d of board.datasets) {
