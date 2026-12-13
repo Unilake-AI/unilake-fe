@@ -8,6 +8,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, Search, Upload, Users } from 'lucide-react'
 
 import { http } from '@/api/http'
+import { API_GetStaffDashboard } from '@/api/staff/dashboard'
 import {
   Button,
   Card,
@@ -19,43 +20,40 @@ import {
   formatNumber,
 } from '@/components/page/page-parts'
 
-import {
-  formatDateDDMMYYYY,
-  getAdmissionStatusMeta,
-  getEnrollmentMeta,
-  str,
-} from './admissions-helpers'
+import { getAdmissionStatusMeta, getEnrollmentMeta, str } from './admissions-helpers'
 import { StaffContextGate } from './staff-context-gate'
 
 import type { AdmissionsPage, AdmissionsRow } from './admissions-helpers'
 
-function formatGender(raw: unknown) {
-  const code = str(raw).trim().toUpperCase()
-  if (code === 'NAM' || code === 'M' || code === 'MALE') return 'Nam'
-  if (code === 'NU' || code === 'NỮ' || code === 'F' || code === 'FEMALE') return 'Nữ'
-  return str(raw) || '—'
-}
+// API Hồ sơ thí sinh của Staff chỉ trả mã, họ tên, trường THPT, tỉnh/thành. Ngày sinh, giới
+// tính, CCCD và liên hệ là dữ liệu cá nhân được backend cố ý không trả, nên không hiển thị ở đây.
 
 function ApplicantDetailView({
   applicant,
+  datasetId,
   onBack,
 }: {
   applicant: AdmissionsRow
+  datasetId: number
   onBack: () => void
 }) {
   const code = str(applicant.applicant_code)
   const fullName = str(applicant.full_name || applicant.name)
 
   const applications = useQuery({
-    queryKey: ['admissions-applicant-applications', code],
+    queryKey: ['admissions-applicant-applications', datasetId, code],
     enabled: Boolean(code),
     retry: false,
-    queryFn: async () =>
-      (
+    // Backend không có bộ lọc applicant_code; mã thí sinh được tìm qua `search`, rồi giữ đúng
+    // các hồ sơ của thí sinh này (search còn khớp các cột chữ khác).
+    queryFn: async () => {
+      const page = (
         await http.get<AdmissionsPage>('/staff/business/admissions/applications', {
-          params: { limit: 50, applicant_code: code },
+          params: { limit: 50, dataset_id: datasetId, search: code },
         })
-      ).data,
+      ).data
+      return { ...page, items: page.items.filter((row) => str(row.applicant_code) === code) }
+    },
   })
 
   return (
@@ -80,26 +78,12 @@ function ApplicantDetailView({
             <p className="mt-1 text-sm font-semibold text-[#172033]">{fullName || '—'}</p>
           </div>
           <div>
-            <p className="text-xs font-medium text-slate-500">Ngày sinh</p>
-            <p className="mt-1 text-sm text-[#172033]">
-              {formatDateDDMMYYYY(applicant.birth_date ?? applicant.date_of_birth)}
-            </p>
+            <p className="text-xs font-medium text-slate-500">Trường THPT</p>
+            <p className="mt-1 text-sm text-[#172033]">{str(applicant.high_school_name) || '—'}</p>
           </div>
           <div>
-            <p className="text-xs font-medium text-slate-500">Giới tính</p>
-            <p className="mt-1 text-sm text-[#172033]">{formatGender(applicant.gender)}</p>
-          </div>
-          <div>
-            <p className="text-xs font-medium text-slate-500">CCCD</p>
-            <p className="mt-1 font-mono text-sm text-[#172033]">
-              {str(applicant.national_id || applicant.citizen_id) || '—'}
-            </p>
-          </div>
-          <div>
-            <p className="text-xs font-medium text-slate-500">Liên hệ</p>
-            <p className="mt-1 text-sm text-[#172033]">
-              {str(applicant.phone || applicant.phone_number || applicant.email) || '—'}
-            </p>
+            <p className="text-xs font-medium text-slate-500">Tỉnh/thành</p>
+            <p className="mt-1 text-sm text-[#172033]">{str(applicant.province) || '—'}</p>
           </div>
         </div>
       </Card>
@@ -133,14 +117,13 @@ function ApplicantDetailView({
                   const enrollMeta = getEnrollmentMeta(row)
                   return (
                     <tr key={str(row.admission_id || idx)}>
-                      <td className="px-4 py-2.5 text-slate-700">
-                        {str(row.year_label) || '—'}
-                      </td>
+                      <td className="px-4 py-2.5 text-slate-700">{str(row.year_label) || '—'}</td>
                       <td className="px-3 py-2.5 font-medium text-[#172033]">
                         {str(row.major_name || row.major_code) || '—'}
                       </td>
                       <td className="px-3 py-2.5 text-slate-600">
-                        {str(row.admission_method_name || row.method_name || row.method_code) || '—'}
+                        {str(row.admission_method_name || row.method_name || row.method_code) ||
+                          '—'}
                       </td>
                       <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">
                         {str(row.admission_score || row.total_score) || '—'}
@@ -169,25 +152,36 @@ function ApplicantsWorkspace() {
   const [activeApplicant, setActiveApplicant] = useState<AdmissionsRow | null>(null)
   const limit = 25
 
+  // Hồ sơ thí sinh được đọc theo bộ dữ liệu Tuyển sinh; backend trả 404 nếu thiếu dataset_id.
+  const admissionsDashboard = useQuery({
+    queryKey: ['admissions-enrollment-dashboard-meta'],
+    retry: false,
+    staleTime: 60_000,
+    queryFn: () => API_GetStaffDashboard('admissions', {}),
+  })
+  const datasetId = admissionsDashboard.data?.dataset_id ?? null
+
   const query = useQuery({
-    queryKey: ['admissions-applicants-list', search, offset],
-    enabled: !activeApplicant,
+    queryKey: ['admissions-applicants-list', datasetId, search, offset],
+    enabled: !activeApplicant && datasetId !== null,
     queryFn: async () =>
       (
         await http.get<AdmissionsPage>('/staff/business/admissions/applicants', {
           params: {
             limit,
             offset,
+            dataset_id: datasetId,
             ...(search.trim() ? { search: search.trim() } : {}),
           },
         })
       ).data,
   })
 
-  if (activeApplicant) {
+  if (activeApplicant && datasetId !== null) {
     return (
       <ApplicantDetailView
         applicant={activeApplicant}
+        datasetId={datasetId}
         onBack={() => setActiveApplicant(null)}
       />
     )
@@ -201,7 +195,7 @@ function ApplicantsWorkspace() {
       <PageHeader
         icon={<Users />}
         title="Hồ sơ thí sinh"
-        subtitle="Tra cứu thông tin thí sinh đăng ký dự tuyển."
+        description="Tra cứu thông tin thí sinh đăng ký dự tuyển."
         actions={
           <Link
             href="/staff/upload?domain=admissions"
@@ -223,13 +217,22 @@ function ApplicantsWorkspace() {
               setSearch(e.target.value)
               setOffset(0)
             }}
-            placeholder="Tìm theo mã thí sinh, họ tên, CCCD…"
+            placeholder="Tìm theo mã thí sinh, họ tên, trường THPT, tỉnh/thành…"
             aria-label="Tìm kiếm thí sinh"
             className="h-9 w-full rounded-lg border border-slate-300 bg-white pl-8 pr-3 text-sm focus:border-[#BE123C] focus:outline-none"
           />
         </div>
 
-        {query.isPending ? (
+        {admissionsDashboard.isPending ? (
+          <LoadingState label="Đang tải danh sách thí sinh…" />
+        ) : admissionsDashboard.isError ? (
+          <ErrorState
+            message="Không thể xác định bộ dữ liệu Tuyển sinh."
+            onRetry={() => void admissionsDashboard.refetch()}
+          />
+        ) : datasetId === null ? (
+          <EmptyState title="Chưa có bộ dữ liệu Tuyển sinh để tra cứu thí sinh" />
+        ) : query.isPending ? (
           <LoadingState label="Đang tải danh sách thí sinh…" />
         ) : query.isError ? (
           <ErrorState
@@ -245,10 +248,8 @@ function ApplicantsWorkspace() {
                 <tr>
                   <th className="py-2.5 pr-4">Mã thí sinh</th>
                   <th className="px-3 py-2.5">Họ và tên</th>
-                  <th className="px-3 py-2.5">Ngày sinh</th>
-                  <th className="px-3 py-2.5">Giới tính</th>
-                  <th className="px-3 py-2.5">CCCD</th>
-                  <th className="py-2.5 pl-3">Liên hệ</th>
+                  <th className="px-3 py-2.5">Trường THPT</th>
+                  <th className="py-2.5 pl-3">Tỉnh/thành</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -269,16 +270,10 @@ function ApplicantsWorkspace() {
                       <td className="px-3 py-2.5 font-medium text-[#172033]">
                         {str(row.full_name || row.name) || '—'}
                       </td>
-                      <td className="px-3 py-2.5 tabular-nums text-slate-600">
-                        {formatDateDDMMYYYY(row.birth_date ?? row.date_of_birth)}
+                      <td className="px-3 py-2.5 text-slate-600">
+                        {str(row.high_school_name) || '—'}
                       </td>
-                      <td className="px-3 py-2.5 text-slate-600">{formatGender(row.gender)}</td>
-                      <td className="px-3 py-2.5 font-mono text-xs text-slate-600">
-                        {str(row.national_id || row.citizen_id) || '—'}
-                      </td>
-                      <td className="py-2.5 pl-3 text-slate-600">
-                        {str(row.phone || row.phone_number || row.email) || '—'}
-                      </td>
+                      <td className="py-2.5 pl-3 text-slate-600">{str(row.province) || '—'}</td>
                     </tr>
                   )
                 })}
