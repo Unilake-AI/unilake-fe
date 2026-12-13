@@ -30,10 +30,10 @@ import { ROLE_DEFINITIONS, getWorkspaceForRole } from '@/config/roles'
 import type { AppShellProps } from '@/types/layout/app-shell'
 import type { RoleWorkspace } from '@/types/roles'
 
-import { DomainSelector } from './domain-selector'
 import { ManagerWorkspaceLayout } from './manager-workspace-layout'
 import { StaffWorkspaceLayout } from './staff-workspace-layout'
 import { WorkspaceShell } from './workspace-shell'
+
 import type { WorkspaceNavGroup } from './workspace-shell'
 
 const ICON_BY_NAME: Record<string, ComponentType<{ className?: string }>> = {
@@ -103,12 +103,8 @@ export function AppShell({ role, children, showSkipLink = true }: AppShellProps)
   const definition = ROLE_DEFINITIONS[role]
   const groups = mapMenuGroups(workspace)
   const showNotifications = workspace !== 'VIEWER' && workspace !== 'ADMIN'
-  const headerActions =
-    workspace === 'VIEWER' ? (
-      <div className="w-44 rounded-lg border border-slate-200 bg-white sm:w-52">
-        <DomainSelector />
-      </div>
-    ) : undefined
+  // Ban Giám hiệu chọn phân hệ ngay trên từng trang, nên thanh trên cùng không cần ô chọn riêng.
+  const headerActions = undefined
 
   return (
     <WorkspaceShell

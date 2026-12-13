@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 
 import { useQuery } from '@tanstack/react-query'
-import { BarChart3, Clock, Filter, Info, Sparkles, Table as TableIcon } from 'lucide-react'
+import { BarChart3, Clock, Filter, Info, Table as TableIcon } from 'lucide-react'
 
 import { getApiErrorMessage } from '@/api/http'
 import {
@@ -31,6 +31,7 @@ import { useDomain } from '@/hooks/use-domain'
 import { cn } from '@/lib/utils'
 import { label } from '@/views/manager/report-parts'
 
+import { DomainBusinessSection } from './viewer-business'
 import { viewerDatasetLabel, viewerEntityLabel } from './viewer-business-labels'
 import {
   DomainStatusBadge,
@@ -224,8 +225,8 @@ function ViewerDomainsWorkspace({ context: _context }: { context: ViewerContext 
       <PageHeader
         icon={<BarChart3 />}
         breadcrumb={['Điều hành', 'Dashboard theo phân hệ', labelDomain(selectedDomain)]}
-        title={`Phân tích dữ liệu ${labelDomain(selectedDomain)}`}
-        description="Khai thác và giám sát các chỉ số Gold, metadata bộ dữ liệu và tiến độ xử lý dữ liệu."
+        title={`Dashboard ${labelDomain(selectedDomain)}`}
+        description="Chỉ số nghiệp vụ toàn trường, kèm thống kê theo bộ dữ liệu và danh mục dữ liệu nguồn."
       />
 
       {/* Domain Navigation Tabs */}
@@ -250,6 +251,9 @@ function ViewerDomainsWorkspace({ context: _context }: { context: ViewerContext 
         })}
       </div>
 
+      {/* Chỉ số nghiệp vụ toàn trường của phân hệ */}
+      <DomainBusinessSection key={selectedDomain} domain={selectedDomain} />
+
       {/* Domain Overview Card */}
       {domainOverviewQuery.isPending ? (
         <LoadingState label="Đang tải thông tin phân hệ…" />
@@ -273,27 +277,11 @@ function ViewerDomainsWorkspace({ context: _context }: { context: ViewerContext 
                 <Clock className="size-3.5 text-slate-400" />
                 <span>
                   {domainOverview.last_published_at
-                    ? `Công bố Gold gần nhất: ${formatDateTime(domainOverview.last_published_at)}`
-                    : 'Chưa có mốc công bố Gold'}
+                    ? `Dữ liệu công bố gần nhất: ${formatDateTime(domainOverview.last_published_at)}`
+                    : 'Chưa có mốc công bố dữ liệu'}
                 </span>
               </div>
             </div>
-
-            {/* Highlight Metric nếu có */}
-            {domainOverview.highlight_metric && (
-              <div className="flex items-center gap-3 rounded-lg border border-emerald-100 bg-emerald-50/70 px-4 py-2.5">
-                <Sparkles className="size-5 text-emerald-600" />
-                <div>
-                  <p className="text-xs font-medium uppercase tracking-wider text-emerald-700">
-                    Chỉ số nổi bật ({viewerEntityLabel(domainOverview.highlight_metric.entity)})
-                  </p>
-                  <p className="text-xl font-bold tabular-nums text-emerald-900">
-                    {numberFormat(domainOverview.highlight_metric.value)}{' '}
-                    <span className="text-xs font-normal text-emerald-700">bản ghi</span>
-                  </p>
-                </div>
-              </div>
-            )}
           </div>
 
           {/* Thông báo trạng thái nếu không READY */}
@@ -311,8 +299,8 @@ function ViewerDomainsWorkspace({ context: _context }: { context: ViewerContext 
 
       {/* Analytics Section */}
       <Card
-        title={`Thống kê chỉ số Gold (${labelDomain(selectedDomain)})`}
-        subtitle="Dữ liệu tổng hợp từ các pipeline Gold hiện hành."
+        title={`Thống kê theo bộ dữ liệu (${labelDomain(selectedDomain)})`}
+        subtitle="Số bản ghi và chỉ số đã công bố của từng bộ dữ liệu, dùng khi cần đối chiếu nguồn."
       >
         {/* Filter Controls */}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">

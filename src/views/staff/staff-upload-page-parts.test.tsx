@@ -70,10 +70,8 @@ describe('uploadTodos', () => {
       'Khung chương trình chưa có dữ liệu',
       'Học phần đã 45 ngày chưa cập nhật',
     ])
-    expect(todos[0]?.actions.map((a) => a.href)).toEqual([
-      '/staff/files/7?tab=errors',
-      '/staff/upload?dataset_id=20',
-    ])
+    // Tệp lỗi chỉ còn nút Xem lỗi; nạp lại không đi qua yêu cầu sửa dữ liệu nên đã bỏ.
+    expect(todos[0]?.actions.map((a) => a.href)).toEqual(['/staff/files/7?tab=errors'])
   })
 
   it('không có việc thì trả về rỗng', () => {

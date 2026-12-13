@@ -140,7 +140,9 @@ describe('AdmissionsDashboard', () => {
               key: 'admission_progress',
               label: 'Tiến độ hồ sơ xét tuyển',
               unit: 'hồ sơ',
-              points: [{ label: 'APPLIED', value: 15, drilldown: { entity: 'applications', params: {} } }],
+              points: [
+                { label: 'APPLIED', value: 15, drilldown: { entity: 'applications', params: {} } },
+              ],
             },
             {
               key: 'final_results',
@@ -246,7 +248,9 @@ describe('AdmissionsDashboard', () => {
               key: 'admission_progress',
               label: 'Tiến độ hồ sơ xét tuyển',
               unit: 'hồ sơ',
-              points: [{ label: 'APPLIED', value: 20, drilldown: { entity: 'applications', params: {} } }],
+              points: [
+                { label: 'APPLIED', value: 20, drilldown: { entity: 'applications', params: {} } },
+              ],
             },
             {
               key: 'final_results',
@@ -275,7 +279,9 @@ describe('AdmissionsDashboard', () => {
     const { client } = renderDashboard()
     try {
       expect(await screen.findByText('20 hồ sơ chưa có kết quả cuối.')).toBeInTheDocument()
-      expect(await screen.findByText('Chưa có số liệu phân bổ hồ sơ theo ngành.')).toBeInTheDocument()
+      expect(
+        await screen.findByText('Chưa có số liệu phân bổ hồ sơ theo ngành.')
+      ).toBeInTheDocument()
       expect(screen.getByText('Chưa có số liệu theo phương thức xét tuyển.')).toBeInTheDocument()
       expect(screen.queryByText('Kết quả xét tuyển đã chốt')).not.toBeInTheDocument()
       expect(screen.queryByText('Xác nhận của hồ sơ trúng tuyển')).not.toBeInTheDocument()
@@ -327,10 +333,14 @@ describe('AdmissionsDashboard', () => {
     const { client } = renderDashboard()
     try {
       expect(
-        await screen.findByText('Dữ liệu vượt quá 100 hồ sơ; API chưa trả thống kê tổng hợp theo ngành.')
+        await screen.findByText(
+          'Dữ liệu vượt quá 100 hồ sơ; API chưa trả thống kê tổng hợp theo ngành.'
+        )
       ).toBeInTheDocument()
       expect(
-        screen.getByText('Dữ liệu vượt quá 100 hồ sơ; API chưa trả thống kê theo phương thức xét tuyển.')
+        screen.getByText(
+          'Dữ liệu vượt quá 100 hồ sơ; API chưa trả thống kê theo phương thức xét tuyển.'
+        )
       ).toBeInTheDocument()
     } finally {
       client.clear()

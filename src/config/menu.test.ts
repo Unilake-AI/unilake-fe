@@ -61,9 +61,9 @@ describe('ROLE_MENUS', () => {
     ])
   })
 
-  it('menu Staff và Manager có Hỏi AI, Viewer có các dashboard', () => {
+  it('menu Staff, Manager và Viewer có Hỏi AI, Viewer có các dashboard', () => {
     expect(ASK_AI_PATHS.ADMIN).toBeUndefined()
-    expect(ASK_AI_PATHS.VIEWER).toBeUndefined()
+    expect(ASK_AI_PATHS.VIEWER).toBe('/viewer/ask')
     expect(ASK_AI_PATHS.STAFF).toBe('/staff/ask')
     for (const [workspace, href] of Object.entries(ASK_AI_PATHS)) {
       const hrefs = ROLE_MENUS[workspace as keyof typeof ROLE_MENUS].flatMap((g) =>
@@ -75,6 +75,7 @@ describe('ROLE_MENUS', () => {
       '/viewer',
       '/viewer/dashboards',
     ])
+    expect(ROLE_MENUS.VIEWER[1]?.items.map((item) => item.href)).toEqual(['/viewer/ask'])
     expect(ROLE_MENUS.STAFF[0]?.items.map((item) => item.href)).toEqual([
       '/staff',
       '/staff/ingestion',

@@ -175,7 +175,14 @@ describe('HR Staff Business Workspace', () => {
           checks: [],
         },
         'get /staff/business/hr/positions': {
-          items: [{ position_code: 'TP', position_name: 'Trưởng phòng', position_level: 'Quản lý', status: 'ACTIVE' }],
+          items: [
+            {
+              position_code: 'TP',
+              position_name: 'Trưởng phòng',
+              position_level: 'Quản lý',
+              status: 'ACTIVE',
+            },
+          ],
           total: 1,
         },
         'get /staff/business/hr/employee-qualifications': {

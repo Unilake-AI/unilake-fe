@@ -101,10 +101,11 @@ describe('StaffWorkboardView', () => {
     )
 
     const failure = screen.getByTestId('task-failure-94')
-    expect(within(failure).getByRole('link', { name: 'Nạp lại' })).toHaveAttribute(
+    expect(within(failure).getByRole('link', { name: 'Xem lỗi' })).toHaveAttribute(
       'href',
-      '/staff/upload?dataset_id=7'
+      '/staff/files/94?tab=errors'
     )
+    expect(within(failure).queryByRole('link', { name: 'Nạp lại' })).not.toBeInTheDocument()
     expect(within(failure).getByText(/Báo quản trị viên kiểm tra/)).toBeInTheDocument()
 
     const table = screen.getByTestId('workboard-datasets')

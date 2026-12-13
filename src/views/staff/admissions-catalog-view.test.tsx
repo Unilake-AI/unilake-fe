@@ -115,12 +115,36 @@ describe('YearDetailView', () => {
               label: 'Hồ sơ theo ngành',
               unit: 'hồ sơ',
               points: [
-                { label: 'An toàn thông tin', value: 4, drilldown: { entity: 'applications', params: { major_code: 'ATTT' } } },
-                { label: 'Công nghệ thông tin', value: 4, drilldown: { entity: 'applications', params: { major_code: 'CNTT' } } },
-                { label: 'Khoa học máy tính', value: 3, drilldown: { entity: 'applications', params: { major_code: 'KHMT' } } },
-                { label: 'Kỹ thuật phần mềm', value: 3, drilldown: { entity: 'applications', params: { major_code: 'KTPM' } } },
-                { label: 'Marketing', value: 3, drilldown: { entity: 'applications', params: { major_code: 'MKT' } } },
-                { label: 'Kế toán', value: 3, drilldown: { entity: 'applications', params: { major_code: 'KT' } } },
+                {
+                  label: 'An toàn thông tin',
+                  value: 4,
+                  drilldown: { entity: 'applications', params: { major_code: 'ATTT' } },
+                },
+                {
+                  label: 'Công nghệ thông tin',
+                  value: 4,
+                  drilldown: { entity: 'applications', params: { major_code: 'CNTT' } },
+                },
+                {
+                  label: 'Khoa học máy tính',
+                  value: 3,
+                  drilldown: { entity: 'applications', params: { major_code: 'KHMT' } },
+                },
+                {
+                  label: 'Kỹ thuật phần mềm',
+                  value: 3,
+                  drilldown: { entity: 'applications', params: { major_code: 'KTPM' } },
+                },
+                {
+                  label: 'Marketing',
+                  value: 3,
+                  drilldown: { entity: 'applications', params: { major_code: 'MKT' } },
+                },
+                {
+                  label: 'Kế toán',
+                  value: 3,
+                  drilldown: { entity: 'applications', params: { major_code: 'KT' } },
+                },
               ],
             },
             {
@@ -128,8 +152,16 @@ describe('YearDetailView', () => {
               label: 'Hồ sơ theo phương thức',
               unit: 'hồ sơ',
               points: [
-                { label: 'Điểm thi THPT', value: 15, drilldown: { entity: 'applications', params: { admission_method_code: 'THPT' } } },
-                { label: 'Học bạ', value: 5, drilldown: { entity: 'applications', params: { admission_method_code: 'HB' } } },
+                {
+                  label: 'Điểm thi THPT',
+                  value: 15,
+                  drilldown: { entity: 'applications', params: { admission_method_code: 'THPT' } },
+                },
+                {
+                  label: 'Học bạ',
+                  value: 5,
+                  drilldown: { entity: 'applications', params: { admission_method_code: 'HB' } },
+                },
               ],
             },
           ],

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import { http } from '@/api/http'
@@ -125,7 +125,18 @@ const original = http.defaults.adapter
 afterEach(() => {
   http.defaults.adapter = original
   tabParam = 'errors'
+  errors = NO_ERRORS
 })
+
+const NO_ERRORS = {
+  failure: null,
+  total_rows: 0,
+  groups: [],
+  rows: [],
+  rows_truncated: false,
+  groups_partial: false,
+}
+let errors: unknown = NO_ERRORS
 
 function renderPage() {
   http.defaults.adapter = (config) => {
@@ -135,6 +146,7 @@ function renderPage() {
     if (url === '/ingestion/jobs/94') return respond(config, JOB)
     if (url === '/ingestion/jobs/94/business-import') return respond(config, REPORT)
     if (url === '/staff/workboard/academic') return respond(config, BOARD)
+    if (url === '/staff/files/academic/94/errors') return respond(config, errors)
     return Promise.reject(new Error(`Unexpected ${url}`))
   }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -146,7 +158,7 @@ function renderPage() {
   return client
 }
 
-it('tệp lỗi hệ thống: mở thẳng phần lỗi, nói rõ không cần sửa tệp, có nút nạp lại', async () => {
+it('tệp lỗi hệ thống: mở thẳng phần lỗi, nói rõ không cần sửa tệp, không còn nút nạp lại', async () => {
   const client = renderPage()
   expect(await screen.findByText(/Tệp không có lỗi dữ liệu/)).toBeVisible()
   expect(screen.getByText(/ở bước Kiểm tra dữ liệu nên 300 dòng chưa được lưu/)).toBeVisible()
@@ -154,10 +166,8 @@ it('tệp lỗi hệ thống: mở thẳng phần lỗi, nói rõ không cần s
   expect(why).toHaveTextContent('Bước Kiểm tra dữ liệu, lúc dựng cấu hình đọc tệp')
   expect(why).toHaveTextContent('4 lần nạp khác trong 7 ngày gặp cùng lỗi')
   expect(why).toHaveTextContent('nạp lại tệp này là được')
-  expect(screen.getByRole('link', { name: /Nạp lại tệp này/ })).toHaveAttribute(
-    'href',
-    '/staff/upload?dataset_id=20'
-  )
+  expect(screen.queryByRole('link', { name: /Nạp lại/ })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /Tải tệp gốc để sửa/ })).toBeVisible()
   expect(await screen.findByTestId('file-impact')).toHaveTextContent(
     'chưa có lần nạp thành công nào'
   )
@@ -169,5 +179,39 @@ it('tệp thất bại mở phần lỗi kể cả khi không có ?tab=errors', 
   tabParam = null
   const client = renderPage()
   expect(await screen.findByText(/Tệp không có lỗi dữ liệu/)).toBeVisible()
+  client.clear()
+})
+
+it('dòng bị giữ lại: hiện lỗi theo cột, từng dòng và đề xuất sửa', async () => {
+  const problem = {
+    code: 'REQUIRED_VALUE_MISSING',
+    column: 'Mã học phần',
+    label: 'Thiếu giá trị bắt buộc',
+    reason: 'Ô ở cột “Mã học phần” đang để trống nhưng đây là thông tin bắt buộc.',
+    suggestion: 'Điền giá trị cho cột “Mã học phần” ở các dòng được liệt kê.',
+  }
+  errors = {
+    ...NO_ERRORS,
+    total_rows: 2,
+    groups: [{ ...problem, count: 2, sample_rows: [4, 9] }],
+    rows: [
+      { row: 4, sheet: 'DangKy', locator: 'sheet:DangKy:row:4', problems: [problem] },
+      { row: 9, sheet: 'DangKy', locator: 'sheet:DangKy:row:9', problems: [problem] },
+    ],
+  }
+  const client = renderPage()
+  const details = await screen.findByTestId('file-error-details')
+  const groups = within(details).getByRole('list', { name: 'Lỗi theo loại' })
+  expect(groups).toHaveTextContent('Thiếu giá trị bắt buộc')
+  expect(groups).toHaveTextContent('Cột Mã học phần')
+  expect(groups).toHaveTextContent('Đề xuất sửa: Điền giá trị cho cột “Mã học phần”')
+  expect(groups).toHaveTextContent('Dòng trong tệp: 4, 9')
+  const table = within(details).getByRole('region', { name: 'Bảng dòng lỗi' })
+  expect(within(table).getByText('Dòng 4')).toBeInTheDocument()
+  expect(within(table).getAllByText('Trang DangKy')).toHaveLength(2)
+  expect(within(details).getByRole('link', { name: 'Mở yêu cầu sửa dữ liệu' })).toHaveAttribute(
+    'href',
+    '/staff/quality-issues'
+  )
   client.clear()
 })

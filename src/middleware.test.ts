@@ -32,12 +32,16 @@ describe('middleware phân quyền theo 9 role backend', () => {
     )
   })
 
-  it('không chấp nhận role cũ và không cho VIEWER mở Hỏi AI', () => {
+  it('không chấp nhận role cũ; VIEWER mở được Hỏi AI, lịch sử truy vấn chuyển về Hỏi AI', () => {
     expect(middleware(request('/manager', ['MANAGER'])).headers.get('location')).toBe(
       'http://localhost:3000/login'
     )
-    expect(middleware(request('/viewer/ask', ['VIEWER'])).headers.get('location')).toBe(
-      'http://localhost:3000/viewer'
+    expect(middleware(request('/viewer/ask', ['VIEWER'])).headers.get('location')).toBeNull()
+    expect(middleware(request('/viewer/history', ['VIEWER'])).headers.get('location')).toBe(
+      'http://localhost:3000/viewer/ask'
+    )
+    expect(middleware(request('/viewer/ask', ['HR_STAFF'])).headers.get('location')).toBe(
+      'http://localhost:3000/staff'
     )
   })
 

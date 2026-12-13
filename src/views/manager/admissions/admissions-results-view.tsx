@@ -211,7 +211,7 @@ function CutoffCard({ data }: { data: AdmissionInsights }) {
   const hasNow = rows.some((m) => m.min_admitted_score != null)
   return (
     <Card
-      title="Điểm trúng tuyển thấp nhất theo ngành"
+      title="Điểm trúng tuyển theo ngành"
       subtitle="Điểm của thí sinh trúng tuyển có điểm thấp nhất; ngành thay đổi nhiều nhất ở trên cùng"
     >
       {rows.length ? (

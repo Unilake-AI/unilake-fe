@@ -14,7 +14,6 @@ import {
   Database,
   Download,
   FileSpreadsheet,
-  Upload,
 } from 'lucide-react'
 
 import { http } from '@/api/http'
@@ -33,6 +32,7 @@ import { cn } from '@/lib/utils'
 import { StaffBusinessImportStatus } from './staff-business-import'
 import { StaffContextGate } from './staff-context-gate'
 import { displayUploadedAt, fileStatus } from './staff-file-details'
+import { StaffFileErrorDetails } from './staff-file-errors'
 
 import type { StaffFileDetail } from './staff-file-details'
 
@@ -235,28 +235,20 @@ function FileDetailWorkspace({ domain, jobId }: { domain: string; jobId: string 
                         rejected: jobData.rows_rejected ?? 0,
                       }}
                     />
-                    {failed && (
+                    {failed && file.can_download && (
                       <div className="flex flex-wrap gap-2">
-                        <Link
-                          href={`/staff/upload?dataset_id=${jobData.dataset_id}`}
-                          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#BE123C] px-3.5 text-sm font-semibold text-white hover:bg-[#9F1239]"
+                        <Button
+                          variant="outline"
+                          icon={<Download className="size-3.5" />}
+                          onClick={() => void handleDownload()}
                         >
-                          <Upload className="size-3.5" aria-hidden="true" />
-                          Nạp lại tệp này
-                        </Link>
-                        {file.can_download && (
-                          <Button
-                            variant="outline"
-                            icon={<Download className="size-3.5" />}
-                            onClick={() => void handleDownload()}
-                          >
-                            Tải tệp gốc
-                          </Button>
-                        )}
+                          Tải tệp gốc để sửa
+                        </Button>
                       </div>
                     )}
                   </div>
                 </Card>
+                <StaffFileErrorDetails domain={domain} jobId={jobId} showFailure={false} />
                 {failed && datasetInfo && (
                   <p className="text-sm text-slate-600" data-testid="file-impact">
                     {datasetInfo.last_success_at ? (
@@ -275,23 +267,7 @@ function FileDetailWorkspace({ domain, jobId }: { domain: string; jobId: string 
                 )}
               </div>
             ) : (
-              <Card title="Lỗi và hiệu chỉnh">
-                <div className="p-4 text-sm text-slate-600">
-                  {file.processing_error
-                    ? file.processing_error
-                    : file.rows_to_fix && file.rows_to_fix > 0
-                      ? `Có ${file.rows_to_fix} dòng cần sửa. Mở mục Yêu cầu sửa lỗi để xử lý và gửi lại tệp đã hiệu chỉnh.`
-                      : 'Không ghi nhận dòng lỗi cần sửa ở lần nạp này.'}
-                  {file.rows_to_fix ? (
-                    <Link
-                      href="/staff/quality-issues"
-                      className="ml-2 text-xs font-semibold text-[#BE123C] hover:underline"
-                    >
-                      Mở yêu cầu sửa lỗi
-                    </Link>
-                  ) : null}
-                </div>
-              </Card>
+              <StaffFileErrorDetails domain={domain} jobId={jobId} />
             ))}
 
           {tab === 'history' && (

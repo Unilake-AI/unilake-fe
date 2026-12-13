@@ -4,7 +4,7 @@
  * Trang "Sinh viên" của nhân viên Đào tạo: tìm sinh viên và xem hồ sơ đã đủ chưa.
  *
  * Thứ tự trên trang:
- *   1. Cảnh báo hồ sơ thiếu (chỉ hiện khi có), kèm nút lọc nhanh và Nạp lại bộ Sinh viên.
+ *   1. Cảnh báo hồ sơ thiếu (chỉ hiện khi có), kèm nút lọc nhanh.
  *   2. Bốn ô chỉ số; bấm "Chưa xếp lớp sinh hoạt" để lọc bảng.
  *   3. Cây tổ chức bên trái làm bộ lọc nhanh: số cạnh mỗi khoa/ngành/lớp là SỐ SINH VIÊN;
  *      đơn vị chưa có sinh viên để chữ xám.
@@ -187,7 +187,7 @@ function StudentsWorkspace() {
         />
       ) : (
         <>
-          <Gaps data={summary.data} uploadHref={uploadHref} onFilter={showWithoutCohort} />
+          <Gaps data={summary.data} onFilter={showWithoutCohort} />
           <Kpis
             data={summary.data}
             filters={filters}
@@ -214,15 +214,7 @@ function StudentsWorkspace() {
   )
 }
 
-function Gaps({
-  data,
-  uploadHref,
-  onFilter,
-}: {
-  data: StudentSummary
-  uploadHref: string
-  onFilter: () => void
-}) {
+function Gaps({ data, onFilter }: { data: StudentSummary; onFilter: () => void }) {
   if (!data.gaps.length) return null
   return (
     <div
@@ -247,12 +239,6 @@ function Gaps({
             <button type="button" className={RED_LINK} onClick={onFilter}>
               Xem {formatNumber(gap.count)} sinh viên này
             </button>
-            <Link
-              href={uploadHref}
-              className="inline-flex items-center gap-1 rounded-lg bg-[#BE123C] px-2.5 py-1.5 font-semibold text-white hover:bg-[#9F1239]"
-            >
-              Nạp lại bộ Sinh viên
-            </Link>
           </div>
         </div>
       ))}
