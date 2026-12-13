@@ -34,6 +34,7 @@ const descriptions: Record<string, string> = {
   REQUIRED_FIELD_MISSING: 'Thiếu cột bắt buộc',
   DUPLICATE_KEY_COLLISION: 'Có nhiều dòng dùng chung mã cần phân biệt',
   DUPLICATE_PRIMARY_KEY_CONFLICT: 'Cùng mã nhưng nội dung khác nhau',
+  IMPORT_CONFLICTING_ROWS: 'Cùng mã nhưng nội dung khác nhau, phát hiện khi lưu vào hệ thống',
 }
 
 export function issueDescription(issue: CleaningIssue): string {
