@@ -1,0 +1,538 @@
+'use client'
+
+import { useState } from 'react'
+
+import Link from 'next/link'
+
+import { useQuery } from '@tanstack/react-query'
+import {
+  AlertCircle,
+  BookOpen,
+  Building2,
+  ClipboardCheck,
+  GraduationCap,
+  LayoutDashboard,
+  UserCheck,
+  Users,
+} from 'lucide-react'
+
+import { getApiErrorMessage } from '@/api/http'
+import { API_ManagerDashboard, API_ManagerQualityDatasets } from '@/api/manager/analytics'
+import type {
+  DomainName,
+  ManagerChart,
+  ManagerDashboardFilters,
+  ManagerMetricValue,
+} from '@/api/manager/analytics'
+import { API_ManagerIssueStats } from '@/api/manager/reports'
+import type { ManagerContext } from '@/api/manager/reports'
+import { ChartCard } from '@/components/charts/chart-card'
+import { chartStatus, chartValue } from '@/components/charts/chart-format'
+import { ComparisonChart, DistributionChart } from '@/components/charts/dashboard-charts'
+import type { DashboardPoint } from '@/components/charts/dashboard-charts'
+import { filterControlClassName } from '@/components/page/filter-bar'
+import { KpiStrip, KpiStripSkeleton } from '@/components/page/kpi-strip'
+import {
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  PageHeader,
+  formatDateTime,
+  formatNumber,
+} from '@/components/page/page-parts'
+
+import { AcademicOverview } from './academic-overview'
+import { AdmissionsOverview } from './admissions-overview'
+import { HrManagerOverview } from './hr-manager-overview'
+import { ManagerKpiCard, formatMetricDisplay } from './metric-value'
+import { ManagerGate } from './report-parts'
+
+const DOMAIN_HEADER: Record<DomainName, { title: string; subtitle: string }> = {
+  academic: {
+    title: 'Tổng quan đào tạo',
+    subtitle: 'Giám sát quy mô, tổ chức giảng dạy và kết quả học tập',
+  },
+  admissions: {
+    title: 'Tổng quan tuyển sinh',
+    subtitle: 'Giám sát thí sinh, hồ sơ xét tuyển và xác nhận nhập học',
+  },
+  hr: {
+    title: 'Tổng quan nhân sự',
+    subtitle: 'Giám sát cơ cấu nhân sự, đội ngũ giảng viên và phân công',
+  },
+}
+
+function getMetric(metrics: ManagerMetricValue[], key: string) {
+  return metrics.find((m) => m.metric_key === key)
+}
+
+function getChart(charts: ManagerChart[], ...ids: string[]) {
+  for (const id of ids) {
+    const found = charts.find((c) => c.chart_id === id)
+    if (found) return found
+  }
+  return undefined
+}
+
+function ComparisonCard({
+  title,
+  chart,
+  emptyLabel,
+  unit,
+  orientation,
+}: {
+  title: string
+  chart?: ManagerChart
+  emptyLabel: string
+  unit?: string
+  orientation?: 'column' | 'horizontal'
+}) {
+  const items = chart?.items ?? []
+  return (
+    <ChartCard
+      title={title}
+      subtitle={chart?.unit_label ?? unit}
+      empty={!items.length ? emptyLabel : undefined}
+    >
+      <ComparisonChart
+        points={items}
+        unit={chart?.unit_label ?? unit ?? ''}
+        orientation={orientation}
+      />
+    </ChartCard>
+  )
+}
+
+function DonutBreakdownCard({
+  title,
+  segments,
+  centerValue,
+  centerLabel,
+  emptyLabel,
+  unit,
+}: {
+  title: string
+  segments: DashboardPoint[]
+  centerValue?: string
+  centerLabel?: string
+  emptyLabel: string
+  unit: string
+}) {
+  return (
+    <ChartCard title={title} subtitle={unit} empty={!segments.length ? emptyLabel : undefined}>
+      <DistributionChart
+        points={segments}
+        unit={unit}
+        centerValue={centerValue}
+        centerLabel={centerLabel}
+      />
+    </ChartCard>
+  )
+}
+
+function DomainDashboardContent({ domain }: { domain: DomainName }) {
+  const [filters, setFilters] = useState<Record<string, string>>({})
+
+  const queryParams: ManagerDashboardFilters = {
+    domain,
+    ...filters,
+    ...(filters.dataset_id ? { dataset_id: Number(filters.dataset_id) } : {}),
+  }
+
+  const dashboardQuery = useQuery({
+    queryKey: ['manager', 'dashboard', domain, filters],
+    queryFn: () => API_ManagerDashboard(queryParams),
+    placeholderData: (prev) => prev,
+  })
+
+  const qualityQuery = useQuery({
+    queryKey: ['manager', 'quality', 'datasets', domain],
+    queryFn: () => API_ManagerQualityDatasets({ domain }),
+    retry: false,
+  })
+
+  const issueStatsQuery = useQuery({
+    queryKey: ['manager', 'issues', 'stats', domain],
+    queryFn: () => API_ManagerIssueStats({ domain }),
+    retry: false,
+  })
+
+  const dashboard = dashboardQuery.data
+  const header = DOMAIN_HEADER[domain]
+  const hasActiveFilters = Object.keys(filters).length > 0
+
+  function changeFilter(key: string, value: string) {
+    setFilters((prev) => {
+      const next = { ...prev }
+      if (value) next[key] = value
+      else delete next[key]
+      return next
+    })
+  }
+
+  const metrics = dashboard?.metrics ?? []
+  const charts = dashboard?.charts ?? []
+  const qualityItems = qualityQuery.data?.items ?? []
+  const datasetsWithIssues = qualityItems.filter((item) => item.open_issues > 0).length
+  const totalOpenIssues = issueStatsQuery.data?.assigned ?? null
+  const anyGoldUpdated = qualityItems.some((item) => item.gold_updated)
+  const allGoldUpdated = qualityItems.length > 0 && qualityItems.every((item) => item.gold_updated)
+
+  const dataStatusLabel =
+    qualityItems.length === 0
+      ? 'Chưa có dữ liệu'
+      : allGoldUpdated
+        ? 'Đã cập nhật'
+        : anyGoldUpdated
+          ? 'Cập nhật một phần'
+          : 'Chờ đồng bộ Gold'
+
+  // Build domain-specific KPIs, charts, and attention items using stable metric_key / chart_id
+  let kpis: { metric?: ManagerMetricValue; fallbackTitle: string; icon: React.ReactNode }[] = []
+  let leftChart: React.ReactNode = null
+  let rightChart: React.ReactNode = null
+  let attentionItems: { label: string; value: string; href: string }[] = []
+
+  if (domain === 'academic') {
+    const activeStudents = getMetric(metrics, 'active_students')
+    const totalClasses = getMetric(metrics, 'total_classes')
+    const passRate = getMetric(metrics, 'pass_rate')
+    const completionRate = getMetric(metrics, 'grade_completion_rate')
+    const passed = getMetric(metrics, 'passed_enrollments')
+    const failed = getMetric(metrics, 'failed_enrollments')
+    const ungraded = getMetric(metrics, 'ungraded_enrollments')
+
+    kpis = [
+      {
+        metric: activeStudents,
+        fallbackTitle: 'Sinh viên đang học',
+        icon: <Users className="size-4" />,
+      },
+      {
+        metric: totalClasses,
+        fallbackTitle: 'Lớp học phần',
+        icon: <BookOpen className="size-4" />,
+      },
+      {
+        metric: passRate,
+        fallbackTitle: 'Tỷ lệ học phần đạt',
+        icon: <GraduationCap className="size-4" />,
+      },
+      {
+        metric: completionRate,
+        fallbackTitle: 'Tiến độ có kết quả',
+        icon: <ClipboardCheck className="size-4" />,
+      },
+    ]
+
+    leftChart = (
+      <ComparisonCard
+        title="Sinh viên theo khoa"
+        chart={getChart(charts, 'students_by_faculty')}
+        emptyLabel="Chưa có số liệu phân bổ sinh viên theo khoa."
+      />
+    )
+
+    const gradeSegments =
+      passed?.availability_status === 'AVAILABLE' &&
+      failed?.availability_status === 'AVAILABLE' &&
+      passed.value != null &&
+      failed.value != null
+        ? [
+            { label: 'Đạt', value: passed.value, color: chartStatus.success },
+            { label: 'Không đạt', value: failed.value, color: chartStatus.error },
+          ]
+        : []
+
+    rightChart = (
+      <DonutBreakdownCard
+        title="Kết quả học tập"
+        segments={gradeSegments}
+        unit="lượt"
+        centerValue={
+          passRate?.availability_status === 'AVAILABLE' && passRate.value != null
+            ? chartValue(passRate.value, '%')
+            : undefined
+        }
+        centerLabel="Tỷ lệ đạt"
+        emptyLabel="Chưa có dữ liệu điểm tổng kết để thống kê."
+      />
+    )
+
+    attentionItems = [
+      {
+        label: 'Lượt đăng ký chưa cập nhật điểm',
+        value: formatMetricDisplay(ungraded),
+        href: '/manager/academic/grades',
+      },
+      {
+        label: 'Yêu cầu hiệu chỉnh dữ liệu đang mở',
+        value: totalOpenIssues != null ? formatNumber(totalOpenIssues) : '—',
+        href: '/manager/issues',
+      },
+      {
+        label: 'Bộ dữ liệu có vấn đề chất lượng',
+        value: qualityItems.length > 0 ? `${formatNumber(datasetsWithIssues)} bộ` : '—',
+        href: '/manager/supervision',
+      },
+    ]
+  } else {
+    const uniqueEmployees = getMetric(metrics, 'unique_employees')
+    const activeEmployees = getMetric(metrics, 'active_employees')
+    const totalLecturers = getMetric(metrics, 'total_lecturers')
+    const totalDepartments = getMetric(metrics, 'total_departments')
+    const activeAssignments = getMetric(metrics, 'active_assignments')
+
+    kpis = [
+      {
+        metric: uniqueEmployees,
+        fallbackTitle: 'Tổng nhân sự duy nhất',
+        icon: <Users className="size-4" />,
+      },
+      {
+        metric: activeEmployees,
+        fallbackTitle: 'Nhân sự đang công tác',
+        icon: <UserCheck className="size-4" />,
+      },
+      {
+        metric: totalLecturers,
+        fallbackTitle: 'Số giảng viên',
+        icon: <GraduationCap className="size-4" />,
+      },
+      {
+        metric: totalDepartments,
+        fallbackTitle: 'Đơn vị công tác',
+        icon: <Building2 className="size-4" />,
+      },
+    ]
+
+    leftChart = (
+      <ComparisonCard
+        title="Nhân sự theo đơn vị"
+        chart={getChart(charts, 'employees_by_department')}
+        emptyLabel="Chưa có số liệu phân bổ nhân sự theo đơn vị."
+      />
+    )
+
+    const degreeChart = getChart(
+      charts,
+      'lecturers_by_academic_degree',
+      'lecturers_by_academic_title'
+    )
+    rightChart = (
+      <ComparisonCard
+        title={
+          degreeChart?.chart_id === 'lecturers_by_academic_title'
+            ? 'Học hàm giảng viên'
+            : 'Trình độ giảng viên'
+        }
+        chart={degreeChart}
+        emptyLabel="Chưa có số liệu trình độ / học vị giảng viên."
+      />
+    )
+
+    attentionItems = [
+      {
+        label: 'Phân công nhân sự hiện hành',
+        value: formatMetricDisplay(activeAssignments),
+        href: '/manager/hr/assignments',
+      },
+      {
+        label: 'Yêu cầu hiệu chỉnh dữ liệu đang mở',
+        value: totalOpenIssues != null ? formatNumber(totalOpenIssues) : '—',
+        href: '/manager/issues',
+      },
+      {
+        label: 'Bộ dữ liệu có vấn đề chất lượng',
+        value: qualityItems.length > 0 ? `${formatNumber(datasetsWithIssues)} bộ` : '—',
+        href: '/manager/supervision',
+      },
+    ]
+  }
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <PageHeader icon={<LayoutDashboard />} title={header.title} description={header.subtitle} />
+
+        {dashboard && dashboard.filters.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            {dashboard.filters.slice(0, 3).map((group) => (
+              <select
+                key={group.key}
+                aria-label={group.label}
+                className={filterControlClassName}
+                value={filters[group.key] ?? ''}
+                onChange={(e) => changeFilter(group.key, e.target.value)}
+              >
+                <option value="">{group.label}</option>
+                {group.options.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label || opt.value}
+                  </option>
+                ))}
+              </select>
+            ))}
+            {hasActiveFilters && (
+              <Button variant="outline" onClick={() => setFilters({})}>
+                Xóa lọc
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {dashboardQuery.isPending ? (
+        <div className="space-y-4">
+          <KpiStripSkeleton label="Đang tải chỉ số nghiệp vụ" />
+          <div className="grid gap-4 lg:grid-cols-2">
+            <ChartCard loading />
+            <ChartCard loading />
+          </div>
+        </div>
+      ) : dashboardQuery.isError ? (
+        <ErrorState
+          message={getApiErrorMessage(
+            dashboardQuery.error,
+            'Không thể tải dữ liệu tổng quan phòng ban.'
+          )}
+          onRetry={() => void dashboardQuery.refetch()}
+        />
+      ) : (
+        dashboard && (
+          <div aria-busy={dashboardQuery.isFetching} className="space-y-4">
+            {/* 4 Primary KPI Cards */}
+            <KpiStrip>
+              {kpis.map((item) => (
+                <ManagerKpiCard
+                  key={item.metric?.metric_key ?? item.fallbackTitle}
+                  metric={item.metric}
+                  fallbackTitle={item.fallbackTitle}
+                  icon={item.icon}
+                />
+              ))}
+            </KpiStrip>
+
+            {/* 2 Primary Business Charts */}
+            <div className="grid gap-4 lg:grid-cols-2">
+              {leftChart}
+              {rightChart}
+            </div>
+
+            {/* Vấn đề cần quan tâm */}
+            <Card
+              title="Vấn đề cần quan tâm"
+              right={
+                <Link
+                  href="/manager/issues"
+                  className="text-xs font-semibold text-[#BE123C] hover:underline"
+                >
+                  Xem chi tiết
+                </Link>
+              }
+            >
+              <ul className="divide-y divide-slate-100 px-4">
+                {attentionItems.map((item) => (
+                  <li
+                    key={item.label}
+                    className="flex items-center justify-between gap-3 py-2.5 text-sm"
+                  >
+                    <Link
+                      href={item.href}
+                      className="flex items-center gap-2 text-slate-700 hover:text-[#BE123C]"
+                    >
+                      <AlertCircle className="size-4 shrink-0 text-amber-600" aria-hidden="true" />
+                      <span>{item.label}</span>
+                    </Link>
+                    <span className="shrink-0 font-semibold tabular-nums text-[#BE123C]">
+                      {item.value}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+
+            {/* Tình trạng dữ liệu phòng ban */}
+            <Card
+              title="Tình trạng dữ liệu phòng ban"
+              right={
+                <Link
+                  href="/manager/supervision"
+                  className="text-xs font-semibold text-[#BE123C] hover:underline"
+                >
+                  Giám sát dữ liệu
+                </Link>
+              }
+            >
+              <dl className="grid gap-4 p-4 sm:grid-cols-3">
+                <div>
+                  <dt className="text-xs font-medium text-slate-500">Cập nhật gần nhất</dt>
+                  <dd className="mt-1 text-sm font-semibold text-[#172033]">
+                    {dashboard.data_freshness
+                      ? formatDateTime(dashboard.data_freshness)
+                      : 'Chưa có dữ liệu'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-slate-500">Vấn đề chưa xử lý</dt>
+                  <dd className="mt-1 text-sm font-semibold tabular-nums text-[#172033]">
+                    {totalOpenIssues != null ? formatNumber(totalOpenIssues) : '—'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-slate-500">Trạng thái dữ liệu</dt>
+                  <dd className="mt-1 text-sm font-semibold text-[#172033]">{dataStatusLabel}</dd>
+                </div>
+              </dl>
+            </Card>
+          </div>
+        )
+      )}
+    </div>
+  )
+}
+
+function ManagerDashboardGateContent({ context }: { context: ManagerContext }) {
+  const [chosen, setChosen] = useState('')
+  const domain = (context.domains.find((d) => d.domain === chosen)?.domain ??
+    context.default_domain ??
+    context.domains[0]?.domain) as DomainName | undefined
+
+  if (!domain) {
+    return <EmptyState title="Chưa có phòng ban được phân công" />
+  }
+
+  return (
+    <div className="space-y-4">
+      {context.domains.length > 1 && (
+        <div className="flex justify-end">
+          <select
+            aria-label="Phòng ban quản lý"
+            className={filterControlClassName}
+            value={domain}
+            onChange={(e) => setChosen(e.target.value)}
+          >
+            {context.domains.map((d) => (
+              <option key={d.domain} value={d.domain}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      {domain === 'academic' ? (
+        <AcademicOverview key={domain} />
+      ) : domain === 'admissions' ? (
+        <AdmissionsOverview key={domain} />
+      ) : domain === 'hr' ? (
+        <HrManagerOverview key={domain} />
+      ) : (
+        <DomainDashboardContent key={domain} domain={domain} />
+      )}
+    </div>
+  )
+}
+
+export function ManagerDashboardView() {
+  return <ManagerGate>{(context) => <ManagerDashboardGateContent context={context} />}</ManagerGate>
+}

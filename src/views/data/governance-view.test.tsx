@@ -158,8 +158,8 @@ describe('CatalogView CRUD & LineageView API', () => {
         </QueryClientProvider>
       )
 
-      expect(await screen.findByText('HR CSV')).toBeInTheDocument()
-      expect(screen.getByText('HR Bronze')).toBeInTheDocument()
+      expect(await screen.findByRole('button', { name: 'HR CSV' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'HR Bronze' })).toBeInTheDocument()
       expect(screen.getByText('UPLOAD_V1')).toBeInTheDocument()
       expect(screen.queryByText('admissions_gold')).not.toBeInTheDocument()
       expect(screen.queryByText('GOLD', { selector: 'span' })).not.toBeInTheDocument()

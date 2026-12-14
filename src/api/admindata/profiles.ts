@@ -35,3 +35,21 @@ export async function API_UpdateProfile(
   )
   return res.data
 }
+
+export type ApprovalOverviewItem = {
+  profile_id: string
+  dataset_name: string | null
+  domain: string
+  revision: number
+  status: 'UNREGISTERED' | 'PENDING' | 'APPROVED' | 'REVOKED'
+  approvers: string[]
+  updated_at: string
+}
+
+export const API_GetApprovalOverview = async (offset = 0, limit = 20) =>
+  (
+    await http.get<{ pending: number; total: number; items: ApprovalOverviewItem[] }>(
+      '/pipeline/profiles/approval-overview',
+      { params: { offset, limit } }
+    )
+  ).data

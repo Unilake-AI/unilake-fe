@@ -35,9 +35,35 @@ describe('ROLE_MENUS', () => {
     }
   })
 
-  it('menu Staff và Manager có Hỏi AI, Viewer có các dashboard', () => {
+  it('gộp chức năng Data Admin theo nhóm nghiệp vụ và giữ các lối vào chính', () => {
+    expect(ROLE_MENUS.DATA_ADMIN.map(({ groupTitle }) => groupTitle)).toEqual([
+      'Tổng quan',
+      'Quản lý dữ liệu',
+      'Quản trị dữ liệu',
+      'Vận hành',
+      'Phân tích',
+      'Cá nhân',
+    ])
+    expect(ROLE_MENUS.DATA_ADMIN.flatMap(({ items }) => items.map(({ href }) => href))).toEqual([
+      '/data',
+      '/data/datasets',
+      '/data/sources',
+      '/data/files',
+      '/data/business',
+      '/data/quality',
+      '/data/profiles',
+      '/data/pipeline',
+      '/data/lineage',
+      '/data/reports',
+      '/data/notifications',
+      '/data/activity',
+      '/data/profile',
+    ])
+  })
+
+  it('menu Staff, Manager và Viewer có Hỏi AI, Viewer có các dashboard', () => {
     expect(ASK_AI_PATHS.ADMIN).toBeUndefined()
-    expect(ASK_AI_PATHS.VIEWER).toBeUndefined()
+    expect(ASK_AI_PATHS.VIEWER).toBe('/viewer/ask')
     expect(ASK_AI_PATHS.STAFF).toBe('/staff/ask')
     for (const [workspace, href] of Object.entries(ASK_AI_PATHS)) {
       const hrefs = ROLE_MENUS[workspace as keyof typeof ROLE_MENUS].flatMap((g) =>
@@ -49,36 +75,26 @@ describe('ROLE_MENUS', () => {
       '/viewer',
       '/viewer/dashboards',
     ])
+    expect(ROLE_MENUS.VIEWER[1]?.items.map((item) => item.href)).toEqual(['/viewer/ask'])
     expect(ROLE_MENUS.STAFF[0]?.items.map((item) => item.href)).toEqual([
       '/staff',
       '/staff/ingestion',
       '/staff/quality-issues',
     ])
     expect(ROLE_MENUS.ADMIN[0]?.items.map((item) => item.href)).toContain('/admin')
-    expect(ROLE_MENUS.DATA_ADMIN.flatMap((g) => g.items.map((item) => item.href))).toEqual([
-      '/data',
-      '/data/sources',
-      '/data/datasets',
-      '/data/ingestion',
-      '/data/workers',
-      '/data/profiles',
-      '/data/auto-pipeline',
-      '/data/cleaning',
-      '/data/quarantine',
-      '/data/quality',
-      '/data/silver',
-      '/data/gold',
-      '/data/catalog',
-      '/data/lineage',
-    ])
     expect(ROLE_MENUS.MANAGER.flatMap((g) => g.items.map((item) => item.href))).toEqual([
       '/manager',
-      '/manager/analytics',
+      '/manager/records',
+      '/manager/files',
+      '/manager/work',
+      '/manager/activity',
       '/manager/catalog',
-      '/manager/catalog/create',
-      '/manager/issues',
+      '/manager/quality-issues',
       '/manager/review-queue',
+      '/manager/analytics',
       '/manager/ai',
+      '/manager/notifications',
+      '/manager/profile',
     ])
   })
 })

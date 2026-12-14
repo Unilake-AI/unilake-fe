@@ -85,8 +85,8 @@ function QualityIssuesContent({ context }: { context: StaffContext }) {
     <div className="space-y-5">
       <PageHeader
         icon={<ShieldCheck />}
-        breadcrumb={['Không gian nhân viên', 'Yêu cầu xử lý dữ liệu lỗi']}
-        title="Yêu cầu xử lý dữ liệu lỗi"
+        breadcrumb={['Không gian nhân viên', 'Yêu cầu sửa lỗi']}
+        title="Yêu cầu sửa lỗi"
         description="Xem danh sách các vấn đề chất lượng dữ liệu trong phạm vi đơn vị, tải tệp đã sửa và gửi báo cáo xác minh."
       />
 
@@ -128,7 +128,7 @@ function QualityIssuesContent({ context }: { context: StaffContext }) {
           </div>
         ) : issues.length === 0 ? (
           <EmptyState
-            title="Không có yêu cầu xử lý dữ liệu lỗi nào"
+            title="Chưa có yêu cầu sửa lỗi"
             description={
               context.needs_department_assignment
                 ? context.note

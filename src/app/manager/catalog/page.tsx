@@ -1,7 +1,5 @@
-import { ManagerCatalogView } from '@/views/manager/catalog-view'
+import { redirect } from 'next/navigation'
 
-export const metadata = { title: 'Danh sách bộ dữ liệu | UniLake AI' }
-
-export default function ManagerCatalogPage() {
-  return <ManagerCatalogView />
+export default function ManagerCatalogRedirectPage() {
+  redirect('/manager/supervision?tab=quality')
 }

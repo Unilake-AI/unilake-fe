@@ -5,34 +5,20 @@ import type { FormEvent } from 'react'
 
 import Link from 'next/link'
 
-import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  History,
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  CircleAlert,
-  Play,
-  RotateCcw,
-  Upload,
-  X,
-} from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { History, ChevronLeft, ChevronRight, CircleAlert, Play, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
 
-import { API_RunCleaning } from '@/api/admindata/cleaning'
 import { API_ListDatasets } from '@/api/admindata/datasets'
-import { API_CreateIngestionJob, API_RetryIngestionJob } from '@/api/admindata/ingestion'
+import { API_CreateIngestionJob } from '@/api/admindata/ingestion'
 import { getApiErrorMessage, getErrorMessageForCode } from '@/api/http'
 import { API_ListDataSources } from '@/api/shared/data-sources'
 import {
-  API_GetIngestionJob,
   API_GetIngestionMetrics,
   API_GetIngestionStats,
-  API_ListIngestionAttempts,
   API_ListIngestionJobs,
 } from '@/api/shared/ingestion'
 import { API_UploadIngestion } from '@/api/staff/upload'
-import { AutoSilverForIngestion } from '@/components/data/auto-silver-jobs'
 import { filterBarClassName, filterControlClassName } from '@/components/page/filter-bar'
 import {
   Button,
@@ -41,7 +27,6 @@ import {
   EmptyState,
   ErrorState,
   KpiCard,
-  LoadingState,
   PageHeader,
   Tag,
   formatDateTime,
@@ -49,16 +34,7 @@ import {
   statusLabel,
   statusTone,
 } from '@/components/page/page-parts'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { TableSkeleton } from '@/components/ui/table-skeleton'
-import { JobDetailDrawer } from './components/job-detail-drawer'
 import type { IngestionJob, IngestionJobStatusFilter } from '@/types/ingestion'
 import type { UploadDomain } from '@/types/staff-upload'
 import {
@@ -71,13 +47,12 @@ import {
   isValidUploadFilename,
 } from '@/views/staff/staff-helpers'
 
+import { JobDetailDrawer } from './components/job-detail-drawer'
 import {
   DATA_DOMAINS,
   POLL_INTERVAL_MS,
-  extractSafeValidationDetails,
   formatSeconds,
   isJobActive,
-  isJobRetryEligible,
   jobTypeLabel,
 } from './data-helpers'
 
@@ -98,315 +73,6 @@ const JOB_STATUS_OPTIONS = [
 ] as const
 
 export { isJobActive }
-
-function JobDetails({
-  jobId,
-  datasetNameMap,
-  onSelectJob,
-}: {
-  jobId: number
-  datasetNameMap: Map<number, string>
-  onSelectJob: (nextJobId: number) => void
-}) {
-  const queryClient = useQueryClient()
-  const [profileId, setProfileId] = useState('')
-  const [confirmRetryOpen, setConfirmRetryOpen] = useState(false)
-
-  const jobQuery = useQuery({
-    queryKey: ['ingestion-jobs', jobId],
-    queryFn: () => API_GetIngestionJob(jobId),
-    refetchInterval: (query) =>
-      query.state.data && isJobActive(query.state.data.status) ? POLL_INTERVAL_MS : false,
-  })
-
-  const attemptsQuery = useQuery({
-    queryKey: ['ingestion-jobs', jobId, 'attempts'],
-    queryFn: () => API_ListIngestionAttempts(jobId),
-    retry: false,
-    refetchInterval: () =>
-      jobQuery.data && isJobActive(jobQuery.data.status) ? POLL_INTERVAL_MS : false,
-  })
-
-  const retryMutation = useMutation({
-    mutationFn: () => API_RetryIngestionJob(jobId),
-    onSuccess: async (newJob) => {
-      setConfirmRetryOpen(false)
-      toast.success(`Đã tạo lần chạy lại #${newJob.ingestion_job_id}.`)
-      await queryClient.invalidateQueries({ queryKey: ['ingestion-jobs'] })
-      onSelectJob(newJob.ingestion_job_id)
-    },
-    onError: () => {
-      setConfirmRetryOpen(false)
-    },
-  })
-
-  const cleaningKey = ['ingestion-cleaning', jobId]
-  const cleaning = useMutation({
-    mutationKey: cleaningKey,
-    mutationFn: (profile: string) => API_RunCleaning(jobId, profile),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['cleaning-runs'] })
-    },
-  })
-  const isCleaning = useIsMutating({ mutationKey: cleaningKey }) > 0
-
-  if (jobQuery.isPending) return <LoadingState />
-  if (jobQuery.isError) {
-    return (
-      <ErrorState
-        message={getApiErrorMessage(jobQuery.error, 'Không tải được thông tin lần nạp dữ liệu.')}
-        retrying={jobQuery.isFetching}
-        onRetry={() => void jobQuery.refetch()}
-      />
-    )
-  }
-
-  const job = jobQuery.data
-  const status = job.status.toUpperCase()
-  const validationDetails = extractSafeValidationDetails(job.validation_report)
-  const retryEligible = isJobRetryEligible(job)
-  const datasetLabel = datasetNameMap.get(job.dataset_id)
-
-  return (
-    <div className="space-y-3 text-xs" id={`ingestion-job-${jobId}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p className="font-semibold text-slate-900">
-            Chi tiết lần nạp #{jobId}
-            {job.attempt_number ? ` · Lần thử #${job.attempt_number}` : ''}
-          </p>
-          <p className="text-slate-600">
-            <Tag tone={statusTone(job.status)}>{statusLabel(job.status)}</Tag> · Giai đoạn{' '}
-            {job.stage ? statusLabel(job.stage) : '—'} · Loại {jobTypeLabel(job.job_type)} · Bộ dữ
-            liệu {datasetLabel ? `${datasetLabel} (#${job.dataset_id})` : `#${job.dataset_id}`} ·
-            Người yêu cầu {job.requested_by ?? '—'}
-          </p>
-        </div>
-
-        {retryEligible && (
-          <Button
-            variant="soft"
-            disabled={retryMutation.isPending}
-            onClick={() => setConfirmRetryOpen(true)}
-            icon={<RotateCcw className="size-3.5" aria-hidden="true" />}
-          >
-            Chạy lại thủ công
-          </Button>
-        )}
-      </div>
-
-      <dl className="grid grid-cols-2 gap-3 rounded-md border border-slate-200 bg-white p-3 sm:grid-cols-4">
-        <div>
-          <dt className="text-slate-500">Đọc / Ghi / Loại</dt>
-          <dd className="mt-0.5 font-mono text-slate-900">
-            {formatNumber(job.rows_read)} / {formatNumber(job.rows_written)} /{' '}
-            {formatNumber(job.rows_rejected)}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-slate-500">Tạo lúc</dt>
-          <dd className="mt-0.5 text-slate-900">{formatDateTime(job.created_at)}</dd>
-        </div>
-        <div>
-          <dt className="text-slate-500">Bắt đầu</dt>
-          <dd className="mt-0.5 text-slate-900">{formatDateTime(job.started_at)}</dd>
-        </div>
-        <div>
-          <dt className="text-slate-500">Kết thúc</dt>
-          <dd className="mt-0.5 text-slate-900">{formatDateTime(job.finished_at)}</dd>
-        </div>
-      </dl>
-
-      <Link
-        href={`/data/pipeline?jobId=${jobId}`}
-        className="inline-flex text-sm font-semibold text-[#a9162e] underline"
-      >
-        Xem tiến trình nạp & xử lý của lần nạp này
-      </Link>
-      {status === 'SUCCESS' && (
-        <div className="space-y-2 rounded-md border border-emerald-200 bg-emerald-50 p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-emerald-900">
-            <span className="inline-flex items-center gap-1.5 font-medium">
-              <CheckCircle2 className="size-4 text-emerald-600" aria-hidden="true" />
-              Đã lưu dữ liệu vào Bronze. Theo dõi kết quả xử lý Silver riêng ở bên dưới.
-            </span>
-            <Link
-              href={`/data/cleaning?jobId=${jobId}`}
-              className="font-semibold text-[#a9162e] hover:underline"
-            >
-              Mở Cleaning &amp; Preview đầy đủ
-            </Link>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="space-y-1 text-slate-700">
-              <span className="block font-medium">Mã cấu hình làm sạch</span>
-              <input
-                className={inputClass}
-                maxLength={100}
-                value={profileId}
-                disabled={isCleaning}
-                placeholder="vd. admissions-cleaning"
-                onChange={(event) => setProfileId(event.target.value)}
-              />
-            </label>
-            <Button
-              variant="primary"
-              className="self-end"
-              loading={isCleaning}
-              disabled={!profileId.trim()}
-              onClick={() => cleaning.mutate(profileId.trim())}
-            >
-              {isCleaning ? 'Đang làm sạch…' : 'Làm sạch dữ liệu'}
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {status === 'FAILED' && !retryEligible && (
-        <p className="rounded-md border border-slate-200 bg-white px-3 py-2 text-slate-600">
-          Không thể chạy lại loại lần nạp này.
-        </p>
-      )}
-
-      {(job.error_message || validationDetails.length > 0) && (
-        <div
-          role="alert"
-          className="space-y-1 rounded-md border border-rose-200 bg-rose-50 p-3 text-rose-800"
-        >
-          <p className="font-semibold text-rose-900">
-            {getErrorMessageForCode(job.error_message) ?? INGESTION_FAILURE}
-          </p>
-          {validationDetails.length > 0 && (
-            <ul className="list-disc pl-4 text-rose-700">
-              {validationDetails.map((item, idx) => (
-                <li key={idx}>{item}</li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-
-      {retryMutation.isError && (
-        <ErrorState
-          message={getApiErrorMessage(retryMutation.error, 'Không thể chạy lại lần nạp này.')}
-        />
-      )}
-
-      {cleaning.isError && (
-        <ErrorState
-          message={getApiErrorMessage(cleaning.error, 'Không chạy được tác vụ làm sạch.')}
-        />
-      )}
-      {status === 'SUCCESS' && <AutoSilverForIngestion ingestionJobId={jobId} canManage />}
-
-      {cleaning.data && (
-        <p role="status" className="text-slate-700">
-          <Tag tone={statusTone(cleaning.data.status)}>{statusLabel(cleaning.data.status)}</Tag> ·{' '}
-          {formatNumber(cleaning.data.records_passed)} dòng đạt ·{' '}
-          {formatNumber(cleaning.data.records_quarantined)} dòng cần kiểm tra ·{' '}
-          {cleaning.data.publication
-            ? 'Đã lưu kết quả làm sạch'
-            : 'Chưa lưu kết quả vào bộ dữ liệu đã làm sạch'}
-        </p>
-      )}
-
-      {/* Chuỗi lịch sử Attempts */}
-      {attemptsQuery.data && attemptsQuery.data.length > 0 && (
-        <div className="space-y-1.5">
-          <p className="font-semibold text-slate-800">Chuỗi lịch sử các lần chạy (Attempts)</p>
-          <div className="overflow-x-auto rounded-md border border-slate-200 bg-white">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 font-mono text-[10px] uppercase tracking-wider text-slate-500">
-                <tr>
-                  <th scope="col" className="px-3 py-1.5 font-medium">
-                    Lần thử
-                  </th>
-                  <th scope="col" className="px-3 py-1.5 font-medium">
-                    Job ID
-                  </th>
-                  <th scope="col" className="px-3 py-1.5 font-medium">
-                    Trạng thái
-                  </th>
-                  <th scope="col" className="px-3 py-1.5 font-medium">
-                    Giai đoạn
-                  </th>
-                  <th scope="col" className="px-3 py-1.5 font-medium">
-                    Tạo lúc
-                  </th>
-                  <th scope="col" className="px-3 py-1.5 font-medium">
-                    Lỗi
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {attemptsQuery.data.map((attempt) => (
-                  <tr key={attempt.ingestion_job_id}>
-                    <td className="px-3 py-1.5 font-mono font-semibold">
-                      #{attempt.attempt_number}
-                    </td>
-                    <td className="px-3 py-1.5 font-mono">
-                      <button
-                        type="button"
-                        onClick={() => onSelectJob(attempt.ingestion_job_id)}
-                        className="text-[#b91830] hover:underline"
-                      >
-                        #{attempt.ingestion_job_id}
-                      </button>
-                    </td>
-                    <td className="px-3 py-1.5">
-                      <Tag tone={statusTone(attempt.status)}>{statusLabel(attempt.status)}</Tag>
-                    </td>
-                    <td className="px-3 py-1.5 text-slate-600">
-                      {attempt.stage ? statusLabel(attempt.stage) : '—'}
-                    </td>
-                    <td className="px-3 py-1.5 text-slate-500">
-                      {formatDateTime(attempt.created_at)}
-                    </td>
-                    <td className="px-3 py-1.5 text-rose-700">
-                      {attempt.error_message
-                        ? (getErrorMessageForCode(attempt.error_message) ?? attempt.error_message)
-                        : '—'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      <Dialog open={confirmRetryOpen} onOpenChange={setConfirmRetryOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Xác nhận chạy lại lần nạp #{jobId}</DialogTitle>
-            <DialogDescription>
-              {job.job_type === 'UPLOAD_V1'
-                ? 'Lần chạy mới dùng phiên bản tệp đã ghim.'
-                : 'Lần chạy mới đọc lại bảng hoặc tệp từ nguồn đã đăng ký.'}{' '}
-              Lịch sử lần nạp #{jobId} vẫn được lưu.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              disabled={retryMutation.isPending}
-              onClick={() => setConfirmRetryOpen(false)}
-            >
-              Hủy
-            </Button>
-            <Button
-              loading={retryMutation.isPending}
-              variant="primary"
-              onClick={() => retryMutation.mutate()}
-            >
-              {retryMutation.isPending ? 'Đang gửi…' : 'Xác nhận chạy lại'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
-  )
-}
 
 export function RunJobPanel({
   onClose,

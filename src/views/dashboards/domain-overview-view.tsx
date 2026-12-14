@@ -14,6 +14,7 @@ import {
   YAxis,
 } from 'recharts'
 
+import { chartBrand } from '@/components/charts/chart-format'
 import {
   Card,
   KpiCard,
@@ -28,7 +29,7 @@ import type { BusinessDomain, DomainDefinition } from '@/types/domains'
 
 import { ACADEMIC, ADMISSIONS, HR } from './dashboard-data'
 
-const CHART_COLORS = { primary: '#334f72', secondary: '#557ba4', tertiary: '#a55b09' }
+const CHART_COLORS = { primary: chartBrand.primary, secondary: chartBrand.light, tertiary: chartBrand.dark }
 
 function DomainTabs({
   value,

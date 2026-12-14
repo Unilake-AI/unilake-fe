@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
 
-export default function LegacyManagerPage() {
+export default function ManagerRecordsRedirectPage() {
   redirect('/manager')
 }

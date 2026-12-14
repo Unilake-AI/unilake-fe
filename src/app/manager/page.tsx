@@ -1,7 +1,7 @@
-import { ManagerReportsView } from '@/views/manager/reports-view'
+import { ManagerDashboardView } from '@/views/manager/manager-dashboard-view'
 
-export const metadata = { title: 'Tổng quan phân hệ | UniLake AI' }
+export const metadata = { title: 'Tổng quan phòng ban | UniLake AI' }
 
 export default function ManagerPage() {
-  return <ManagerReportsView mode="overview" />
+  return <ManagerDashboardView />
 }

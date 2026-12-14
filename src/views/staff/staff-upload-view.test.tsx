@@ -11,7 +11,8 @@ import { http } from '@/api/http'
 import { StaffUploadDialog } from './staff-upload-view'
 
 vi.mock('next/navigation', () => ({
-  usePathname: vi.fn(() => '/staff'),
+  usePathname: vi.fn(() => '/staff/files'),
+  useSearchParams: vi.fn(() => new URLSearchParams()),
 }))
 
 vi.mock('sonner', () => ({
@@ -72,8 +73,19 @@ describe('StaffUploadDialog', () => {
     vi.restoreAllMocks()
   })
 
+  it('ẩn nút nổi trên Dashboard đã có nút nạp dữ liệu', () => {
+    vi.mocked(usePathname).mockReturnValueOnce('/staff')
+    const { client } = renderUpload()
+    try {
+      expect(screen.queryByRole('button', { name: 'Nạp dữ liệu' })).not.toBeInTheDocument()
+    } finally {
+      client.clear()
+    }
+  })
+
   it.each([
-    { kind: 'single', title: 'Workbook một sheet', entries: [['Một', 'academic_major']] },
+    // Một sheet nhận ra được: chỉ còn một dòng ngắn thay cho khung chi tiết.
+    { kind: 'single', title: /Hệ thống nhận ra/, entries: [['Một', 'academic_major']] },
     {
       kind: 'same',
       title: 'Nhiều sheet cùng công việc',
@@ -225,12 +237,21 @@ describe('StaffUploadDialog', () => {
           data = {
             kind,
             legacy_relational: false,
-            sheets: entries.map(([name, workflow]) => ({
-              name,
-              status: 'recognized',
-              candidates: [workflow],
-              unsupported_workflows: [],
-            })),
+            sheets: [
+              ...entries.map(([name, workflow]) => ({
+                name,
+                status: 'recognized',
+                candidates: [workflow],
+                unsupported_workflows: [],
+              })),
+              {
+                name: 'Phụ lục',
+                status: 'skipped',
+                reason: 'documentation',
+                candidates: [],
+                unsupported_workflows: [],
+              },
+            ],
             groups: kind === 'same' ? [['Một', 'Hai']] : [],
           }
           break
@@ -248,13 +269,20 @@ describe('StaffUploadDialog', () => {
       const user = userEvent.setup()
       await user.click(screen.getByRole('button', { name: 'Nạp dữ liệu' }))
       await user.upload(screen.getByLabelText(/Tệp dữ liệu/), file)
-      expect(await screen.findByText(title)).toBeVisible()
+      await waitFor(() => expect(screen.getByText(title)).toBeVisible())
       expect(discoveryCalls[0]?.get('file')).toBe(file)
       expect(
         screen.queryByRole('button', { name: 'Nạp workbook nhiều sheet' })
       ).not.toBeInTheDocument()
       if (kind === 'same') {
         await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Một' })).toBeChecked())
+        expect(screen.queryByRole('checkbox', { name: 'Phụ lục' })).not.toBeInTheDocument()
+        const selectAll = screen.getByRole('checkbox', { name: 'Chọn tất cả' })
+        await user.click(selectAll)
+        expect(screen.getByRole('checkbox', { name: 'Một' })).not.toBeChecked()
+        await user.click(selectAll)
+        expect(screen.getByRole('checkbox', { name: 'Một' })).toBeChecked()
+        expect(screen.getByRole('checkbox', { name: 'Hai' })).toBeChecked()
       }
       if (kind === 'mixed') {
         const check = await screen.findByRole('button', { name: 'Kiểm tra kế hoạch' })
@@ -607,7 +635,6 @@ describe('StaffUploadDialog', () => {
         // Chờ lần refetch thủ công hoặc query chuyển sang SUCCESS
         await waitFor(
           () => {
-            expect(screen.getByText('Đã lưu tệp vào Bronze')).toBeInTheDocument()
             expect(screen.getByText('Đã lưu vào hệ thống')).toBeInTheDocument()
           },
           { timeout: 6000 }
@@ -694,6 +721,7 @@ describe('StaffUploadDialog', () => {
     }
     const uploads: FormData[] = []
     const confirmedProfiles: unknown[] = []
+    const proposedAliases: unknown[] = []
     let referenceAvailable = false
     let valueAvailable = false
     http.defaults.adapter = (config) => {
@@ -799,7 +827,9 @@ describe('StaffUploadDialog', () => {
           if (options.field_mapping.admission_score !== 'Điểm tổng') {
             return fail({
               field_mapping: { applicant_code: 'Mã thí sinh' },
-              issues: [{ code: 'IMPORT_MAPPING_REQUIRED', column: 'Điểm tổng' }],
+              issues: [{ code: 'IMPORT_COLUMN_REQUIRED', field: 'admission_score' }],
+              suggestions: { 'Điểm tổng': [{ field: 'admission_score', score: 0.8 }] },
+              bronze_only: ['Điểm tổng'],
             })
           }
           return Promise.resolve(
@@ -813,6 +843,9 @@ describe('StaffUploadDialog', () => {
         case 'post /ingestion/mapping/5/EXCEL/admissions_results/profiles':
           confirmedProfiles.push(JSON.parse(config.data as string))
           return Promise.resolve(reply({ revision: 1 }))
+        case 'post /ingestion/mapping/5/EXCEL/admissions_results/value-requests':
+          proposedAliases.push(JSON.parse(config.data as string))
+          return Promise.resolve(reply({ request_id: 3, kind: 'HEADER', status: 'PENDING' }, 201))
         case 'post /ingestion/uploads':
           uploads.push(config.data as FormData)
           return Promise.resolve(reply(job, 202))
@@ -866,7 +899,10 @@ describe('StaffUploadDialog', () => {
 
       await user.selectOptions(workflow, results.import_type)
       await user.click(screen.getByRole('button', { name: 'Kiểm tra tệp' }))
-      await user.selectOptions(await screen.findByLabelText('Cột Điểm tổng'), 'admission_score')
+      const source = await screen.findByLabelText('Cột nguồn cho Điểm xét tuyển')
+      expect(source).toHaveValue('')
+      expect(screen.getByRole('option', { name: 'Điểm tổng (gợi ý)' })).toBeVisible()
+      await user.selectOptions(source, 'Điểm tổng')
       await user.click(screen.getByRole('button', { name: 'Kiểm tra lại tham chiếu' }))
       expect(await screen.findByText('TS09')).toBeVisible()
       expect(screen.queryByRole('button', { name: 'Tải lên' })).not.toBeInTheDocument()
@@ -881,6 +917,17 @@ describe('StaffUploadDialog', () => {
       expect(screen.queryByRole('button', { name: 'Tải lên' })).not.toBeInTheDocument()
       valueAvailable = true
       await user.click(await screen.findByRole('button', { name: 'Kiểm tra lại giá trị' }))
+      await user.click(await screen.findByRole('button', { name: 'Đề xuất bí danh “Điểm tổng”' }))
+      await waitFor(() =>
+        expect(proposedAliases).toEqual([
+          {
+            kind: 'HEADER',
+            field: 'admission_score',
+            source_value: 'Điểm tổng',
+            target_value: 'admission_score',
+          },
+        ])
+      )
       await user.click(
         await screen.findByRole('button', { name: 'Lưu ánh xạ cho các lần nạp sau' })
       )
@@ -892,13 +939,17 @@ describe('StaffUploadDialog', () => {
       })
       await user.click(await screen.findByRole('button', { name: 'Tải lên' }))
       expect(await screen.findByText('Chưa lưu được dữ liệu')).toBeVisible()
-      expect(screen.getByText('Đã lưu tệp vào Bronze')).toBeVisible()
-      expect(screen.getByText('Đã xuất bản')).toBeVisible()
+      // Không còn khung "Đã lưu tệp vào Bronze" riêng: kết luận và các bước nằm chung một khung.
+      expect(screen.queryByText('Đã lưu tệp vào Bronze')).not.toBeInTheDocument()
+      const steps = screen.getByRole('list', { name: 'Các bước xử lý' })
+      expect(steps).toHaveTextContent('Kiểm tra dữ liệu')
+      expect(steps).toHaveTextContent('Xong')
       expect(screen.getByText('Cần xử lý lỗi')).toBeVisible()
       expect(screen.queryByText('Thành công', { exact: true })).not.toBeInTheDocument()
-      expect(screen.getByText('Sheet Kết quả · Dòng 128')).toBeVisible()
-      expect(screen.getByText('Loại đơn vị', { exact: true })).toBeVisible()
       expect(screen.getByText(/Thiếu thông tin “Loại đơn vị”/)).toBeVisible()
+      const issue = screen.getByText('Loại đơn vị · Thiếu giá trị bắt buộc')
+      await user.click(issue)
+      expect(screen.getByText('Sheet Kết quả · Dòng 128')).toBeVisible()
       expect(screen.queryByText('department_type')).not.toBeInTheDocument()
       expect(screen.queryByText('Đã lưu vào hệ thống')).not.toBeInTheDocument()
       expect(uploads).toHaveLength(1)
@@ -979,7 +1030,8 @@ describe('StaffUploadDialog', () => {
         screen.queryByRole('combobox', { name: /Công việc cần thực hiện/ })
       ).not.toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Chọn tệp' })).toBeEnabled()
-      expect(screen.getByRole('button', { name: 'Kiểm tra tệp' })).toBeEnabled()
+      // Chưa chọn tệp thì chưa kiểm tra được.
+      expect(screen.getByRole('button', { name: 'Kiểm tra tệp' })).toBeDisabled()
     } finally {
       client.clear()
     }

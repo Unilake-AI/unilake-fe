@@ -1,3 +1,4 @@
+import type { QualityEvidenceData } from '@/components/page/quality-evidence'
 export type UploadDomain = 'hr' | 'academic' | 'admissions'
 
 export type MappingSourceType = 'CSV' | 'EXCEL'
@@ -12,7 +13,7 @@ export interface StaffImportOptions {
   date_format?: StaffImportDateFormat
   mapping_revision?: number
   workbook_step?: boolean
-  processing_mode?: 'business' | 'bronze_only'
+  processing_mode?: 'business' | 'bronze_only' | 'quality_review'
   unmapped_policy?: 'review' | 'bronze'
 }
 
@@ -33,6 +34,7 @@ export interface StaffImportType {
 }
 
 export interface UploadFileLayout {
+  quality_evidence?: QualityEvidenceData
   columns: string[]
   sheet_names: string[]
   sheet_name: string | null
@@ -56,6 +58,11 @@ export interface StaffImportIssue {
   sheet?: string | null
   row_number?: number
   message?: string
+  /** Lỗi trùng khóa trong cùng tệp (IMPORT_CONFLICTING_ROWS): dòng gốc và khóa bị trùng. */
+  key_label?: string
+  previous_value?: string
+  previous_row_number?: number | null
+  previous_sheet?: string | null
 }
 
 export interface StaffImportLayout {
@@ -70,6 +77,18 @@ export interface StaffImportLayout {
 }
 
 export interface StaffImportReport {
+  /** Giải thích lỗi của bước xử lý tự động khi không có lỗi theo dòng/cột. */
+  failure_explanation?: {
+    stage?: string | null
+    stage_label?: string | null
+    reason: string
+    action: string
+    system_fault: boolean
+    similar_failures: number
+    recovered: boolean
+  } | null
+  quality_review?: boolean
+  quality_evidence?: QualityEvidenceData
   workbook_batch?: { batch_id: string; step_id: number }
   bronze_status?: string | null
   bronze_only?: boolean
@@ -118,12 +137,19 @@ export type MappingRevision = {
 }
 
 export type WorkbookDiscovery = {
-  kind: 'single' | 'same' | 'mixed' | 'needs_review'
+  kind: 'single' | 'same' | 'mixed' | 'needs_review' | 'none'
+  summary?: { recognized: number; skipped: number; requires_confirmation: number }
   sheets: {
     name: string
-    status: 'recognized' | 'confirm' | 'unsupported' | 'forbidden_domain'
+    status: 'recognized' | 'confirm' | 'unsupported' | 'forbidden_domain' | 'skipped' | 'manual'
+    reason?: string
     candidates: string[]
     unsupported_workflows: string[]
+    mapping_issues?: Record<string, { code: string; field?: string; columns?: string[] }[]>
+    /** Tệp khớp công việc của bộ dữ liệu khác (lý do incompatible_destination). */
+    matching_workflows?: string[]
+    /** Phân hệ mà tệp thuộc về khi tài khoản không có quyền (lý do forbidden_domain). */
+    foreign_domains?: string[]
   }[]
   groups: string[][]
   legacy_relational: boolean
@@ -171,6 +197,7 @@ export type WorkbookReferenceProblem = {
 }
 
 export type WorkbookPlan = {
+  kind?: 'single' | 'same' | 'mixed'
   steps: WorkbookStep[]
   plan_digest: string
   can_confirm: boolean
@@ -205,6 +232,7 @@ export type ValueIssueGroup = {
 }
 
 export type ValueMappingRequest = {
+  kind?: 'VALUE' | 'HEADER'
   request_id: number
   field: string
   source_value: string

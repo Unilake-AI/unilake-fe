@@ -68,6 +68,33 @@ export const names: Record<string, string> = {
   major_id: 'Ngành',
   degree_level: 'Bậc học',
   record_count: 'Số bản ghi',
+  faculty: 'Khoa',
+  cohort_class: 'Lớp sinh hoạt',
+  employee_qualification: 'Trình độ chuyên môn',
+  admission_score: 'Điểm xét tuyển',
+  position_code: 'Mã chức vụ',
+  position_name: 'Tên chức vụ',
+  position_level: 'Cấp chức vụ',
+  course_code: 'Mã học phần',
+  course_name: 'Tên học phần',
+  credit_hours: 'Số tín chỉ',
+  PUBLISHED: 'Đã kiểm tra',
+  PUBLISHED_WITH_QUARANTINE: 'Có dữ liệu cần sửa',
+  QUARANTINED: 'Có dữ liệu cần sửa',
+  BLOCKED: 'Chưa đủ điều kiện',
+  ACTIVE: 'Đang hoạt động',
+  RESIGNED: 'Đã nghỉ việc',
+  INACTIVE: 'Ngừng hoạt động',
+  SUCCESS: 'Thành công',
+  REJECTED: 'Bị từ chối',
+  ACCEPTED: 'Trúng tuyển',
+  CONFIRMED: 'Đã xác nhận',
+  DECLINED: 'Đã từ chối',
+  PRIMARY_LECTURER: 'Giảng viên chính',
+  ASSISTANT_LECTURER: 'Giảng viên hỗ trợ',
+  APPLIED: 'Đã đăng ký',
+  WAITLISTED: 'Danh sách chờ',
+
   CURRENT: 'Đã đồng bộ',
   NOT_STARTED: 'Chưa tạo báo cáo',
   QUEUED: 'Đang chờ',
@@ -86,11 +113,18 @@ export const names: Record<string, string> = {
   APPROVED: 'Đã phê duyệt',
   REVOKED: 'Đã thu hồi',
   COMPLETED: 'Hoàn tất',
-  BRONZE: 'Tầng Bronze',
-  SILVER: 'Tầng Silver',
-  GOLD: 'Tầng Gold',
+  BRONZE: 'Tiếp nhận tệp',
+  SILVER: 'Kiểm tra và làm sạch',
+  GOLD: 'Tổng hợp dữ liệu',
 }
-export const label = (key: string) => names[key] ?? key
+export const label = (key: string) =>
+  names[key] ?? (/^[A-Za-z0-9]+(?:_[A-Za-z0-9-]+)+$/.test(key) ? 'Chưa có tên diễn giải' : key)
+export function sourceLocation(locator: string, recordPosition: number) {
+  const sheet = locator.match(/^sheet:(.+):row:(\d+)$/)
+  if (sheet) return `${sheet[1]} · Dòng ${sheet[2]}`
+  const line = locator.match(/(?:^|:)(?:line|row):(\d+)$/)
+  return `Dòng ${line?.[1] ?? recordPosition}`
+}
 export const number = (value: number) => value.toLocaleString('vi-VN')
 export const inputClass = 'rounded-lg border border-slate-300 bg-white p-2 text-sm'
 
@@ -181,7 +215,7 @@ export function MetricList({ items }: { items: ManagerMetric[] }) {
               Loại dữ liệu
             </th>
             <th scope="col" className="px-3 py-2">
-              Bộ dữ liệu và nguồn
+              Bộ dữ liệu
             </th>
             <th scope="col" className="px-3 py-2 text-right">
               Bản ghi
@@ -196,7 +230,6 @@ export function MetricList({ items }: { items: ManagerMetric[] }) {
               </th>
               <td className="px-3 py-2.5">
                 <p>{item.dataset_name}</p>
-                <p className="break-all text-muted-foreground">Nguồn: {item.scope}</p>
                 <p className="text-muted-foreground">
                   Cập nhật: {formatDateTime(item.finished_at)}
                 </p>

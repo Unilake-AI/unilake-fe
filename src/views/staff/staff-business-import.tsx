@@ -5,6 +5,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 
 import { useMutation, useQuery } from '@tanstack/react-query'
+import { Check, CheckCircle2, CircleAlert, Loader2, X } from 'lucide-react'
 
 import { getApiErrorMessage } from '@/api/http'
 import {
@@ -13,6 +14,7 @@ import {
   API_SearchImportReference,
 } from '@/api/staff/upload'
 import { Button, ErrorState, formatNumber } from '@/components/page/page-parts'
+import { QualityEvidence } from '@/components/page/quality-evidence'
 import type {
   StaffImportIssue,
   StaffImportLayout,
@@ -41,11 +43,14 @@ const issueMessages: Record<string, string> = {
   IMPORT_FIXED_VALUE_CONFLICT: 'Loại đơn vị phải là Khoa cho công việc đã chọn.',
   IMPORT_FACULTY_SYSTEM_CODE: 'Mã này thuộc phòng ban phân quyền. Hãy dùng mã khoa.',
   IMPORT_FACULTY_REIMPORT_REQUIRED:
-    'Lần nạp này dùng danh mục cũ. Hãy tạo lần nạp mới từ tệp đã lưu ở Bronze.',
+    'Lần nạp này dùng danh mục cũ. Hãy tạo lần nạp mới từ tệp đã tiếp nhận.',
   IMPORT_VALUE_INVALID: 'Giá trị không đúng kiểu hoặc không nằm trong danh mục cho phép',
   IMPORT_VALUE_OUT_OF_RANGE: 'Giá trị nằm ngoài giới hạn cho phép',
   IMPORT_DECIMAL_OUT_OF_RANGE: 'Điểm hoặc số thập phân vượt giới hạn độ chính xác',
   IMPORT_DATE_RANGE_INVALID: 'Ngày nằm ngoài khoảng cho phép',
+  IMPORT_CONFLICTING_ROWS: 'Trùng mã với một dòng khác trong tệp nhưng khác nội dung',
+  BUSINESS_ROWS_QUARANTINED:
+    'Có dòng lỗi nghiệp vụ bị giữ lại ở bước kiểm tra Silver. Mở yêu cầu sửa lỗi, sửa các dòng được liệt kê rồi nộp lại tệp.',
   IMPORT_REFERENCE_SAMPLE_MISSING: 'Có giá trị mẫu chưa khớp danh mục tham chiếu',
   IMPORT_REFERENCE_SAMPLE_AMBIGUOUS: 'Có giá trị mẫu khớp nhiều mục trong danh mục',
   IMPORT_REFERENCE_SAMPLE_EMPTY: 'Chưa có giá trị mẫu để đối chiếu tham chiếu',
@@ -70,10 +75,10 @@ const issueMessages: Record<string, string> = {
   AUTO_PIPELINE_DATA_OR_CONFIGURATION_INVALID:
     'Dữ liệu hoặc cấu hình xử lý tự động chưa hợp lệ. Vui lòng kiểm tra lại tệp nguồn hoặc liên hệ quản trị viên.',
   IMPORT_CONTRACT_NOT_REGISTERED:
-    'Gold Worker chưa hỗ trợ hợp đồng nhập của lần nạp này. Quản trị viên cần kiểm tra phiên bản worker.',
+    'Hệ thống chưa hỗ trợ xử lý bộ dữ liệu này. Vui lòng liên hệ quản trị viên.',
   IMPORT_DOMAIN_MISMATCH: 'Lĩnh vực của hợp đồng không khớp với lĩnh vực nhận dữ liệu.',
-  IMPORT_PREPARATION_UNSUPPORTED: 'Công việc này chưa hỗ trợ lập trước kế hoạch ghi Gold.',
-  IMPORT_WORKFLOW_TARGET_UNAVAILABLE: 'Công việc này chưa có bảng đích được cấu hình ở Gold.',
+  IMPORT_PREPARATION_UNSUPPORTED: 'Hệ thống chưa hỗ trợ lập kế hoạch cập nhật cho lần nạp này.',
+  IMPORT_WORKFLOW_TARGET_UNAVAILABLE: 'Bộ dữ liệu chưa được thiết lập để cập nhật vào hệ thống.',
   IMPORT_MAPPING_REVISION_MISMATCH: 'Phiên bản ánh xạ của bản ghi không khớp phiên bản đã ghim.',
   IMPORT_SOURCE_BINDING_MISMATCH: 'Thông tin bộ dữ liệu hoặc nguồn của bản ghi không khớp.',
   IMPORT_SHEET_BINDING_MISMATCH: 'Vị trí dòng không thuộc các sheet được chọn cho lần nạp này.',
@@ -128,7 +133,8 @@ export function ImportLayoutReview({
   onChoose: (column: string, field: string) => void
 }) {
   const optional = analysis.bronze_only ?? []
-  if (analysis.status === 'MAPPED' && !optional.length) return null
+  const approvedExtensions = analysis.extensions ?? []
+  if (analysis.status === 'MAPPED' && !optional.length && !approvedExtensions.length) return null
 
   const issues = analysis.issues ?? []
   const reviewColumns = new Set(
@@ -138,6 +144,13 @@ export function ImportLayoutReview({
     ])
   )
   const usedColumns = new Set(Object.values(analysis.field_mapping))
+  const missingFields = [
+    ...new Set(
+      issues.flatMap((issue) =>
+        issue.code === 'IMPORT_COLUMN_REQUIRED' && issue.field ? [issue.field] : []
+      )
+    ),
+  ]
   const columnsToReview = columns.filter((column) =>
     analysis.status === 'MAPPED'
       ? optional.includes(column) || Object.hasOwn(choices, column)
@@ -193,6 +206,42 @@ export function ImportLayoutReview({
           ))}
         </ul>
       )}
+      {approvedExtensions.length > 0 && (
+        <p className="text-slate-600">Cột mở rộng đã cấu hình · {approvedExtensions.join(', ')}</p>
+      )}
+      {!analysis.suggested_workflow &&
+        missingFields.map((field) => {
+          const selected = Object.keys(choices).find((column) => choices[column] === field)
+          const score = (column: string) =>
+            analysis.suggestions?.[column]?.find((item) => item.field === field)?.score ?? 0
+          const available = columns
+            .filter(
+              (column) => column === selected || (!usedColumns.has(column) && !choices[column])
+            )
+            .sort((a, b) => score(b) - score(a))
+          return (
+            <label className="grid gap-1" key={field}>
+              <span className="font-medium">Cột nguồn cho {fieldLabel(workflow, field)}</span>
+              <select
+                className="min-w-0 rounded border border-amber-300 bg-white px-2 py-1.5"
+                value={selected ?? ''}
+                disabled={disabled}
+                onChange={(event) => {
+                  if (selected) onChoose(selected, '')
+                  if (event.target.value) onChoose(event.target.value, field)
+                }}
+              >
+                <option value="">Chọn cột nguồn</option>
+                {available.map((column) => (
+                  <option key={column} value={column}>
+                    {column}
+                    {score(column) > 0 ? ' (gợi ý)' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )
+        })}
       {!analysis.suggested_workflow &&
         requiredColumns.map((column) => (
           <label className="grid gap-1" key={column}>
@@ -309,6 +358,67 @@ export const catalogLabels: Record<string, string> = {
   applicant: 'Thí sinh',
   admission: 'Hồ sơ tuyển sinh',
   enrollment: 'Đăng ký học phần',
+}
+
+export const DUPLICATE_KEY_ISSUE = 'IMPORT_CONFLICTING_ROWS'
+
+/** Các dòng trùng khóa nghiệp vụ trong cùng tệp: người nạp phải sửa tệp rồi kiểm tra lại. */
+export function ImportDuplicateKeyReview({ issues }: { issues: StaffImportIssue[] }) {
+  const rows = [
+    ...new Map(
+      issues.map((item) => [`${item.sheet ?? ''}:${item.row_number ?? ''}:${item.field}`, item])
+    ).values(),
+  ]
+  return (
+    <section
+      aria-label="Dòng trùng mã trong tệp"
+      className="space-y-3 rounded-md border border-rose-200 p-3 text-sm"
+    >
+      <div>
+        <p role="alert" className="font-semibold">
+          Có dòng trùng mã nhưng khác nội dung
+        </p>
+        <p className="text-xs text-slate-600">
+          Mỗi mã chỉ được xuất hiện một lần với cùng một nội dung. Nếu tải lên nguyên trạng, các
+          dòng này sẽ bị giữ lại ở bước kiểm tra Silver và trả về cho bạn sửa.
+        </p>
+      </div>
+      <div className="max-h-56 overflow-auto">
+        <table className="w-full text-left text-xs">
+          <thead>
+            <tr className="text-slate-500">
+              <th className="pb-1.5 pr-3 font-medium">Mã bị trùng</th>
+              <th className="whitespace-nowrap pb-1.5 pr-3 font-medium">Dòng</th>
+              <th className="whitespace-nowrap pb-1.5 pr-3 font-medium">Trùng với dòng</th>
+              <th className="pb-1.5 pr-3 font-medium">Cột khác nhau</th>
+              <th className="pb-1.5 font-medium">Giá trị (dòng gốc → dòng này)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((item, index) => (
+              <tr key={index} className="border-t">
+                <td className="py-1.5 pr-3 font-medium text-slate-900">{item.key_label ?? '—'}</td>
+                <td className="whitespace-nowrap py-1.5 pr-3 text-slate-600">
+                  {item.sheet ? `${item.sheet} · ` : ''}Dòng {item.row_number ?? '—'}
+                </td>
+                <td className="whitespace-nowrap py-1.5 pr-3 text-slate-600">
+                  Dòng {item.previous_row_number ?? '—'}
+                </td>
+                <td className="py-1.5 pr-3 text-slate-700">
+                  {item.field_label ?? item.column ?? item.field ?? '—'}
+                </td>
+                <td className="py-1.5 text-rose-700">
+                  {item.previous_value !== undefined || item.value !== undefined
+                    ? `${item.previous_value ?? '—'} → ${item.value ?? '—'}`
+                    : 'Thông tin cá nhân, không hiển thị'}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
 }
 
 export function ImportReferenceReview({
@@ -456,13 +566,15 @@ export function ImportReferenceReview({
 export function AdmissionsUpdateDownload({
   datasetId,
   workflow,
+  filters,
 }: {
   datasetId: number
   workflow: 'results' | 'enrollment'
+  filters?: Parameters<typeof API_DownloadAdmissionsUpdate>[3]
 }) {
   const [offset, setOffset] = useState(0)
   const download = useMutation({
-    mutationFn: () => API_DownloadAdmissionsUpdate(datasetId, workflow, offset),
+    mutationFn: () => API_DownloadAdmissionsUpdate(datasetId, workflow, offset, filters),
     onSuccess: ({ blob, nextOffset }) => {
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
@@ -478,7 +590,7 @@ export function AdmissionsUpdateDownload({
     <div className="space-y-1 text-xs">
       <button
         type="button"
-        className="font-medium text-indigo-700 hover:underline disabled:opacity-60"
+        className="font-medium text-primary hover:underline disabled:opacity-60"
         disabled={download.isPending}
         onClick={() => download.mutate()}
       >
@@ -510,21 +622,107 @@ function importFailed(report: StaffImportReport) {
 const stageLabels: Record<string, string> = {
   SUCCESS: 'Đã xuất bản',
   SUCCEEDED: 'Đã hoàn tất',
-  SYNCED: 'Đã đồng bộ',
+  SYNCED: 'Cập nhật thành công',
   QUEUED: 'Đang chờ',
   RUNNING: 'Đang xử lý',
   RETRY_WAIT: 'Chờ thử lại',
   FAILED: 'Thất bại',
-  QUARANTINED: 'Có dòng bị cách ly',
+  QUARANTINED: 'Có dữ liệu cần sửa',
+  PUBLISHED: 'Đã công bố',
+  PUBLISHED_WITH_QUARANTINE: 'Đã công bố phần hợp lệ',
   BLOCKED: 'Cần xử lý lỗi',
   EMPTY: 'Không có dữ liệu',
   CANCELED: 'Đã hủy',
   SUPERSEDED: 'Đã có lượt thay thế',
 }
 
-export function StaffBusinessImportStatus({ jobId }: { jobId: number }) {
+/** Câu ngắn cho trạng thái chung của một lần nạp nghiệp vụ; dùng chung cho thẻ và dòng "Giai đoạn". */
+export function businessImportStageLabel(report: StaffImportReport): string {
+  if (report.bronze_only) return 'Đã tiếp nhận tệp · chưa cập nhật vào hệ thống'
+  if (report.database_committed) return 'Đã lưu vào hệ thống'
+  if (importFailed(report)) return 'Chưa lưu được dữ liệu'
+  if (report.quality_review && !report.silver_status) return 'Chờ kiểm tra chất lượng'
+  return 'Đang xử lý dữ liệu'
+}
+
+export const businessImportQueryKey = (jobId: number) =>
+  ['ingestion-jobs', jobId, 'business-import'] as const
+
+type StepState = 'done' | 'partial' | 'failed' | 'running' | 'waiting'
+
+function stepState(status: string | null | undefined): StepState {
+  if (!status) return 'waiting'
+  if (['SUCCESS', 'SUCCEEDED', 'SYNCED', 'PUBLISHED'].includes(status)) return 'done'
+  if (status === 'PUBLISHED_WITH_QUARANTINE') return 'partial'
+  if (['QUEUED', 'RUNNING', 'RETRY_WAIT'].includes(status)) return 'running'
+  return 'failed'
+}
+
+const STEP_STYLE: Record<StepState, { dot: string; text: string; word?: string }> = {
+  done: { dot: 'bg-emerald-600 text-white', text: 'text-slate-600', word: 'Xong' },
+  partial: { dot: 'bg-amber-500 text-white', text: 'text-amber-700' },
+  failed: { dot: 'bg-[#BE123C] text-white', text: 'text-[#BE123C]' },
+  running: { dot: 'bg-amber-100 text-amber-700 ring-1 ring-amber-300', text: 'text-amber-700' },
+  waiting: { dot: 'bg-slate-100 text-slate-400', text: 'text-slate-400', word: 'Chưa chạy' },
+}
+
+/** Bốn bước xử lý của một lần nạp, dạng thanh tiến trình ngang, lời lẽ cho nhân viên nghiệp vụ. */
+function ImportSteps({ report }: { report: StaffImportReport }) {
+  const steps: [string, string | null | undefined][] = [
+    ['Nhận tệp', report.bronze_status],
+    ['Kiểm tra dữ liệu', report.silver_status],
+    ['Tổng hợp', report.gold_status],
+    ['Lưu vào hệ thống', report.database_status],
+  ]
+  return (
+    <ol className="grid grid-cols-4 gap-1" aria-label="Các bước xử lý">
+      {steps.map(([label, status], index) => {
+        const state = stepState(status)
+        const style = STEP_STYLE[state]
+        const word = style.word ?? (status ? (stageLabels[status] ?? status) : '')
+        return (
+          <li key={label} className="relative flex flex-col items-center text-center">
+            {index > 0 && (
+              <span
+                aria-hidden="true"
+                className={`absolute right-1/2 top-3 h-0.5 w-full -translate-y-1/2 ${
+                  stepState(steps[index - 1]?.[1]) === 'done' ? 'bg-emerald-300' : 'bg-slate-200'
+                }`}
+              />
+            )}
+            <span
+              className={`relative z-10 flex size-6 items-center justify-center rounded-full text-[11px] font-semibold ${style.dot}`}
+              aria-hidden="true"
+            >
+              {state === 'done' ? (
+                <Check className="size-3.5" />
+              ) : state === 'failed' ? (
+                <X className="size-3.5" />
+              ) : state === 'running' ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                index + 1
+              )}
+            </span>
+            <span className="mt-1.5 text-xs font-medium text-slate-800">{label}</span>
+            <span className={`text-[11px] ${style.text}`}>{word}</span>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+export function StaffBusinessImportStatus({
+  jobId,
+  rows,
+}: {
+  jobId: number
+  /** Số dòng của lần nạp, để câu kết luận nói rõ đã nạp bao nhiêu. */
+  rows?: { read: number; written: number; rejected: number }
+}) {
   const query = useQuery({
-    queryKey: ['ingestion-jobs', jobId, 'business-import'],
+    queryKey: businessImportQueryKey(jobId),
     queryFn: () => API_GetStaffImportReport(jobId),
     refetchInterval: ({ state }) =>
       state.status === 'error' ||
@@ -546,9 +744,8 @@ export function StaffBusinessImportStatus({ jobId }: { jobId: number }) {
   }
   const report = query.data
   if (report.bronze_only) {
-    return <p role="status">Chỉ lưu Bronze · chưa đồng bộ nghiệp vụ</p>
+    return <p role="status">Đã tiếp nhận tệp · chưa cập nhật vào hệ thống</p>
   }
-  const failed = importFailed(report)
   const issues = report.error_report?.issues ?? []
   const errorCode =
     report.error_report?.code || report.database_error || report.gold_error || report.silver_error
@@ -572,45 +769,108 @@ export function StaffBusinessImportStatus({ jobId }: { jobId: number }) {
       count,
     ])
   )
+  const committed = report.database_committed
+  const failed = importFailed(report)
+  const headline = businessImportStageLabel(report)
+  const issueCount = report.error_report?.issue_count ?? issues.length
+  // Thất bại mà không có lỗi theo dòng/cột nào: sự cố của hệ thống, người dùng không cần sửa tệp.
+  const explanation = failed ? report.failure_explanation : null
+  const systemFailure =
+    failed && issueCount === 0 && !report.error_report && explanation?.system_fault !== false
+  const failedStep = (
+    [
+      ['Nhận tệp', report.bronze_status],
+      ['Kiểm tra dữ liệu', report.silver_status],
+      ['Tổng hợp', report.gold_status],
+      ['Lưu vào hệ thống', report.database_status],
+    ] as const
+  ).find(([, status]) => stepState(status) === 'failed')?.[0]
+  const detail = committed
+    ? rows
+      ? `Đã nạp ${formatNumber(rows.written)}/${formatNumber(rows.read)} dòng${
+          rows.rejected ? `, loại ${formatNumber(rows.rejected)} dòng` : ', không dòng nào bị loại'
+        }.`
+      : 'Dữ liệu đã cập nhật, các trang nghiệp vụ dùng số liệu mới.'
+    : systemFailure
+      ? `Tệp không có lỗi dữ liệu. Hệ thống gặp sự cố ở bước ${failedStep ?? 'xử lý'} nên ${
+          rows ? `${formatNumber(rows.read)} dòng` : 'dữ liệu'
+        } chưa được lưu. Bạn không cần sửa tệp.`
+      : failed && explanation
+        ? `${explanation.reason} Chưa dòng nào được lưu.`
+        : failed
+          ? issueCount
+            ? `Có ${formatNumber(issueCount)} lỗi cần sửa, chưa dòng nào được lưu. Sửa các lỗi bên dưới rồi nạp lại tệp.`
+            : 'Dữ liệu chưa vào hệ thống. Sửa các lỗi bên dưới rồi nạp lại tệp.'
+          : 'Hệ thống đang xử lý, trang tự cập nhật.'
   return (
-    <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm">
+    <div className="space-y-4 text-sm">
+      <div
+        className={`flex items-start gap-3 rounded-lg border p-3.5 ${
+          committed
+            ? 'border-emerald-200 bg-emerald-50'
+            : failed
+              ? 'border-rose-200 bg-rose-50'
+              : 'border-amber-200 bg-amber-50'
+        }`}
+      >
+        {committed ? (
+          <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-emerald-600" aria-hidden="true" />
+        ) : failed ? (
+          <CircleAlert className="mt-0.5 size-5 shrink-0 text-[#BE123C]" aria-hidden="true" />
+        ) : (
+          <Loader2
+            className="mt-0.5 size-5 shrink-0 animate-spin text-amber-600"
+            aria-hidden="true"
+          />
+        )}
+        <div>
+          <p
+            role="status"
+            className={`font-semibold ${
+              committed ? 'text-emerald-900' : failed ? 'text-[#9F1239]' : 'text-amber-900'
+            }`}
+          >
+            {headline}
+          </p>
+          <p className="mt-0.5 text-slate-700">{detail}</p>
+        </div>
+      </div>
+      <ImportSteps report={report} />
+      {explanation && (
+        <dl
+          className="grid gap-x-4 gap-y-1.5 rounded-lg border border-slate-200 p-3.5 sm:grid-cols-[8rem_1fr]"
+          data-testid="failure-explanation"
+        >
+          <dt className="text-slate-500">Hỏng ở</dt>
+          <dd className="text-slate-900">
+            Bước {failedStep ?? 'xử lý'}
+            {explanation.stage_label && `, lúc ${explanation.stage_label}`}
+          </dd>
+          <dt className="text-slate-500">Nguyên nhân</dt>
+          <dd className="text-slate-900">{explanation.reason}</dd>
+          {explanation.system_fault && explanation.similar_failures > 0 && (
+            <>
+              <dt className="text-slate-500">Không chỉ tệp này</dt>
+              <dd className="text-slate-900">
+                {formatNumber(explanation.similar_failures)} lần nạp khác trong 7 ngày gặp cùng lỗi,
+                nên lỗi không nằm ở tệp của bạn.
+              </dd>
+            </>
+          )}
+          <dt className="text-slate-500">Cần làm</dt>
+          <dd className="font-semibold text-slate-900">{explanation.action}</dd>
+        </dl>
+      )}
       {report.workbook_batch && (
         <Link
-          className="text-primary underline"
+          className="text-xs font-medium text-[#BE123C] hover:text-[#9F1239] hover:underline"
           href={`/staff/ingestion/workbooks/${report.workbook_batch.batch_id}`}
         >
-          Xem batch workbook · Bước {report.workbook_batch.step_id}
+          Xem các bước nạp tệp Excel · Bước {report.workbook_batch.step_id}
         </Link>
       )}
-      <div className="flex flex-wrap justify-between gap-2">
-        <p role="status" className="font-semibold text-slate-900">
-          {report.database_committed
-            ? 'Đã lưu vào hệ thống'
-            : failed
-              ? 'Chưa lưu được dữ liệu'
-              : 'Đang xử lý dữ liệu'}
-        </p>
-      </div>
-      <dl className="grid grid-cols-2 gap-3 text-slate-600 sm:grid-cols-4">
-        {[
-          ['Tiếp nhận Bronze', report.bronze_status],
-          ['Xuất bản Silver', report.silver_status],
-          ['Tổng hợp Gold', report.gold_status],
-          ['Đồng bộ vào hệ thống', report.database_status],
-        ].map(([label, status]) => (
-          <div key={label}>
-            <dt className="text-xs text-slate-500">{label}</dt>
-            <dd className="mt-0.5 font-medium text-slate-900">
-              {label === 'Tiếp nhận Bronze' && status === 'SUCCESS'
-                ? 'Đã lưu tệp'
-                : status
-                  ? (stageLabels[status] ?? status)
-                  : 'Chưa bắt đầu'}
-            </dd>
-          </div>
-        ))}
-      </dl>
-      {errorCode && (
+      <QualityEvidence evidence={report.quality_evidence} plainLabels />
+      {errorCode && !systemFailure && (
         <p className="rounded bg-rose-50 px-2.5 py-1.5 text-rose-700">{errorSummary}</p>
       )}
       {issues.length > 0 && (

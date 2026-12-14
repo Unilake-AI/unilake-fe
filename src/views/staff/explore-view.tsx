@@ -21,13 +21,6 @@ import { useDomain } from '@/hooks/use-domain'
 import { cn } from '@/lib/utils'
 
 const LAYERS = ['all', 'gold', 'silver', 'bronze'] as const
-const LAYER_LABELS: Record<(typeof LAYERS)[number], string> = {
-  all: 'Tất cả',
-  gold: 'Dữ liệu tổng hợp',
-  silver: 'Dữ liệu sạch',
-  bronze: 'Dữ liệu gốc',
-}
-
 export function ExploreView() {
   const [layer, setLayer] = useState<(typeof LAYERS)[number]>('all')
   const [selected, setSelected] = useState<string | null>(null)

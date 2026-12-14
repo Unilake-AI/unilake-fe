@@ -10,7 +10,7 @@
   padding: clamp(20px, 5vh, 56px) clamp(16px, 5vw, 64px);
   overflow: clip;
   color: var(--ink);
-  background: #eef3fa;
+  background: hsl(var(--brand-soft));
 }
 
 .backdrop,
@@ -23,13 +23,13 @@
 .backdrop {
   inset: 0 41% 0 0;
   clip-path: polygon(0 0, 100% 0, 85% 100%, 0 100%);
-  background: #c7dff7;
+  background: #fecdd3;
 }
 
 .backdrop::after {
   position: absolute;
   inset: 0;
-  background: #eaf2fb35;
+  background: #fff1f235;
   content: '';
 }
 
@@ -134,7 +134,7 @@
 
 .introDescription {
   margin-top: 6px;
-  color: #f5f8ff;
+  color: #fff1f2;
   font-size: 15px;
   line-height: 1.6;
 }

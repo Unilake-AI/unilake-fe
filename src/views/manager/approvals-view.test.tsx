@@ -25,7 +25,7 @@ const profile = {
     collapse_exact_duplicates: false,
   },
 }
-function setup(hasGrant = true) {
+function setup(hasGrant = true, hasPending = true) {
   const calls: { url?: string; data?: string }[] = []
   http.defaults.adapter = (config) => {
     calls.push(config)
@@ -63,7 +63,13 @@ function setup(hasGrant = true) {
             ? { status: 'APPROVED' }
             : {
                 grants: hasGrant ? [{ grant_id: 'grant-1', domain: 'hr' }] : [],
-                items: hasGrant ? [profile] : [],
+                items: !hasGrant
+                  ? []
+                  : config.params?.history
+                    ? [{ ...profile, revision: 2, status: 'REVOKED', can_approve: false }]
+                    : hasPending
+                      ? [profile]
+                      : [],
               }
     return Promise.resolve({ data, status: 200, statusText: 'OK', headers: {}, config })
   }
@@ -81,7 +87,7 @@ afterEach(() => {
 describe('ManagerApprovalsView', () => {
   it('không mở thao tác duyệt khi chưa có grant', async () => {
     const { client } = setup(false)
-    expect(await screen.findByText('Bạn chưa được cấp quyền phê duyệt nguồn')).toBeInTheDocument()
+    expect(await screen.findByText('Bạn chưa được cấp quyền phê duyệt')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Phê duyệt phiên bản/ })).not.toBeInTheDocument()
     client.clear()
   })
@@ -106,14 +112,24 @@ describe('ManagerApprovalsView', () => {
     })
     client.clear()
   })
+  it('tách quyết định đã thu hồi khỏi hàng đợi và vẫn hiển thị lịch sử', async () => {
+    const { client } = setup(true, false)
+    expect(await screen.findByText('Không có yêu cầu chờ phê duyệt')).toBeInTheDocument()
+    expect(screen.queryByText('Đã thu hồi')).not.toBeInTheDocument()
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Lịch sử phê duyệt' }), { button: 0 })
+    expect(await screen.findByText('Đã thu hồi')).toBeInTheDocument()
+    expect(screen.queryByText('Không có yêu cầu chờ phê duyệt')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Phê duyệt phiên bản/ })).not.toBeInTheDocument()
+    client.clear()
+  })
   it('tải lịch sử phiên bản quy tắc khi bấm Xem lịch sử phiên bản', async () => {
     const { calls, client } = setup()
     const historyBtn = await screen.findByRole('button', { name: 'Xem lịch sử phiên bản' })
     fireEvent.click(historyBtn)
     expect(await screen.findByText('Đã duyệt bản cũ')).toBeInTheDocument()
     expect(screen.getByText('Lý do thu hồi: Quy tắc đã thay đổi')).toBeInTheDocument()
-    expect(screen.getByText(/Người thu hồi: #4/)).toBeInTheDocument()
-    expect(screen.getByText(/Đã duyệt bởi #4/)).toBeInTheDocument()
+    expect(screen.getByText('Đã thu hồi')).toBeInTheDocument()
+    expect(screen.queryByText(/Người thu hồi: #4/)).not.toBeInTheDocument()
     expect(calls.some((call) => call.url === '/pipeline/profiles/hr-positions/revisions')).toBe(
       true
     )

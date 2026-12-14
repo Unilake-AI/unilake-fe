@@ -5,7 +5,6 @@ import type { RefObject } from 'react'
 
 import Link from 'next/link'
 
-import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bell, ClipboardList, X } from 'lucide-react'
 
@@ -16,13 +15,7 @@ import {
   API_MarkStaffNotificationRead,
 } from '@/api/shared/notifications'
 import type { Notification } from '@/api/shared/notifications'
-import {
-  Dialog,
-  DialogClose,
-  DialogOverlay,
-  DialogPortal,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog, DialogClose, DialogTitle, RightDrawerContent } from '@/components/ui/dialog'
 import { useAuth } from '@/hooks/use-auth'
 import type { RoleWorkspace } from '@/types/roles'
 
@@ -119,18 +112,16 @@ export function WorkspaceNotifications({
         }}
       />
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogPortal>
-          <DialogOverlay className="z-[60] bg-slate-950/35 motion-reduce:animate-none" />
-          <DialogPrimitive.Content
-            data-workspace-surface=""
-            aria-describedby={undefined}
-            onCloseAutoFocus={(event) => {
-              event.preventDefault()
-              if (trigger.current?.getClientRects().length) trigger.current.focus()
-              else fallbackFocus.current?.focus()
-            }}
-            className="fixed inset-y-0 right-0 z-[61] flex w-full max-w-[390px] flex-col bg-card text-card-foreground shadow-xl outline-none duration-300 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right-8 data-[state=open]:slide-in-from-right-8 motion-reduce:animate-none md:border-l md:border-slate-200"
-          >
+        <RightDrawerContent
+          aria-describedby={undefined}
+          overlayClassName="z-[60]"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            if (trigger.current?.getClientRects().length) trigger.current.focus()
+            else fallbackFocus.current?.focus()
+          }}
+          className="z-[61] max-w-[390px]"
+        >
             <div className="flex shrink-0 items-start justify-between gap-2 border-b border-slate-200 px-5 py-4">
               <div>
                 <DialogTitle className="text-xl font-bold tracking-tight text-slate-900">
@@ -274,8 +265,7 @@ export function WorkspaceNotifications({
                 Đánh dấu đã đọc trên trang này
               </button>
             </div>
-          </DialogPrimitive.Content>
-        </DialogPortal>
+          </RightDrawerContent>
       </Dialog>
     </>
   )

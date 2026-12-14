@@ -1,7 +1,6 @@
-import { QualityView } from '@/views/data/quality-view'
+import { redirect } from 'next/navigation'
 
-export const metadata = { title: 'Yêu cầu xử lý lỗi | UniLake AI' }
-
+/** Yêu cầu xử lý lỗi thuộc quản trị dữ liệu (/data/quality); admin không có quyền dùng. */
 export default function AdminQualityIssuesPage() {
-  return <QualityView />
+  redirect('/admin/settings')
 }

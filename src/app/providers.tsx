@@ -32,7 +32,7 @@ export function Providers({ children }: { children: ReactNode }) {
       })
   )
   return (
-    <ThemeProvider attribute="class" defaultTheme="system">
+    <ThemeProvider attribute="class" defaultTheme="light" forcedTheme="light" enableSystem={false}>
       <QueryClientProvider client={queryClient}>
         {children}
         <PendingApiNotice />

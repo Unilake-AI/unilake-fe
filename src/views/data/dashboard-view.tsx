@@ -13,18 +13,21 @@ import {
   API_ListIngestionJobs,
 } from '@/api/shared/ingestion'
 import { API_GetQualityIssueStats } from '@/api/shared/quality-issues'
+import { chartValue } from '@/components/charts/chart-format'
+import { KpiItem, KpiStrip } from '@/components/page/kpi-strip'
 import { Card, ErrorState, PageHeader, formatNumber } from '@/components/page/page-parts'
 import { Skeleton } from '@/components/ui/skeleton'
 
 import { AlertBanner } from './components/alert-banner'
 import { ImportTable } from './components/import-table'
-import { StatCard } from './components/stat-card'
 import { StatusBar } from './components/status-bar'
 import { formatSeconds } from './data-helpers'
+import { GovernanceOverview } from './governance-overview'
+import { IngestionStatusCard } from './ingestion-status-card'
 
 function formatPercent(part: number, total: number) {
   if (total <= 0) return '0%'
-  return `${((part / total) * 100).toFixed(1)}%`
+  return chartValue((part / total) * 100, '%')
 }
 
 export function DataDashboardView() {
@@ -84,14 +87,14 @@ export function DataDashboardView() {
       <PageHeader
         icon={<LayoutDashboard />}
         breadcrumb={['Quản trị dữ liệu', 'Tổng quan']}
-        title="Bảng điều khiển dữ liệu"
+        title="Trung tâm quản trị dữ liệu"
         description="Theo dõi lượt nạp dữ liệu, tiến độ làm sạch và tình trạng vận hành."
         actions={
           <Link
             href="/data/ingestion"
             className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
           >
-            Quản lý nạp dữ liệu
+            Lịch sử tiếp nhận
             <ArrowRight className="size-3.5" aria-hidden="true" />
           </Link>
         }
@@ -106,8 +109,12 @@ export function DataDashboardView() {
         />
       )}
 
-      {/* 4 thẻ KPI */}
       <section aria-label="Tổng quan nạp dữ liệu">
+        {statsQuery.isPending && (
+          <span role="status" className="sr-only">
+            Đang tải thống kê lượt nạp…
+          </span>
+        )}
         {statsQuery.isError ? (
           <ErrorState
             message={getApiErrorMessage(statsQuery.error, 'Không tải được thống kê nạp dữ liệu.')}
@@ -115,43 +122,49 @@ export function DataDashboardView() {
             onRetry={() => void statsQuery.refetch()}
           />
         ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard
+          <KpiStrip>
+            <KpiItem
               label="Tổng lượt nạp"
               value={formatNumber(total)}
-              subtitle="Toàn hệ thống"
               loading={statsQuery.isPending}
             />
-            <StatCard
+            <KpiItem
               label="Thành công"
               value={formatNumber(successCount)}
               subtitle={`Tỷ lệ ${formatPercent(successCount, total)}`}
               tone="success"
               loading={statsQuery.isPending}
             />
-            <StatCard
+            <KpiItem
               label="Thất bại"
               value={formatNumber(failedCount)}
               subtitle={`Tỷ lệ ${formatPercent(failedCount, total)}`}
               tone={failedCount > 0 ? 'danger' : 'default'}
               loading={statsQuery.isPending}
             />
-            <StatCard
+            <KpiItem
               label="Đang chờ / chạy"
               value={formatNumber(activeCount)}
               subtitle={`Thử lại: ${formatNumber(retryWaitCount)}`}
               tone={activeCount > 0 ? 'warning' : 'default'}
               loading={statsQuery.isPending}
             />
-          </div>
+          </KpiStrip>
         )}
       </section>
 
+      <GovernanceOverview />
+
       {/* Thanh phân bố trạng thái */}
+      <IngestionStatusCard />
+
       <Card
         title="Phân bố trạng thái nạp dữ liệu"
         right={
-          <Link href="/data/auto-pipeline" className="text-xs font-medium text-primary hover:underline">
+          <Link
+            href="/data/auto-pipeline"
+            className="text-xs font-medium text-primary hover:underline"
+          >
             Xem luồng xử lý
           </Link>
         }
@@ -192,8 +205,8 @@ export function DataDashboardView() {
                 key: 'queued',
                 label: 'Đang chờ',
                 count: queuedCount,
-                barClass: 'bg-sky-500 dark:bg-sky-400',
-                dotClass: 'bg-sky-500 dark:bg-sky-400',
+                barClass: 'bg-slate-500 dark:bg-slate-400',
+                dotClass: 'bg-slate-500 dark:bg-slate-400',
               },
               {
                 key: 'retry_wait',
@@ -213,7 +226,10 @@ export function DataDashboardView() {
           className="flex flex-col"
           title="Hiệu năng nạp"
           right={
-            <Link href="/data/ingestion" className="text-xs font-medium text-primary hover:underline">
+            <Link
+              href="/data/ingestion"
+              className="text-xs font-medium text-primary hover:underline"
+            >
               Chi tiết
             </Link>
           }
@@ -273,7 +289,10 @@ export function DataDashboardView() {
             </div>
           ) : workersQuery.isError ? (
             <ErrorState
-              message={getApiErrorMessage(workersQuery.error, 'Không tải được trạng thái máy xử lý.')}
+              message={getApiErrorMessage(
+                workersQuery.error,
+                'Không tải được trạng thái máy xử lý.'
+              )}
               retrying={workersQuery.isFetching}
               onRetry={() => void workersQuery.refetch()}
             />
@@ -282,7 +301,8 @@ export function DataDashboardView() {
               <div className="flex items-center justify-between gap-2">
                 <dt className="text-muted-foreground">Đang hoạt động</dt>
                 <dd className="font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
-                  {formatNumber(healthyWorkers.length)} ({formatNumber(busyWorkers.length)} đang xử lý)
+                  {formatNumber(healthyWorkers.length)} ({formatNumber(busyWorkers.length)} đang
+                  chạy job)
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-2">
@@ -295,6 +315,14 @@ export function DataDashboardView() {
                   {formatNumber(offlineWorkers.length)}
                 </dd>
               </div>
+              {issueStatsQuery.data && (
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-muted-foreground">Tổng yêu cầu xử lý lỗi</dt>
+                  <dd className="font-semibold tabular-nums">
+                    {formatNumber(issueStatsQuery.data.total)}
+                  </dd>
+                </div>
+              )}
               <div className="flex items-center justify-between gap-2">
                 <dt className="text-muted-foreground">Yêu cầu lỗi đang mở</dt>
                 <dd className="font-semibold tabular-nums">

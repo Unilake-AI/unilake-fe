@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+
 import Link from 'next/link'
 
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -35,6 +36,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  RightDrawerContent,
 } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -138,8 +140,6 @@ export function JobDetailDrawer({
   })
   const isCleaning = useIsMutating({ mutationKey: cleaningKey }) > 0
 
-  if (jobId == null) return null
-
   const job: IngestionJob | undefined = jobQuery.data
   const status = job?.status.toUpperCase() ?? ''
   const retryEligible = job ? isJobRetryEligible(job) : false
@@ -148,25 +148,25 @@ export function JobDetailDrawer({
   const bronzeStep = mapStageToStepState(job?.status)
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <div
-        className="fixed inset-0 bg-black/40 transition-opacity"
-        onClick={onClose}
-        aria-hidden="true"
-      />
-      <aside
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Chi tiết lần nạp #${jobId}`}
-        className="relative z-10 flex h-full w-full max-w-[680px] flex-col border-l border-border bg-background shadow-xl transition-transform duration-200"
+    <>
+      <Dialog
+        open={jobId != null}
+        onOpenChange={(open) => {
+          if (!open) onClose()
+        }}
       >
+        <RightDrawerContent
+          aria-describedby={undefined}
+          aria-label={jobId != null ? `Chi tiết lần nạp #${jobId}` : 'Chi tiết lần nạp'}
+          className="max-w-[680px] bg-background"
+        >
         {/* Drawer Header */}
         <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2.5">
-              <h2 className="text-base font-semibold text-foreground">
+              <DialogTitle className="text-base font-semibold text-foreground">
                 Lần nạp #{jobId}
-              </h2>
+              </DialogTitle>
               {job && <Tag tone={statusTone(status)}>{statusLabel(status)}</Tag>}
             </div>
             {job && (
@@ -335,7 +335,7 @@ export function JobDetailDrawer({
                 </div>
 
                 {status === 'SUCCESS' && (
-                  <div className="rounded-lg border border-border bg-card p-4 space-y-3">
+                  <div className="space-y-3 rounded-lg border border-border bg-card p-4">
                     <p className="text-sm font-semibold text-foreground">Chạy làm sạch thủ công</p>
                     <div className="flex flex-wrap items-center gap-2">
                       <input
@@ -433,7 +433,7 @@ export function JobDetailDrawer({
                       <tbody className="divide-y divide-border">
                         {(attemptsQuery.data ?? []).map((attempt, idx) => (
                           <tr key={attempt.ingestion_job_id ?? idx}>
-                            <td className="px-3 py-2.5 tabular-nums font-medium">#{idx + 1}</td>
+                            <td className="px-3 py-2.5 font-medium tabular-nums">#{idx + 1}</td>
                             <td className="px-3 py-2.5">
                               <Tag tone={statusTone(attempt.status)}>{statusLabel(attempt.status)}</Tag>
                             </td>
@@ -453,7 +453,8 @@ export function JobDetailDrawer({
             </Tabs>
           ) : null}
         </div>
-      </aside>
+        </RightDrawerContent>
+      </Dialog>
 
       <Dialog open={confirmRetryOpen} onOpenChange={setConfirmRetryOpen}>
         <DialogContent>
@@ -477,6 +478,6 @@ export function JobDetailDrawer({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   )
 }

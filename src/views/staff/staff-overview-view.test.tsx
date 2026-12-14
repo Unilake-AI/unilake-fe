@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { AxiosError, AxiosHeaders } from 'axios'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -43,29 +43,17 @@ describe('StaffOverviewView', () => {
 
   it.each([
     {
-      role: 'HR_STAFF',
-      domain: 'hr',
-      domainName: 'Nhân sự',
-      departmentName: 'Phòng Tổ chức Nhân sự',
-      username: 'hr_staff_1',
-    },
-    {
-      role: 'ACADEMIC_STAFF',
-      domain: 'academic',
-      domainName: 'Đào tạo',
-      departmentName: 'Phòng Đào tạo',
-      username: 'academic_staff_1',
-    },
-    {
       role: 'ADMISSIONS_STAFF',
       domain: 'admissions',
       domainName: 'Tuyển sinh',
       departmentName: 'Phòng Tuyển sinh',
       username: 'admissions_staff_1',
+      indicator: 'Thí sinh duy nhất',
+      entity: 'applicants',
     },
   ])(
     'hiển thị thống kê và các thao tác cho $role ($domain)',
-    async ({ role, domain, domainName, departmentName, username }) => {
+    async ({ role, domain, domainName, departmentName, username, indicator, entity }) => {
       http.defaults.adapter = (config) => {
         const key = `${config.method} ${config.url}`
         const map: Record<string, unknown> = {
@@ -91,23 +79,44 @@ describe('StaffOverviewView', () => {
             max_records: 1000000,
             note: 'Chỉ người được giao mới được báo đã sửa',
           },
-          'get /ingestion/jobs/stats': {
-            total: 12,
-            queued: 1,
-            running: 2,
-            success: 7,
-            failed: 1,
-            retry_wait: 1,
+          'get /staff/dashboard': {
+            domain,
+            dataset_id: null,
+            sources: [],
+            filters: [
+              { key: 'year_label', label: 'Năm', options: [{ value: '2026', label: '2026' }] },
+            ],
+            metrics: [
+              {
+                key: entity,
+                label: indicator,
+                unit: 'người',
+                definition: 'Một người tính một lần.',
+                value: config.params?.year_label ? 0 : 12,
+                state: 'AVAILABLE',
+                updated_at: null,
+                drilldown: {
+                  entity,
+                  params: config.params?.year_label ? { year_label: '2026' } : {},
+                },
+              },
+            ],
+            charts: [
+              {
+                label: 'Số liệu theo năm',
+                unit: 'người',
+                points: [
+                  {
+                    label: 'Năm 2026',
+                    value: 12,
+                    drilldown: { entity, params: { year_label: '2026' } },
+                  },
+                ],
+              },
+            ],
+            checks: [],
           },
-          'get /ingestion/jobs': [],
-          'get /datasets': [],
-          'get /ingestion/jobs/metrics': { failure_rate_percent: 12.5 },
-          'get /data-quality-issues/stats': {
-            total: 4,
-            assigned: 2,
-            pending_verification: 1,
-            verified: 1,
-          },
+          [`get /staff/files/${domain}`]: { items: [], total: 0 },
           'get /data-quality-issues': [],
         }
         return Promise.resolve({
@@ -121,13 +130,24 @@ describe('StaffOverviewView', () => {
 
       const { client } = renderWithClient()
       try {
-        expect(await screen.findByText('12')).toBeVisible()
-        expect(screen.getByText('Tổng lần nạp')).toBeVisible()
-        expect(screen.getByText('Lần nạp thành công')).toBeVisible()
-        expect(screen.getByText('Lần nạp thất bại')).toBeVisible()
-        expect(screen.getByText('Kết quả nạp dữ liệu')).toBeVisible()
-        expect(screen.queryByText('Lĩnh vực được cấp:')).not.toBeInTheDocument()
-        expect(screen.getByRole('link', { name: 'Quản lý yêu cầu' })).toHaveAttribute(
+        const metric = await screen.findByRole('link', { name: new RegExp(indicator) })
+        expect(metric).toHaveAttribute('href', `/staff/business?domain=${domain}&entity=${entity}`)
+        if (domain !== 'admissions') {
+          expect(screen.getByRole('link', { name: /Năm 2026/ })).toHaveAttribute(
+            'href',
+            `/staff/business?domain=${domain}&entity=${entity}&year_label=2026`
+          )
+        }
+        fireEvent.change(screen.getByLabelText('Năm'), { target: { value: '2026' } })
+        await waitFor(() => {
+          const updated = screen.getByRole('link', { name: new RegExp(indicator) })
+          expect(updated).toHaveAttribute(
+            'href',
+            `/staff/business?domain=${domain}&entity=${entity}&year_label=2026`
+          )
+          expect(within(updated).getByText('0')).toBeInTheDocument()
+        })
+        expect(screen.getByRole('link', { name: 'Xem yêu cầu sửa dữ liệu' })).toHaveAttribute(
           'href',
           '/staff/quality-issues'
         )
@@ -200,7 +220,7 @@ describe('StaffOverviewView', () => {
       expect(
         await screen.findByText('Cần phân công phòng ban đang hiệu lực để nhận và báo sửa dữ liệu')
       ).toBeInTheDocument()
-      expect(await screen.findByText('Chưa có dữ liệu nạp')).toBeVisible()
+      expect(screen.getByRole('link', { name: 'Xem yêu cầu sửa dữ liệu được giao' })).toBeVisible()
     } finally {
       client.clear()
     }

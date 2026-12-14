@@ -1,17 +1,7 @@
-import { PageHeader } from '@/components/page/page-parts'
-import { IssueDetailPanel } from '@/views/data/quality-view'
+import { redirect } from 'next/navigation'
 
-export const metadata = { title: 'Yêu cầu xử lý lỗi | UniLake AI' }
-
+/** Giữ link cũ trong thông báo: chuyển sang trang yêu cầu của quản trị dữ liệu. */
 export default async function AdminIssuePage({ params }: { params: Promise<{ issueId: string }> }) {
   const { issueId } = await params
-  return (
-    <div className="space-y-5">
-      <PageHeader
-        breadcrumb={['Quản trị hệ thống', 'Yêu cầu xử lý lỗi']}
-        title="Chi tiết yêu cầu xử lý lỗi"
-      />
-      <IssueDetailPanel issueId={issueId} />
-    </div>
-  )
+  redirect(`/data/quality/${encodeURIComponent(issueId)}`)
 }

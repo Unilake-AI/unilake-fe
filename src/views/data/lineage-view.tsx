@@ -27,6 +27,16 @@ import type { StatusTone } from '@/types/page/page-parts'
 import { DATA_DOMAINS } from './data-helpers'
 
 const LAYER_ORDER = ['SOURCE', 'BRONZE', 'SILVER', 'GOLD']
+const layerLabels: Record<string, string> = {
+  SOURCE: 'Nguồn dữ liệu',
+  BRONZE: 'Tiếp nhận tệp',
+  SILVER: 'Kiểm tra và làm sạch',
+  GOLD: 'Tổng hợp',
+  BUSINESS: 'Cập nhật nghiệp vụ',
+}
+function layerLabel(layer: string) {
+  return layerLabels[layer] ?? layer
+}
 
 function layerTone(layer: string): StatusTone {
   const upper = layer.toUpperCase()
@@ -97,8 +107,8 @@ export function LineageView() {
     <div className="space-y-5">
       <PageHeader
         icon={<Workflow />}
-        breadcrumb={['Quản trị dữ liệu', 'Data Lineage']}
-        title="Data Lineage — Truy vết nguồn gốc dữ liệu"
+        breadcrumb={['Quản trị dữ liệu', 'Truy vết dữ liệu']}
+        title="Truy vết dữ liệu"
         description="Khám phá quan hệ nguồn và đích đã ghi nhận giữa các tầng dữ liệu."
       />
 
@@ -134,10 +144,10 @@ export function LineageView() {
             className={filterControlClassName}
           >
             <option value="">Tất cả tầng</option>
-            <option value="SOURCE">SOURCE</option>
-            <option value="BRONZE">BRONZE</option>
-            <option value="SILVER">SILVER</option>
-            <option value="GOLD">GOLD</option>
+            <option value="SOURCE">Nguồn dữ liệu</option>
+            <option value="BRONZE">Tiếp nhận tệp</option>
+            <option value="SILVER">Kiểm tra và làm sạch</option>
+            <option value="GOLD">Tổng hợp</option>
           </select>
         </div>
 
@@ -163,18 +173,18 @@ export function LineageView() {
       </FilterForm>
 
       {lineageQuery.isPending ? (
-        <LoadingState label="Đang tải đồ thị Data Lineage…" />
+        <LoadingState label="Đang tải sơ đồ truy vết…" />
       ) : lineageQuery.isError ? (
         <ErrorState
-          message={getApiErrorMessage(lineageQuery.error, 'Không tải được dữ liệu Data Lineage.')}
+          message={getApiErrorMessage(lineageQuery.error, 'Không tải được sơ đồ truy vết.')}
           retrying={lineageQuery.isFetching}
           onRetry={() => void lineageQuery.refetch()}
         />
       ) : nodes.length === 0 ? (
         <Card>
           <EmptyState
-            title="Chưa có dữ liệu phả hệ (Lineage)"
-            description="Chưa có node hoặc cạnh liên kết nào khớp với bộ lọc hiện tại."
+            title="Chưa có liên kết truy vết"
+            description="Chưa ghi nhận liên kết phù hợp với bộ lọc hiện tại."
           />
         </Card>
       ) : (
@@ -190,7 +200,7 @@ export function LineageView() {
                   className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/60 p-3"
                 >
                   <div className="flex items-center justify-between">
-                    <Tag tone={layerTone(layerName)}>{layerName}</Tag>
+                    <Tag tone={layerTone(layerName)}>{layerLabel(layerName)}</Tag>
                     <span className="font-mono text-[10px] text-slate-400">
                       {layerNodes.length} node
                     </span>
@@ -214,9 +224,6 @@ export function LineageView() {
                             <p className="break-words text-xs font-semibold text-slate-900">
                               {node.label || node.name}
                             </p>
-                            <p className="break-all font-mono text-[11px] text-slate-600">
-                              {node.id}
-                            </p>
                           </button>
                         </li>
                       )
@@ -235,7 +242,7 @@ export function LineageView() {
             {selectedNode ? (
               <div className="space-y-3 text-sm">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Tag tone={layerTone(selectedNode.layer)}>{selectedNode.layer}</Tag>
+                  <Tag tone={layerTone(selectedNode.layer)}>{layerLabel(selectedNode.layer)}</Tag>
                   <span className="break-all font-mono text-xs text-muted-foreground">
                     {selectedNode.id}
                   </span>
@@ -274,12 +281,14 @@ export function LineageView() {
                   </div>
                 </dl>
                 {selectedNode.data && Object.keys(selectedNode.data).length > 0 && (
-                  <div>
-                    <p className="mb-1 font-semibold text-slate-700">Metadata của node</p>
+                  <details>
+                    <summary className="mb-1 cursor-pointer font-semibold">
+                      Thông tin kỹ thuật
+                    </summary>
                     <pre className="max-h-48 overflow-auto rounded bg-slate-50 p-2 font-mono text-[11px] text-slate-800">
                       {JSON.stringify(selectedNode.data, null, 2)}
                     </pre>
-                  </div>
+                  </details>
                 )}
               </div>
             ) : (
@@ -314,18 +323,22 @@ export function LineageView() {
                       return (
                         <tr key={edge.id} className={related ? 'bg-[#fff3f5]/40' : undefined}>
                           <td className="px-3 py-2.5">
-                            <Tag tone={layerTone(edge.source_layer)}>{edge.source_layer}</Tag>
+                            <Tag tone={layerTone(edge.source_layer)}>
+                              {layerLabel(edge.source_layer)}
+                            </Tag>
                             <p className="mt-0.5 font-mono text-[11px] text-slate-800">
-                              {edge.source}
+                              {nodeIndex.get(edge.source)?.label ?? 'Điểm nguồn'}
                             </p>
                           </td>
                           <td className="px-1 py-2.5 text-slate-400">
                             <ArrowRight className="size-4" aria-hidden="true" />
                           </td>
                           <td className="px-3 py-2.5">
-                            <Tag tone={layerTone(edge.target_layer)}>{edge.target_layer}</Tag>
+                            <Tag tone={layerTone(edge.target_layer)}>
+                              {layerLabel(edge.target_layer)}
+                            </Tag>
                             <p className="mt-0.5 font-mono text-[11px] text-slate-800">
-                              {edge.target}
+                              {nodeIndex.get(edge.target)?.label ?? 'Điểm đích'}
                             </p>
                           </td>
                           <td className="px-3 py-2.5 text-slate-700">{edge.label ?? '—'}</td>

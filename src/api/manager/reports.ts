@@ -3,12 +3,25 @@ import type { components, paths } from '@/api/schema'
 
 export type ManagerContext = components['schemas']['ManagerContext']
 export type ManagerMetric = components['schemas']['GoldMetric']
-export type ManagerOverview = components['schemas']['ManagerOverview']
+export type HRHeadcounts = {
+  employees: number
+  departments: number
+  assignments: number
+  lecturers: number
+}
+export type ManagerOverview = components['schemas']['ManagerOverview'] & {
+  hr_headcounts?: HRHeadcounts | null
+}
 export type ReportFilters = paths['/api/v1/manager/overview']['get']['parameters']['query']
 export type AnalyticsFilters = paths['/api/v1/manager/analytics']['get']['parameters']['query'] & {
   dimension_value?: string
+  published_from?: string
+  published_through?: string
 }
-export type IssueFilters = paths['/api/v1/manager/issues']['get']['parameters']['query']
+export type IssueFilters = paths['/api/v1/manager/issues']['get']['parameters']['query'] & {
+  assignee?: string
+}
+type Assignee = { assignee_name?: string | null }
 
 export interface AnalysisMetricOption {
   metric: string
@@ -53,12 +66,13 @@ export const API_ManagerAnalysisOptions = async (domain?: string) => {
   return [...options.values()]
 }
 export const API_ManagerIssues = async (params: IssueFilters) =>
-  (await http.get<components['schemas']['IssueRead'][]>('/manager/issues', { params })).data
+  (await http.get<(components['schemas']['IssueRead'] & Assignee)[]>('/manager/issues', { params }))
+    .data
 export const API_ManagerIssueStats = async (params: IssueFilters) =>
   (await http.get<components['schemas']['IssueStats']>('/manager/issues/stats', { params })).data
 export const API_ManagerIssue = async (id: string) =>
   (
-    await http.get<components['schemas']['IssueDetail']>(
+    await http.get<components['schemas']['IssueDetail'] & Assignee>(
       `/manager/issues/${encodeURIComponent(id)}`
     )
   ).data

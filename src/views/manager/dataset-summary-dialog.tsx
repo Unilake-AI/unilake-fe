@@ -11,7 +11,6 @@ import {
   Tag,
   formatDateTime,
   formatNumber,
-  statusLabel,
   statusTone,
 } from '@/components/page/page-parts'
 import {
@@ -24,6 +23,11 @@ import {
 
 import { label } from './report-parts'
 
+const layerNames = {
+  Bronze: 'Tiếp nhận tệp',
+  Silver: 'Kiểm tra và làm sạch',
+  Gold: 'Tổng hợp dữ liệu',
+}
 const layers = ['bronze', 'silver', 'gold'] as const
 
 export function DatasetSummaryDialog({
@@ -55,8 +59,6 @@ export function DatasetSummaryDialog({
           <DialogTitle>Chi tiết bộ dữ liệu</DialogTitle>
           <DialogDescription>
             {summary.data?.dataset_name ?? dataset.dataset_name}
-            {' · '}
-            <span className="font-mono">{summary.data?.dataset_code ?? dataset.dataset_code}</span>
           </DialogDescription>
         </DialogHeader>
 
@@ -96,8 +98,7 @@ function SummaryContent({
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
           <Tag tone="indigo">{label(dataset.domain)}</Tag>
-          {dataset.layer && <Tag tone="slate">{label(dataset.layer)}</Tag>}
-          <Tag tone={statusTone(summary.status)}>{statusLabel(summary.status)}</Tag>
+          <Tag tone={statusTone(summary.status)}>{label(summary.status)}</Tag>
         </div>
         {summary.description && <p className="text-slate-600">{summary.description}</p>}
       </div>
@@ -135,16 +136,17 @@ function SummaryContent({
                     className="flex flex-wrap items-center justify-between gap-1 rounded-md bg-slate-50 p-2"
                   >
                     <span className="text-xs font-medium">{label(layer.toUpperCase())}</span>
-                    <Tag tone={statusTone(status)}>
-                      {status === 'SUPERSEDED' ? label(status) : statusLabel(status)}
-                    </Tag>
+                    <Tag tone={statusTone(status)}>{label(status)}</Tag>
                   </li>
                 )
               })}
             </ol>
             {upload.stuck_reason && (
               <p className="rounded-md bg-amber-50 p-2 text-xs text-amber-900">
-                {upload.stuck_reason}
+                {upload.stuck_reason.replace(
+                  /^(Bronze|Silver|Gold)\b/,
+                  (layer) => layerNames[layer as keyof typeof layerNames]
+                )}
               </p>
             )}
           </>
@@ -185,7 +187,7 @@ function SummaryContent({
             ))}
           </ul>
         ) : (
-          <p className="text-slate-500">Chưa có KPI Gold hiện hành.</p>
+          <p className="text-slate-500">Chưa có số liệu báo cáo hiện hành.</p>
         )}
       </section>
 
@@ -200,69 +202,9 @@ function SummaryContent({
             ))}
           </ul>
         ) : (
-          <p className="text-slate-500">Chưa có trường nghiệp vụ trong catalog.</p>
+          <p className="text-slate-500">Chưa có danh sách trường nghiệp vụ.</p>
         )}
-        <TableStructure tables={dataset.tables} />
       </section>
     </div>
-  )
-}
-
-function TableStructure({ tables }: { tables: ExplorerDataset['tables'] }) {
-  return (
-    <details className="space-y-3 text-xs">
-      <summary className="cursor-pointer font-medium text-primary">
-        Cấu trúc bảng và cột dữ liệu
-      </summary>
-      {tables && tables.length > 0 ? (
-        <div className="space-y-3">
-          {tables.map((table) => (
-            <div
-              key={table.table_name}
-              className="overflow-x-auto rounded-lg border border-slate-200"
-            >
-              <div className="border-b border-slate-200 bg-slate-50 px-3 py-2">
-                <p className="font-mono font-semibold text-slate-900">{table.table_name}</p>
-                {table.description && (
-                  <p className="mt-0.5 text-[11px] text-slate-500">{table.description}</p>
-                )}
-              </div>
-              {table.columns.length > 0 ? (
-                <table className="w-full text-left text-[11px]">
-                  <thead className="border-b border-slate-100 bg-white text-slate-500">
-                    <tr>
-                      <th className="px-3 py-2 font-semibold">Tên cột</th>
-                      <th className="px-3 py-2 font-semibold">Kiểu dữ liệu</th>
-                      <th className="px-3 py-2 font-semibold">Cho phép trống</th>
-                      <th className="px-3 py-2 font-semibold">Mô tả</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {table.columns.map((col) => (
-                      <tr key={col.column_name}>
-                        <td className="px-3 py-2 font-mono font-medium text-slate-900">
-                          {col.column_name}
-                        </td>
-                        <td className="px-3 py-2 font-mono text-indigo-700">{col.data_type}</td>
-                        <td className="px-3 py-2 text-slate-600">
-                          {col.is_nullable === false ? 'Bắt buộc' : 'Tùy chọn'}
-                        </td>
-                        <td className="px-3 py-2 text-slate-600">{col.description || '—'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              ) : (
-                <p className="p-3 text-slate-500">Chưa có danh mục cột cho bảng này.</p>
-              )}
-            </div>
-          ))}
-        </div>
-      ) : (
-        <p className="rounded-lg border border-dashed border-slate-200 p-3 text-slate-500">
-          Chưa có metadata cấu trúc bảng/cột cho bộ dữ liệu này.
-        </p>
-      )}
-    </details>
   )
 }

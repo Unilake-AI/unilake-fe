@@ -293,10 +293,16 @@ export async function API_GetStaffImportReport(jobId: number): Promise<StaffImpo
 export async function API_DownloadAdmissionsUpdate(
   datasetId: number,
   workflow: 'results' | 'enrollment',
-  offset: number
+  offset: number,
+  filters?: {
+    search?: string
+    status?: string
+    enrollment_status?: string
+    descending?: boolean
+  }
 ): Promise<{ blob: Blob; nextOffset: number | null }> {
   const response = await http.get<Blob>('/admissions/registrations/export', {
-    params: { dataset_id: datasetId, workflow, offset },
+    params: { ...filters, dataset_id: datasetId, workflow, offset },
     responseType: 'blob',
   })
   const next = Number(response.headers['x-next-offset'])
@@ -367,6 +373,7 @@ export async function API_ProposeValueMapping(
     field: string
     source_value: string
     target_value: string
+    kind?: 'VALUE' | 'HEADER'
   }
 ) {
   return (await http.post<ValueMappingRequest>(`${path}/value-requests`, proposal)).data
@@ -395,4 +402,12 @@ export async function API_ListPendingValueMappingScopes(offset: number) {
       }[]
     >('/ingestion/mapping/value-requests', { params: { offset } })
   ).data
+}
+
+export async function API_GetQualityReviewAvailability(datasetId: number, workflow: string) {
+  const res = await http.get<{ eligible: boolean; isolatable_fields?: string[] }>(
+    `/ingestion/imports/quality-review/${datasetId}`,
+    { params: { workflow } }
+  )
+  return res.data
 }

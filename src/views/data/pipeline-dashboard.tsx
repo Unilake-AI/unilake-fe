@@ -52,7 +52,7 @@ export function PipelineDashboard() {
         />
       ) : (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-sm text-indigo-900">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-100 bg-rose-50 p-3 text-sm text-rose-900">
             <span>
               {overview.data.automatic_enabled
                 ? 'Tự xử lý Silver đang bật'
@@ -140,7 +140,7 @@ export function PipelineDashboard() {
                   {flows.data.items.map((flow) => (
                     <tr
                       key={flow.ingestion_job_id}
-                      className={`border-t border-slate-100 ${selectedId === flow.ingestion_job_id ? 'bg-indigo-50/50' : ''}`}
+                      className={`border-t border-slate-100 ${selectedId === flow.ingestion_job_id ? 'bg-rose-50/50' : ''}`}
                     >
                       <td className="max-w-64 p-3">
                         <button

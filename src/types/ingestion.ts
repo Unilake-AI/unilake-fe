@@ -2,6 +2,7 @@ import type { components, paths } from '@/api/schema'
 
 export type IngestionJob = components['schemas']['IngestionJobRead'] & {
   bronze_only?: boolean
+  quality_review?: boolean
   import_type?: string | null
 }
 

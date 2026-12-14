@@ -9,8 +9,15 @@ export interface Account {
   full_name: string | null
   is_active: boolean
   roles: string[]
-  departments: { department_id: number; department_name: string }[]
+  departments: {
+    department_id: number
+    department_name: string
+    department_code?: string
+    /** Ngày hết hạn phân công; null là không thời hạn. */
+    end_date?: string | null
+  }[]
   employee_id?: number | null
+  last_login_at?: string | null
 }
 
 export interface AccountSummary {
@@ -115,6 +122,9 @@ export interface DomainOwnerAuditEvent {
   action: 'GRANTED' | 'REVOKED'
   occurred_at: string
   outcome: 'SUCCESS'
+  reason?: string
+  actor_name?: string
+  user_name?: string
 }
 
 export async function listAccounts(search: string, offset: number, limit = 20) {
@@ -203,11 +213,15 @@ export async function listAuditEvents(offset: number, limit = 20) {
   return data
 }
 
-export async function listDomainOwnerAuditEvents(offset: number, limit = 20) {
+export async function listDomainOwnerAuditEvents(
+  offset: number,
+  limit = 20,
+  includeDetails = false
+) {
   const { data } = await http.get<DomainOwnerAuditEvent[]>(
     '/pipeline/profiles/owners/grants/audit',
     {
-      params: { offset, limit },
+      params: { offset, limit, include_details: includeDetails || undefined },
     }
   )
   return data

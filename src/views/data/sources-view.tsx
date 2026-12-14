@@ -1,31 +1,27 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 
 import Link from 'next/link'
 
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Database, ChevronLeft, ChevronRight, Plus, Search } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Database, Plus, Search, X } from 'lucide-react'
 import { toast } from 'sonner'
 
-import { API_UpdateDataSource } from '@/api/admindata/data-sources'
-import { API_CreateSourceSystem, API_ListSourceSystems } from '@/api/admindata/datasets'
+import { API_DataSourceOverview, API_UpdateDataSource } from '@/api/admindata/data-sources'
+import type { DataSourceOverviewItem } from '@/api/admindata/data-sources'
+import { API_CreateSourceSystem } from '@/api/admindata/datasets'
 import { getApiErrorMessage } from '@/api/http'
-import { API_GetDataSource, API_ListDataSources } from '@/api/shared/data-sources'
-import { FilterForm, filterControlClassName } from '@/components/page/filter-bar'
+import { filterControlClassName } from '@/components/page/filter-bar'
 import {
   Button,
   Card,
   EmptyState,
   ErrorState,
-  KpiCard,
-  LoadingState,
   PageHeader,
   Tag,
   formatDateTime,
   formatNumber,
-  statusLabel,
-  statusTone,
 } from '@/components/page/page-parts'
 import {
   Dialog,
@@ -35,10 +31,9 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog'
 import { TableSkeleton } from '@/components/ui/table-skeleton'
-import { SOURCE_TYPES } from '@/config/data-sources'
-import type { DataSourceFilter, DataSourceItem, DataSourceStatusFilter } from '@/types/data-sources'
+import { cn } from '@/lib/utils'
 
-const PAGE_SIZE = 10
+import { domainLabel } from './data-helpers'
 
 const selectClass =
   'h-8 rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b91830]'
@@ -129,90 +124,188 @@ function CreateSourceSystemDialog() {
   )
 }
 
+type StatusFilter = '' | 'failing' | 'active' | 'inactive'
+
+interface Filters {
+  search: string
+  department: string
+  status: StatusFilter
+}
+
+const EMPTY_FILTERS: Filters = { search: '', department: '', status: '' }
+
+/** "Hôm nay" / "Hôm qua" / "6 ngày trước" / "Chưa chạy lần nào". */
+export function ago(iso: string | null, now = new Date()): string {
+  if (!iso) return 'Chưa chạy lần nào'
+  const start = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const days = Math.round((start(now) - start(new Date(iso))) / 86_400_000)
+  if (days <= 0) return 'Hôm nay'
+  if (days === 1) return 'Hôm qua'
+  return `${formatNumber(days)} ngày trước`
+}
+
+export function filterSources(items: DataSourceOverviewItem[], filters: Filters) {
+  const term = filters.search.trim().toLowerCase()
+  return items.filter(
+    (item) =>
+      (!term ||
+        [item.dataset_name, item.dataset_code, item.source_name, item.location]
+          .filter(Boolean)
+          .some((text) => text!.toLowerCase().includes(term))) &&
+      (!filters.department || item.department_name === filters.department) &&
+      (filters.status === '' ||
+        (filters.status === 'failing' && item.failing) ||
+        (filters.status === 'active' && item.is_active) ||
+        (filters.status === 'inactive' && !item.is_active))
+  )
+}
+
+/** "2/5 lần gần nhất lỗi" khi có lần lỗi trong các lần gần nhất, ngược lại null. */
+export function recentFailures(statuses: string[]) {
+  const failed = statuses.filter((status) => status === 'FAILED').length
+  return failed ? `${failed}/${statuses.length} lần gần nhất lỗi` : null
+}
+
+function ConfirmDisable({
+  source,
+  pending,
+  onCancel,
+  onConfirm,
+}: {
+  source: DataSourceOverviewItem | null
+  pending: boolean
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  return (
+    <Dialog open={source !== null} onOpenChange={(open) => !open && !pending && onCancel()}>
+      <DialogContent>
+        <DialogTitle>Tắt nguồn {source?.dataset_name ?? source?.source_name}?</DialogTitle>
+        <DialogDescription>
+          {source?.kind === 'upload'
+            ? `${source.department_name ?? 'Phòng ban sở hữu'} sẽ không nạp được tệp vào bộ “${source.dataset_name ?? source.source_name}” cho tới khi nguồn được bật lại.`
+            : 'Kết nối sẽ ngừng thu thập dữ liệu cho tới khi được bật lại.'}
+        </DialogDescription>
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" disabled={pending} onClick={onCancel}>
+            Hủy
+          </Button>
+          <Button variant="primary" loading={pending} onClick={onConfirm}>
+            Tắt nguồn
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export function SourcesView() {
   const queryClient = useQueryClient()
-  const [systemId, setSystemId] = useState('')
-  const [sourceType, setSourceType] = useState('')
-  const [status, setStatus] = useState<DataSourceStatusFilter>('all')
-  const [keywordInput, setKeywordInput] = useState('')
-  const [keyword, setKeyword] = useState('')
-  const [page, setPage] = useState(1)
-  const [selectedSourceId, setSelectedSourceId] = useState<number | null>(null)
+  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [confirming, setConfirming] = useState<DataSourceOverviewItem | null>(null)
 
-  const filter: DataSourceFilter = {
-    page,
-    page_size: PAGE_SIZE,
-    ...(systemId ? { source_system_id: Number(systemId) } : {}),
-    ...(sourceType ? { source_type: sourceType } : {}),
-    ...(status === 'all' ? {} : { is_active: status === 'active' }),
-  }
-
-  const sourceSystemsQuery = useQuery({
-    queryKey: ['source-systems'],
-    queryFn: API_ListSourceSystems,
-    retry: false,
-  })
-
-  const sourceSystemOptions = (sourceSystemsQuery.data ?? []).map((sys) => ({
-    id: sys.source_system_id,
-    name: sys.source_name,
-  }))
-
-  const list = useQuery({
-    queryKey: ['datasources', filter],
-    queryFn: () => API_ListDataSources(filter),
-    placeholderData: keepPreviousData,
-  })
-
-  // Số liệu tổng quan lấy trên toàn bộ nguồn (tối đa 100), không theo bộ lọc của bảng.
-  const summary = useQuery({
-    queryKey: ['datasources', 'summary'],
-    queryFn: () => API_ListDataSources({ page: 1, page_size: 100 }),
-  })
-
-  const detailQuery = useQuery({
-    queryKey: ['datasources', 'detail', selectedSourceId],
-    queryFn: () => API_GetDataSource(selectedSourceId!),
-    enabled: selectedSourceId !== null,
+  const overview = useQuery({
+    queryKey: ['datasources', 'overview'],
+    queryFn: API_DataSourceOverview,
   })
 
   const toggle = useMutation({
-    mutationFn: (source: DataSourceItem) =>
+    mutationFn: (source: DataSourceOverviewItem) =>
       API_UpdateDataSource(source.data_source_id, { is_active: !source.is_active }),
     onSuccess: async (saved) => {
+      setConfirming(null)
       await queryClient.invalidateQueries({ queryKey: ['datasources'] })
       toast.success(`Đã ${saved.is_active ? 'bật' : 'tắt'} nguồn “${saved.source_name}”.`)
     },
   })
 
-  const all = summary.data?.items ?? []
-  const activeCount = all.filter((item) => item.is_active).length
-  const lastFailed = all
-    .filter((item) => item.last_ingestion_status?.toUpperCase() === 'FAILED')
-    .sort((a, b) => (b.last_ingested_at ?? '').localeCompare(a.last_ingested_at ?? ''))[0]
-  const totalRuns = all.reduce((sum, item) => sum + item.ingestion_count, 0)
-  const systems = new Set(all.map((item) => item.source_system_id)).size
+  const data = overview.data
+  const items = data?.items ?? []
+  const rows = filterSources(items, filters)
+  const connections = rows.filter((item) => item.kind === 'connection')
+  const uploads = rows.filter((item) => item.kind === 'upload')
+  const departments = [
+    ...new Set(items.map((item) => item.department_name).filter(Boolean)),
+  ] as string[]
+  const filtered = filters.search !== '' || filters.department !== '' || filters.status !== ''
+  const selected = items.find((item) => item.data_source_id === selectedId) ?? null
 
-  const totalPages = list.data ? Math.max(1, Math.ceil(list.data.total / PAGE_SIZE)) : 1
-
-  const visibleItems = useMemo(() => {
-    const items = list.data?.items ?? []
-    const q = keyword.trim().toLowerCase()
-    if (!q) return items
-    return items.filter(
-      (item) =>
-        item.source_name.toLowerCase().includes(q) ||
-        (item.location ?? '').toLowerCase().includes(q) ||
-        (item.description ?? '').toLowerCase().includes(q)
-    )
-  }, [keyword, list.data?.items])
-
-  function resetPage<T>(setter: (value: T) => void) {
-    return (value: T) => {
-      setter(value)
-      setPage(1)
-    }
+  function set<K extends keyof Filters>(key: K, value: Filters[K]) {
+    setFilters((prev) => ({ ...prev, [key]: value }))
   }
+
+  function requestToggle(source: DataSourceOverviewItem) {
+    if (source.is_active) setConfirming(source)
+    else toggle.mutate(source)
+  }
+
+  function toggleButton(source: DataSourceOverviewItem) {
+    const label = source.dataset_name ?? source.source_name
+    return (
+      <Button
+        variant="ghost"
+        loading={toggle.isPending && toggle.variables?.data_source_id === source.data_source_id}
+        disabled={toggle.isPending}
+        onClick={() => requestToggle(source)}
+        aria-label={`${source.is_active ? 'Tắt' : 'Bật'} nguồn ${label}`}
+      >
+        {source.is_active ? 'Tắt' : 'Bật'}
+      </Button>
+    )
+  }
+
+  function nameButton(source: DataSourceOverviewItem, children: string) {
+    const open = selectedId === source.data_source_id
+    return (
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setSelectedId(open ? null : source.data_source_id)}
+        className="text-left font-semibold text-slate-900 hover:underline"
+      >
+        {children}
+      </button>
+    )
+  }
+
+  function state(source: DataSourceOverviewItem) {
+    if (!source.is_active) return <Tag tone="slate">Đã tắt</Tag>
+    const failures = recentFailures(source.recent_statuses)
+    return (
+      <>
+        {source.failing ? (
+          <Tag tone="rose">Lỗi lần gần nhất</Tag>
+        ) : (
+          <Tag tone="emerald">Đang chạy</Tag>
+        )}
+        {failures && <span className="mt-1 block text-xs text-rose-700">{failures}</span>}
+      </>
+    )
+  }
+
+  const cards: { key: StatusFilter; label: string; value: number; tone: string }[] = data
+    ? [
+        {
+          key: 'active',
+          label: 'nguồn đang chạy',
+          value: data.counts.active,
+          tone: 'text-emerald-700',
+        },
+        {
+          key: 'failing',
+          label: 'nguồn lỗi lần gần nhất',
+          value: data.counts.failing,
+          tone: 'text-rose-700',
+        },
+        {
+          key: 'inactive',
+          label: 'nguồn đã tắt',
+          value: data.counts.inactive,
+          tone: 'text-slate-700',
+        },
+      ]
+    : []
 
   return (
     <div className="space-y-5">
@@ -220,7 +313,7 @@ export function SourcesView() {
         icon={<Database />}
         breadcrumb={['Quản trị dữ liệu', 'Nguồn dữ liệu']}
         title="Quản lý nguồn dữ liệu"
-        description="Đăng ký, chỉnh sửa và bật/tắt các kết nối nguồn dữ liệu (CSV, Excel, JSON, REST API, PostgreSQL)."
+        description="Dữ liệu vào từng bộ bằng đường nào, của phòng nào, và các lần nạp gần đây có ổn không."
         actions={
           <>
             <CreateSourceSystemDialog />
@@ -229,334 +322,325 @@ export function SourcesView() {
               className="action-positive inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors"
             >
               <Plus className="size-3.5" aria-hidden="true" />
-              Thêm nguồn dữ liệu
+              Thêm kết nối
             </Link>
           </>
         }
       />
 
-      <FilterForm autoSubmit={false} onSubmit={() => setKeyword(keywordInput)}>
-        <label className="relative flex items-center text-xs text-slate-500">
-          <span className="sr-only">Tìm theo tên hoặc vị trí nguồn</span>
+      {data && (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="rounded-xl border border-slate-200 bg-white p-3.5">
+            <span className="block text-2xl font-semibold tabular-nums text-[#172033]">
+              {formatNumber(data.counts.systems)}
+            </span>
+            <span className="text-sm text-slate-600">
+              hệ thống nguồn · {formatNumber(data.counts.total)} nguồn
+            </span>
+          </div>
+          {cards.map((card) => {
+            const active = filters.status === card.key
+            return (
+              <button
+                key={card.key}
+                type="button"
+                aria-pressed={active}
+                onClick={() => set('status', active ? '' : card.key)}
+                className={cn(
+                  'rounded-xl border bg-white p-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b91830]',
+                  active
+                    ? 'border-2 border-[#b91830]/50 bg-rose-50/40'
+                    : 'border-slate-200 hover:border-slate-300'
+                )}
+              >
+                <span className={cn('block text-2xl font-semibold tabular-nums', card.tone)}>
+                  {formatNumber(card.value)}
+                </span>
+                <span className="text-sm text-slate-600">{card.label}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-0 basis-full sm:basis-72">
+          <label htmlFor="sources-search" className="sr-only">
+            Tìm theo bộ dữ liệu hoặc tên nguồn
+          </label>
           <Search
-            className="pointer-events-none absolute left-2.5 size-3.5 text-slate-400"
+            className="pointer-events-none absolute left-2.5 top-3 size-4 text-slate-400"
             aria-hidden="true"
           />
           <input
+            id="sources-search"
             type="search"
-            value={keywordInput}
-            onChange={(e) => setKeywordInput(e.target.value)}
-            placeholder="Tìm tên nguồn hoặc vị trí…"
-            className={`${filterControlClassName} w-56 pl-8`}
+            value={filters.search}
+            onChange={(e) => set('search', e.target.value)}
+            placeholder="Tìm bộ dữ liệu hoặc tên nguồn…"
+            className={`${filterControlClassName} w-full pl-8`}
           />
-        </label>
-        <label className="flex items-center gap-1.5 text-xs text-slate-500">
-          <span className="sr-only">Hệ thống nguồn:</span>
-          <select
-            className={filterControlClassName}
-            value={systemId}
-            onChange={(event) => resetPage(setSystemId)(event.target.value)}
+        </div>
+        <select
+          aria-label="Phòng sở hữu"
+          value={filters.department}
+          onChange={(e) => set('department', e.target.value)}
+          className={filterControlClassName}
+        >
+          <option value="">Tất cả phòng</option>
+          {departments.map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Tình trạng"
+          value={filters.status}
+          onChange={(e) => set('status', e.target.value as StatusFilter)}
+          className={filterControlClassName}
+        >
+          <option value="">Mọi tình trạng</option>
+          <option value="active">Đang chạy</option>
+          <option value="failing">Lỗi lần gần nhất</option>
+          <option value="inactive">Đã tắt</option>
+        </select>
+        {filtered && (
+          <Button
+            variant="outline"
+            icon={<X className="size-3.5" aria-hidden="true" />}
+            onClick={() => setFilters(EMPTY_FILTERS)}
           >
-            <option value="">Tất cả hệ thống nguồn</option>
-            {sourceSystemOptions.map((system) => (
-              <option key={system.id} value={system.id}>
-                {system.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex items-center gap-1.5 text-xs text-slate-500">
-          <span className="sr-only">Loại nguồn:</span>
-          <select
-            className={filterControlClassName}
-            value={sourceType}
-            onChange={(event) => resetPage(setSourceType)(event.target.value)}
-          >
-            <option value="">Tất cả loại nguồn</option>
-            {SOURCE_TYPES.map((type) => (
-              <option key={type} value={type}>
-                {type}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex items-center gap-1.5 text-xs text-slate-500">
-          <span className="sr-only">Trạng thái:</span>
-          <select
-            className={filterControlClassName}
-            value={status}
-            onChange={(event) => resetPage(setStatus)(event.target.value as DataSourceStatusFilter)}
-          >
-            <option value="all">Tất cả trạng thái</option>
-            <option value="active">Đang hoạt động</option>
-            <option value="inactive">Đã tắt</option>
-          </select>
-        </label>
-      </FilterForm>
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard
-          label="Nguồn đã đăng ký"
-          value={summary.data ? formatNumber(summary.data.total) : '—'}
-          hint={`${systems} hệ thống nguồn`}
-        />
-        <KpiCard
-          label="Đang hoạt động"
-          value={summary.data ? formatNumber(activeCount) : '—'}
-          hint={`${all.length - activeCount} nguồn đã tắt`}
-          tone="emerald"
-        />
-        <KpiCard
-          label="Lần nạp gần nhất lỗi"
-          value={lastFailed ? formatDateTime(lastFailed.last_ingested_at) : '—'}
-          hint={lastFailed?.source_name ?? 'Không có nguồn lỗi'}
-          tone={lastFailed ? 'rose' : 'slate'}
-        />
-        <KpiCard
-          label="Tổng số lần nạp"
-          value={summary.data ? formatNumber(totalRuns) : '—'}
-          hint="Tính đến hôm nay"
-        />
+            Xóa lọc
+          </Button>
+        )}
       </div>
 
-      <Card
-        title="Danh sách nguồn dữ liệu"
-        subtitle={
-          list.data
-            ? `Hiển thị ${visibleItems.length} / ${list.data.total} nguồn`
-            : 'Danh sách nguồn dữ liệu'
-        }
-        right={
-          <span className="font-mono text-[10px] text-slate-400">
-            page {page} / {totalPages}
-          </span>
-        }
-        bodyClassName="p-0"
-      >
-        {list.isPending ? (
-          <TableSkeleton columns={8} />
-        ) : list.isError ? (
-          <div className="p-4">
-            <ErrorState
-              message={getApiErrorMessage(list.error, 'Không tải được danh sách nguồn dữ liệu.')}
-              retrying={list.isFetching}
-              onRetry={() => void list.refetch()}
-            />
-          </div>
-        ) : visibleItems.length === 0 ? (
-          <EmptyState
-            title="Chưa có nguồn dữ liệu phù hợp"
-            description="Đổi bộ lọc hoặc thêm nguồn dữ liệu mới."
-          />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[960px] text-left text-xs">
-              <thead className="bg-slate-50 font-mono text-[10px] uppercase tracking-wider text-slate-500">
-                <tr>
-                  {[
-                    'Nguồn dữ liệu',
-                    'Hệ thống nguồn',
-                    'Loại',
-                    'Kết nối',
-                    'Vị trí',
-                    'Lần nạp gần nhất',
-                    'Kết quả',
-                    'Số lần',
-                    'Trạng thái',
-                    '',
-                  ].map((head) => (
-                    <th key={head} scope="col" className="px-3 py-2 font-medium">
-                      {head}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {visibleItems.map((source) => {
-                  const isSelected = selectedSourceId === source.data_source_id
-                  return (
-                    <tr
-                      key={source.data_source_id}
-                      className={`align-top ${isSelected ? 'bg-[#fff3f5]/50' : 'hover:bg-slate-50'}`}
-                    >
-                      <td className="px-3 py-2.5">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSelectedSourceId(isSelected ? null : source.data_source_id)
-                          }
-                          className="text-left font-semibold text-[#a9162e] hover:underline"
-                        >
-                          {source.source_name}
-                        </button>
-                        <p className="font-mono text-[10px] text-slate-400">
-                          data_source_id: {source.data_source_id}
-                        </p>
-                      </td>
-                      <td className="px-3 py-2.5 text-slate-600">
-                        {source.source_system_name ??
-                          sourceSystemOptions.find((s) => s.id === source.source_system_id)?.name ??
-                          `#${source.source_system_id}`}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <Tag tone="sky">{source.source_type}</Tag>
-                      </td>
-                      <td className="px-3 py-2.5 font-mono text-[11px] text-slate-600">
-                        {source.connection_type ?? '—'}
-                      </td>
-                      <td className="max-w-[260px] truncate px-3 py-2.5 font-mono text-[11px] text-slate-600">
-                        {source.location ?? '—'}
-                      </td>
-                      <td className="px-3 py-2.5 font-mono text-[11px] text-slate-600">
-                        {formatDateTime(source.last_ingested_at)}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        {source.last_ingestion_status ? (
-                          <Tag tone={statusTone(source.last_ingestion_status)}>
-                            {statusLabel(source.last_ingestion_status)}
-                          </Tag>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
-                      </td>
-                      <td className="px-3 py-2.5 font-mono text-slate-700">
-                        {source.ingestion_count}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <Tag tone={source.is_active ? 'emerald' : 'slate'}>
-                          {source.is_active ? 'Đang hoạt động' : 'Đã tắt'}
-                        </Tag>
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2.5 text-right">
-                        <Link
-                          href={`/data/sources/${source.data_source_id}`}
-                          className="inline-flex h-8 items-center rounded-md px-3 text-xs font-semibold text-[#a9162e] hover:bg-[#fff3f5]"
-                          aria-label={`Sửa nguồn ${source.source_name}`}
-                        >
-                          Sửa
-                        </Link>
-                        <Button
-                          variant="ghost"
-                          loading={
-                            toggle.isPending &&
-                            toggle.variables?.data_source_id === source.data_source_id
-                          }
-                          disabled={toggle.isPending}
-                          onClick={() => toggle.mutate(source)}
-                          aria-label={`${source.is_active ? 'Tắt' : 'Bật'} nguồn ${source.source_name}`}
-                        >
-                          {source.is_active ? 'Tắt' : 'Bật'}
-                        </Button>
-                      </td>
+      {overview.isPending ? (
+        <Card title="Nguồn dữ liệu" bodyClassName="p-0">
+          <TableSkeleton columns={7} label="Đang tải nguồn dữ liệu…" />
+        </Card>
+      ) : overview.isError ? (
+        <ErrorState
+          message={getApiErrorMessage(overview.error, 'Không tải được danh sách nguồn dữ liệu.')}
+          retrying={overview.isFetching}
+          onRetry={() => void overview.refetch()}
+        />
+      ) : (
+        <>
+          <Card
+            title={`Kết nối tự động (${formatNumber(connections.length)})`}
+            subtitle="Cơ sở dữ liệu hoặc API mà hệ thống tự thu thập theo lịch. Quản trị dữ liệu cấu hình và chịu trách nhiệm phần này."
+            bodyClassName="p-0"
+          >
+            {connections.length === 0 ? (
+              <EmptyState
+                title={filtered ? 'Không có kết nối khớp bộ lọc' : 'Chưa có kết nối tự động nào'}
+                description={
+                  filtered
+                    ? 'Thử bỏ bớt điều kiện lọc.'
+                    : 'Hiện dữ liệu chỉ vào qua tệp do phòng ban nạp. Bấm Thêm kết nối để thu thập thẳng từ một cơ sở dữ liệu hoặc API.'
+                }
+              />
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[860px] text-left text-sm">
+                  <thead className="bg-slate-50 text-xs text-slate-500">
+                    <tr>
+                      {[
+                        'Kết nối',
+                        'Nạp vào bộ',
+                        'Vị trí',
+                        'Lần chạy gần nhất',
+                        'Tình trạng',
+                        '',
+                      ].map((head) => (
+                        <th key={head} scope="col" className="px-3 py-2 font-medium">
+                          {head}
+                        </th>
+                      ))}
                     </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {toggle.isError && (
-          <p role="alert" className="border-t border-slate-200 px-4 py-2 text-xs text-rose-600">
-            {getApiErrorMessage(toggle.error, 'Không đổi được trạng thái nguồn dữ liệu.')}
-          </p>
-        )}
-        {list.data && totalPages > 1 && (
-          <div className="flex items-center justify-end gap-2 border-t border-slate-200 px-4 py-2">
-            <Button
-              variant="outline"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => p - 1)}
-              icon={<ChevronLeft className="size-3.5" aria-hidden="true" />}
-            >
-              Trước
-            </Button>
-            <Button
-              variant="outline"
-              disabled={page >= totalPages}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Sau
-              <ChevronRight className="size-3.5" aria-hidden="true" />
-            </Button>
-          </div>
-        )}
-      </Card>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {connections.map((source) => (
+                      <tr key={source.data_source_id} className="align-top hover:bg-slate-50">
+                        <td className="px-3 py-2.5">
+                          {nameButton(source, source.source_name)}
+                          <span className="block text-xs text-slate-500">
+                            {source.system_name} · {source.source_type}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5 text-slate-700">
+                          {source.dataset_name ?? (
+                            <span className="text-amber-700">Chưa gắn bộ</span>
+                          )}
+                        </td>
+                        <td className="max-w-[240px] truncate px-3 py-2.5 font-mono text-xs text-slate-600">
+                          {source.location ?? '—'}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-slate-700">
+                          {ago(source.last_run_at)}
+                        </td>
+                        <td className="px-3 py-2.5">{state(source)}</td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-right">
+                          <Link
+                            href={`/data/sources/${source.data_source_id}`}
+                            className="inline-flex h-8 items-center rounded-md px-3 text-xs font-semibold text-[#a9162e] hover:bg-[#fff3f5]"
+                            aria-label={`Sửa kết nối ${source.source_name}`}
+                          >
+                            Sửa
+                          </Link>
+                          {toggleButton(source)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
 
-      {/* Chi tiết nguồn dữ liệu được chọn */}
-      {selectedSourceId !== null && (
+          <Card
+            title={`Tệp tải lên (${formatNumber(uploads.length)})`}
+            subtitle="Hệ thống tự tạo khi phòng ban nạp tệp lần đầu vào một bộ dữ liệu. Nguồn lỗi đứng trước."
+            bodyClassName="p-0"
+          >
+            {uploads.length === 0 ? (
+              <EmptyState
+                title={filtered ? 'Không có nguồn khớp bộ lọc' : 'Chưa có phòng ban nào nạp tệp'}
+                description={filtered ? 'Thử bỏ bớt điều kiện lọc.' : undefined}
+              />
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[860px] text-left text-sm">
+                  <thead className="bg-slate-50 text-xs text-slate-500">
+                    <tr>
+                      {[
+                        'Nạp vào bộ',
+                        'Phòng sở hữu',
+                        'Định dạng',
+                        'Lần nạp gần nhất',
+                        'Số lần',
+                        'Tình trạng',
+                        '',
+                      ].map((head) => (
+                        <th
+                          key={head}
+                          scope="col"
+                          className={cn('px-3 py-2 font-medium', head === 'Số lần' && 'text-right')}
+                        >
+                          {head}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {uploads.map((source) => (
+                      <tr
+                        key={source.data_source_id}
+                        className={cn(
+                          'align-top',
+                          selectedId === source.data_source_id
+                            ? 'bg-[#fff3f5]/60'
+                            : 'hover:bg-slate-50'
+                        )}
+                      >
+                        <td className="px-3 py-2.5">
+                          {nameButton(source, source.dataset_name ?? source.source_name)}
+                          <span className="block font-mono text-[11px] text-slate-500">
+                            {source.source_name}
+                            {source.domain ? ` · ${domainLabel(source.domain)}` : ''}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5 text-slate-700">
+                          {source.department_name ?? (
+                            <span className="text-amber-700">Chưa có phòng</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <Tag tone="sky">
+                            {source.source_type === 'EXCEL' ? 'Excel' : source.source_type}
+                          </Tag>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-slate-700">
+                          {ago(source.last_run_at)}
+                        </td>
+                        <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">
+                          {formatNumber(source.ingestion_count)}
+                        </td>
+                        <td className="px-3 py-2.5">{state(source)}</td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-right">
+                          {toggleButton(source)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+          {toggle.isError && (
+            <p role="alert" className="text-xs text-rose-600">
+              {getApiErrorMessage(toggle.error, 'Không đổi được trạng thái nguồn dữ liệu.')}
+            </p>
+          )}
+        </>
+      )}
+
+      {selected && (
         <Card
-          title={`Chi tiết nguồn dữ liệu #${selectedSourceId}`}
-          subtitle="Thông tin cấu hình kết nối nhạy cảm được ẩn theo chính sách bảo mật"
+          title={selected.dataset_name ?? selected.source_name}
+          subtitle={`${selected.source_name} · ${selected.system_name}`}
           right={
-            <Button variant="ghost" onClick={() => setSelectedSourceId(null)}>
+            <Button variant="ghost" onClick={() => setSelectedId(null)}>
               Đóng
             </Button>
           }
         >
-          {detailQuery.isPending ? (
-            <LoadingState />
-          ) : detailQuery.isError ? (
-            <ErrorState
-              message={getApiErrorMessage(detailQuery.error, 'Không tải được chi tiết nguồn.')}
-              retrying={detailQuery.isFetching}
-              onRetry={() => void detailQuery.refetch()}
-            />
-          ) : (
-            <dl className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
-              <div>
-                <dt className="text-slate-500">Tên nguồn</dt>
-                <dd className="mt-0.5 font-semibold text-slate-900">
-                  {detailQuery.data.source_name}
+          <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            {(
+              [
+                ['Phòng sở hữu', selected.department_name ?? '—'],
+                [
+                  'Loại',
+                  `${selected.kind === 'upload' ? 'Tệp tải lên' : 'Kết nối tự động'} · ${selected.source_type}`,
+                ],
+                ['Lần chạy gần nhất', formatDateTime(selected.last_run_at)],
+                ['Tổng số lần', formatNumber(selected.ingestion_count)],
+                ['Tạo lúc', formatDateTime(selected.created_at)],
+                ['Vị trí', selected.location ?? '—'],
+              ] as const
+            ).map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-xs text-slate-500">{label}</dt>
+                <dd className="mt-0.5 break-all text-slate-900">{value}</dd>
+              </div>
+            ))}
+            {selected.failing && selected.last_error && (
+              <div className="sm:col-span-4">
+                <dt className="text-xs text-slate-500">Lỗi lần gần nhất</dt>
+                <dd className="mt-0.5 rounded-md bg-rose-50 px-3 py-2 text-rose-800">
+                  {selected.last_error}
                 </dd>
               </div>
-              <div>
-                <dt className="text-slate-500">Hệ thống nguồn</dt>
-                <dd className="mt-0.5 text-slate-900">
-                  {detailQuery.data.source_system_name ?? `#${detailQuery.data.source_system_id}`}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">Loại / Kết nối</dt>
-                <dd className="mt-0.5 font-mono text-slate-900">
-                  {detailQuery.data.source_type} · {detailQuery.data.connection_type ?? '—'}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">Trạng thái</dt>
-                <dd className="mt-0.5">
-                  <Tag tone={detailQuery.data.is_active ? 'emerald' : 'slate'}>
-                    {detailQuery.data.is_active ? 'Đang hoạt động' : 'Đã tắt'}
-                  </Tag>
-                </dd>
-              </div>
-              <div className="sm:col-span-2">
-                <dt className="text-slate-500">Vị trí nguồn</dt>
-                <dd className="mt-0.5 break-all font-mono text-slate-900">
-                  {detailQuery.data.location ?? '—'}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">Tạo lúc</dt>
-                <dd className="mt-0.5 text-slate-900">
-                  {formatDateTime(detailQuery.data.created_at)}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-slate-500">Cập nhật gần nhất</dt>
-                <dd className="mt-0.5 text-slate-900">
-                  {formatDateTime(detailQuery.data.updated_at)}
-                </dd>
-              </div>
-              {detailQuery.data.description && (
-                <div className="sm:col-span-4">
-                  <dt className="text-slate-500">Mô tả</dt>
-                  <dd className="mt-0.5 text-slate-700">{detailQuery.data.description}</dd>
-                </div>
-              )}
-            </dl>
-          )}
+            )}
+          </dl>
+          <p className="mt-3 text-xs text-slate-500">
+            Xem từng lần nạp ở{' '}
+            <Link href="/data/ingestion" className="font-semibold text-[#b91830] hover:underline">
+              Lịch sử tiếp nhận
+            </Link>
+            .
+          </p>
         </Card>
       )}
+
+      <ConfirmDisable
+        source={confirming}
+        pending={toggle.isPending}
+        onCancel={() => setConfirming(null)}
+        onConfirm={() => confirming && toggle.mutate(confirming)}
+      />
     </div>
   )
 }

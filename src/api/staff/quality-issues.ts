@@ -12,3 +12,11 @@ export async function API_SubmitQualityResolution(
   )
   return res.data
 }
+
+export async function API_GetStaffIssueRecordSource(issueId: string, recordId: string) {
+  return (
+    await http.get<{ locator: string; values: Record<string, unknown> }>(
+      `/data-quality-issues/${encodeURIComponent(issueId)}/records/${encodeURIComponent(recordId)}/source`
+    )
+  ).data
+}

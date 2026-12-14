@@ -17,7 +17,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useDomain } from '@/hooks/use-domain'
@@ -69,10 +68,6 @@ export function DomainSelector() {
             </DropdownMenuItem>
           )
         })}
-        <DropdownMenuSeparator />
-        <p className="px-2 py-1.5 text-xs leading-4 text-muted-foreground">
-          Đổi phân hệ sẽ đổi dữ liệu Dashboard và ngữ cảnh Hỏi AI.
-        </p>
       </DropdownMenuContent>
     </DropdownMenu>
   )

@@ -253,6 +253,35 @@ export function LoginView() {
                 khoản.
               </span>
             </aside>
+            {process.env.NEXT_PUBLIC_MOCK_API === 'true' && (
+              <div className="mt-3 rounded-lg border border-dashed border-rose-200 bg-rose-50/60 p-3">
+                <p className="mb-2 text-xs font-semibold text-rose-900">
+                  Chế độ xem UI/UX (Mock Data) — Chọn nhanh vai trò:
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { username: 'data_admin', label: 'Quản trị Dữ liệu (/data)' },
+                    { username: 'academic_manager', label: 'TP Đào tạo (/manager)' },
+                    { username: 'admissions_manager', label: 'TP Tuyển sinh (/manager)' },
+                    { username: 'hr_manager', label: 'TP Nhân sự (/manager)' },
+                    { username: 'academic_staff', label: 'NV Đào tạo (/staff)' },
+                    { username: 'admissions_staff', label: 'NV Tuyển sinh (/staff)' },
+                    { username: 'hr_staff', label: 'NV Nhân sự (/staff)' },
+                    { username: 'viewer', label: 'Ban Giám hiệu (/viewer)' },
+                  ].map((demo) => (
+                    <button
+                      key={demo.username}
+                      type="button"
+                      disabled={isSigningIn}
+                      onClick={() => void onSubmit({ username: demo.username, password: 'mock' })}
+                      className="rounded-md border border-rose-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:border-rose-400 hover:bg-rose-50 hover:text-rose-900 disabled:opacity-50"
+                    >
+                      {demo.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </section>
       </div>
