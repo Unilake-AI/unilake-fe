@@ -48,6 +48,9 @@ const issueMessages: Record<string, string> = {
   IMPORT_VALUE_OUT_OF_RANGE: 'Giá trị nằm ngoài giới hạn cho phép',
   IMPORT_DECIMAL_OUT_OF_RANGE: 'Điểm hoặc số thập phân vượt giới hạn độ chính xác',
   IMPORT_DATE_RANGE_INVALID: 'Ngày nằm ngoài khoảng cho phép',
+  IMPORT_CONFLICTING_ROWS: 'Trùng mã với một dòng khác trong tệp nhưng khác nội dung',
+  BUSINESS_ROWS_QUARANTINED:
+    'Có dòng lỗi nghiệp vụ bị giữ lại ở bước kiểm tra Silver. Mở yêu cầu sửa lỗi, sửa các dòng được liệt kê rồi nộp lại tệp.',
   IMPORT_REFERENCE_SAMPLE_MISSING: 'Có giá trị mẫu chưa khớp danh mục tham chiếu',
   IMPORT_REFERENCE_SAMPLE_AMBIGUOUS: 'Có giá trị mẫu khớp nhiều mục trong danh mục',
   IMPORT_REFERENCE_SAMPLE_EMPTY: 'Chưa có giá trị mẫu để đối chiếu tham chiếu',
@@ -355,6 +358,67 @@ export const catalogLabels: Record<string, string> = {
   applicant: 'Thí sinh',
   admission: 'Hồ sơ tuyển sinh',
   enrollment: 'Đăng ký học phần',
+}
+
+export const DUPLICATE_KEY_ISSUE = 'IMPORT_CONFLICTING_ROWS'
+
+/** Các dòng trùng khóa nghiệp vụ trong cùng tệp: người nạp phải sửa tệp rồi kiểm tra lại. */
+export function ImportDuplicateKeyReview({ issues }: { issues: StaffImportIssue[] }) {
+  const rows = [
+    ...new Map(
+      issues.map((item) => [`${item.sheet ?? ''}:${item.row_number ?? ''}:${item.field}`, item])
+    ).values(),
+  ]
+  return (
+    <section
+      aria-label="Dòng trùng mã trong tệp"
+      className="space-y-3 rounded-md border border-rose-200 p-3 text-sm"
+    >
+      <div>
+        <p role="alert" className="font-semibold">
+          Có dòng trùng mã nhưng khác nội dung
+        </p>
+        <p className="text-xs text-slate-600">
+          Mỗi mã chỉ được xuất hiện một lần với cùng một nội dung. Nếu tải lên nguyên trạng, các
+          dòng này sẽ bị giữ lại ở bước kiểm tra Silver và trả về cho bạn sửa.
+        </p>
+      </div>
+      <div className="max-h-56 overflow-auto">
+        <table className="w-full text-left text-xs">
+          <thead>
+            <tr className="text-slate-500">
+              <th className="pb-1.5 pr-3 font-medium">Mã bị trùng</th>
+              <th className="whitespace-nowrap pb-1.5 pr-3 font-medium">Dòng</th>
+              <th className="whitespace-nowrap pb-1.5 pr-3 font-medium">Trùng với dòng</th>
+              <th className="pb-1.5 pr-3 font-medium">Cột khác nhau</th>
+              <th className="pb-1.5 font-medium">Giá trị (dòng gốc → dòng này)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((item, index) => (
+              <tr key={index} className="border-t">
+                <td className="py-1.5 pr-3 font-medium text-slate-900">{item.key_label ?? '—'}</td>
+                <td className="whitespace-nowrap py-1.5 pr-3 text-slate-600">
+                  {item.sheet ? `${item.sheet} · ` : ''}Dòng {item.row_number ?? '—'}
+                </td>
+                <td className="whitespace-nowrap py-1.5 pr-3 text-slate-600">
+                  Dòng {item.previous_row_number ?? '—'}
+                </td>
+                <td className="py-1.5 pr-3 text-slate-700">
+                  {item.field_label ?? item.column ?? item.field ?? '—'}
+                </td>
+                <td className="py-1.5 text-rose-700">
+                  {item.previous_value !== undefined || item.value !== undefined
+                    ? `${item.previous_value ?? '—'} → ${item.value ?? '—'}`
+                    : 'Thông tin cá nhân, không hiển thị'}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
 }
 
 export function ImportReferenceReview({

@@ -59,6 +59,8 @@ import { CorrectionWorkspaceTable } from './correction-workspace-table'
 import { StaffAcademicWorkbook } from './staff-academic-workbook'
 import {
   AdmissionsUpdateDownload,
+  DUPLICATE_KEY_ISSUE,
+  ImportDuplicateKeyReview,
   ImportLayoutReview,
   ImportReferenceReview,
   StaffBusinessImportStatus,
@@ -827,12 +829,22 @@ function UploadContent({
   const valueIssues = uploadValidationIssues.length
     ? uploadValidationIssues.filter(isValueIssue)
     : (currentCheck?.layout.value_issues ?? [])
+  // Dòng trùng mã được hiển thị ở bảng riêng, tách khỏi bảng tra cứu danh mục.
+  const duplicateKeyIssues = referenceIssues.filter((item) => item.code === DUPLICATE_KEY_ISSUE)
+  const catalogReferenceIssues = referenceIssues.filter((item) => item.code !== DUPLICATE_KEY_ISSUE)
+  // Bronze chỉ chặn lỗi định dạng và cấu trúc. Lỗi gắn với một dòng (giá trị, tham chiếu, trùng
+  // mã) không chặn tải lên: Silver sẽ cách ly các dòng đó và trả lại người nạp để sửa.
+  const isRowIssue = (item: StaffImportIssue) => Boolean(item.locator || item.row_number)
+  const blockingIssues = [...referenceIssues, ...valueIssues].filter((item) => !isRowIssue(item))
+  const rowIssueCount = new Set(
+    [...referenceIssues, ...valueIssues]
+      .filter(isRowIssue)
+      .map((item) => item.locator ?? `${item.sheet ?? ''}:${item.row_number}`)
+  ).size
   const mappingConfirmed =
     currentCheck?.analysis?.status === 'MAPPED' &&
     currentCheck.optionsKey === JSON.stringify(importOptions)
-  const canSubmit = Boolean(
-    mappingConfirmed && referenceIssues.length === 0 && valueIssues.length === 0
-  )
+  const canSubmit = Boolean(mappingConfirmed && blockingIssues.length === 0)
   const qualityAvailability = useQuery({
     queryKey: ['quality-review-availability', selectedDatasetId, workflow?.import_type],
     queryFn: () =>
@@ -1540,13 +1552,17 @@ function UploadContent({
           />
         )}
 
-        {workflow && selectedDataset && currentCheck && referenceIssues.length > 0 && (
+        {currentCheck && duplicateKeyIssues.length > 0 && (
+          <ImportDuplicateKeyReview issues={duplicateKeyIssues} />
+        )}
+
+        {workflow && selectedDataset && currentCheck && catalogReferenceIssues.length > 0 && (
           <ImportReferenceReview
             workflow={workflow}
             datasetId={selectedDataset.dataset_id}
             datasetName={selectedDataset.dataset_name}
             sourceType={isExcel ? 'EXCEL' : 'CSV'}
-            issues={referenceIssues}
+            issues={catalogReferenceIssues}
           />
         )}
 
@@ -1885,10 +1901,18 @@ function UploadContent({
           </div>
         )}
 
-        {canSubmit && !pending && (
+        {canSubmit && !pending && rowIssueCount === 0 && (
           <p role="status" className="text-xs text-emerald-800">
             Đã kiểm tra tiêu đề
             {fileLayout?.sheet_name ? ` của sheet ${fileLayout.sheet_name}` : ''}. Có thể tải lên.
+          </p>
+        )}
+
+        {canSubmit && !pending && rowIssueCount > 0 && (
+          <p role="status" className="text-xs text-amber-800">
+            Tệp đúng định dạng nên vẫn được lưu vào Bronze. {rowIssueCount} dòng có lỗi nghiệp vụ sẽ
+            bị giữ lại ở bước kiểm tra Silver, và hệ thống gửi yêu cầu sửa lỗi về cho bạn. Có thể
+            sửa ngay ở trên trước khi tải lên.
           </p>
         )}
 

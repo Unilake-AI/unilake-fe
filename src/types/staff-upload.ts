@@ -58,6 +58,11 @@ export interface StaffImportIssue {
   sheet?: string | null
   row_number?: number
   message?: string
+  /** Lỗi trùng khóa trong cùng tệp (IMPORT_CONFLICTING_ROWS): dòng gốc và khóa bị trùng. */
+  key_label?: string
+  previous_value?: string
+  previous_row_number?: number | null
+  previous_sheet?: string | null
 }
 
 export interface StaffImportLayout {

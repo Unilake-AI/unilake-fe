@@ -53,6 +53,17 @@ function issueText(issue: Record<string, unknown>, key: string) {
   return typeof issue[key] === 'string' ? issue[key] : undefined
 }
 
+// Lỗi trùng mã (từ Silver hoặc bước đồng bộ) chỉ ra dòng còn lại của cặp trùng.
+function relatedRows(issue: Record<string, unknown>) {
+  const related = issue.related_locators ?? issue.related_locator
+  const locators = (Array.isArray(related) ? related : [related]).filter(
+    (item): item is string => typeof item === 'string' && item.length > 0
+  )
+  return locators
+    .map((item) => item.replace(/^sheet:(.+):row:(\d+)$/, 'sheet $1, dòng $2'))
+    .join('; ')
+}
+
 const PAGE_SIZE = 20
 
 export function QuarantineView() {
@@ -543,6 +554,11 @@ export function QuarantineView() {
                           <p className="text-muted-foreground">
                             {[field, severity, action].filter(Boolean).join(' · ')}
                           </p>
+                          {relatedRows(issue) && (
+                            <p className="text-muted-foreground">
+                              Trùng mã với {relatedRows(issue)}
+                            </p>
+                          )}
                         </li>
                       )
                     })}
